@@ -38,7 +38,21 @@ export interface CreatePaymentInput {
 
 export interface CreatePaymentResult {
   providerRef: string;
-  checkoutUrl: string;
+  /**
+   * Where to send the payer, or null for a `push` payment (the provider asks
+   * the payer to authorise on their own phone instead of opening a page).
+   */
+  checkoutUrl: string | null;
+  /**
+   * How the payer authorises the payment. `hosted` (the default when omitted)
+   * means there is a page at `checkoutUrl`; `push` means the provider sent a
+   * prompt to the payer's phone, so there is no URL to visit and the client
+   * must poll the payment's status to learn the result. A `push` adapter may
+   * have nothing to verify in `verifyWebhook` (some send unsigned callbacks)
+   * and rely on `fetchStatus`; either way the webhook body never decides the
+   * outcome - the server-side status lookup does.
+   */
+  type?: 'hosted' | 'push';
 }
 
 export interface RemoteStatus {

@@ -4,7 +4,7 @@ import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { CheckCircle2, Copy, ExternalLink, FlaskConical, Globe } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, FlaskConical, Globe, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -100,6 +100,18 @@ export function OnlinePayment({ orderId, branchId, disabled }: { orderId: string
       ) : null}
 
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+
+      {pay?.status === "CREATED" && pay.type === "push" && (
+        <div className="flex flex-col items-center gap-2 rounded-lg bg-secondary/60 p-4 text-center">
+          <Smartphone className="h-8 w-8 text-muted-foreground" aria-hidden />
+          <p className="text-sm font-medium text-foreground">
+            {translate("Payment request sent to {phone} — waiting for customer PIN...", { phone: phone || translate("the customer's phone") })}
+          </p>
+          <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+            {translate("The bill closes only after {name} confirms the payment; this updates by itself.", { name: active.name })}
+          </p>
+        </div>
+      )}
 
       {pay?.status === "CREATED" && pay.checkoutUrl && (
         <div className="flex flex-col items-center gap-2 rounded-lg bg-white p-3">

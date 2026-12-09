@@ -1,7 +1,7 @@
 "use client";
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
-import { ChevronLeft, MonitorSmartphone, ShoppingCart } from "lucide-react";
+import { BellRing, ChevronLeft, MonitorSmartphone, ShoppingCart, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { useBranch } from "@/hooks/use-branch";
 import { useDisplaySettings } from "@/hooks/use-settings";
 import { useMenuItems, type MenuItem } from "@/hooks/use-menu";
+import { usePaymentRequests } from "@/hooks/use-payment-requests";
 import { toInclusivePrice } from "@/lib/pricing-preview";
 import { findItemByCode, pushKey, SCAN_MAX_GAP_MS, type ScanBuffer } from "@/lib/pos-scan";
 import { useMenuPauseLabels } from "@/hooks/use-menu-pauses";
@@ -29,6 +30,7 @@ import {
   useAddOrderItems,
   useCreateOrder,
   useOpenOrdersForTable,
+  useOrder,
   type CreatedOrder,
   type OpenOrder,
 } from "@/hooks/use-orders";
@@ -57,6 +59,8 @@ function PosPageInner() {
   const taxMode = settings?.branch.taxMode ?? "INCLUSIVE";
   const ticketMode = settings?.branch.ticketMode ?? "KDS";
   const { note, clear: clearNote, toast } = useNoteToast();
+  // A guest on a table's QR asking for the bill: cash or card, at the table.
+  const { latest: paymentRequest, dismiss: dismissPaymentRequest } = usePaymentRequests(branchId);
   const floorsQuery = useFloors(branchId);
   const floors = floorsQuery.data;
   const tables = floors?.flatMap((f) => f.tables) ?? [];
@@ -375,6 +379,40 @@ function PosPageInner() {
 
   const handleTablePick = (table: RestaurantTable) => setTableId(table.id);
 
+  // Clicking the guest's "requested to pay" banner lands on that exact bill, so
+  // the cashier can take the money now. The order is fetched by id (not read
+  // from the table's open list) because a bill the guest already asked to close
+  // may no longer be OPEN.
+  const [requestedBillId, setRequestedBillId] = useState<string | null>(null);
+  const requestedBill = useOrder(branchId, requestedBillId);
+  useEffect(() => {
+    if (!requestedBillId) return;
+    const order = requestedBill.data;
+    if (order) {
+      setActiveCustomer(order.customer ?? null);
+      setActiveOrder(order);
+      setJustSent(false);
+      setCartOpen(true);
+      setRequestedBillId(null);
+      return;
+    }
+    if (requestedBill.isError) {
+      setRequestedBillId(null);
+      toast.error(translate("Could not open that bill"));
+    }
+  }, [requestedBillId, requestedBill.data, requestedBill.isError, toast, translate]);
+
+  const openRequestedBill = () => {
+    if (!paymentRequest) return;
+    const { tableId: requestedTableId, orderId } = paymentRequest;
+    dismissPaymentRequest();
+    // Through setTableId so unsent lines for the current table stay in its draft.
+    setOrderType("DINE_IN");
+    setTableId(requestedTableId);
+    setSelectedBillId(orderId);
+    setRequestedBillId(orderId);
+  };
+
   // Counter-first: new tickets default to Takeaway so the menu shows at once;
   // the table grid only appears when the cashier picks Dine-in (or arrives
   // via ?tableId=...).
@@ -395,6 +433,48 @@ function PosPageInner() {
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {cartAnnouncement}
       </div>
+      {paymentRequest && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-3 z-50 mx-auto flex max-w-md items-start gap-3 rounded-xl border-2 border-primary bg-primary px-4 py-3 text-primary-foreground shadow-xl lg:inset-x-auto lg:right-6"
+        >
+          <button
+            type="button"
+            onClick={openRequestedBill}
+            title={translate("Open bill")}
+            className="flex min-w-0 flex-1 items-start gap-3 text-left"
+          >
+            <BellRing className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold underline-offset-2 hover:underline">
+                {translate("{table} requested to pay with {method}.", {
+                  table: paymentRequest.tableName,
+                  method: translate(
+                    paymentRequest.method === "CARD"
+                      ? "Card"
+                      : paymentRequest.method === "MPESA"
+                        ? "M-Pesa"
+                        : "Cash",
+                  ),
+                })}
+              </p>
+              {paymentRequest.orderNumber && (
+                <p className="mt-0.5 text-xs opacity-90">
+                  #{paymentRequest.orderNumber} · {translate("Open bill")}
+                </p>
+              )}
+            </div>
+          </button>
+          <button
+            type="button"
+            aria-label={translate("Dismiss message")}
+            className="shrink-0 opacity-80 hover:opacity-100"
+            onClick={dismissPaymentRequest}
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
       <StatusNote note={note} onClear={clearNote} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">

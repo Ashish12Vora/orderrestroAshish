@@ -1724,6 +1724,13 @@ model Order {
   payIntent      PayIntent?
   heldForPayment Boolean    @default(false)
 
+  // The guest tapped "Request bill" on the table QR and said how they would
+  // pay. CASH/CARD ask staff to come to the table; MPESA also starts an STK
+  // push (the gateway payment above is the money, this is only the intent).
+  // Null until asked, and never cleared by the payment itself.
+  paymentRequestedAt   DateTime?
+  paymentRequestMethod PaymentRequestMethod?
+
   tableId    String?
   table      Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
   guestCount Int?
@@ -1898,6 +1905,15 @@ model OrderItemModifier {
 enum PayIntent {
   CASH // the guest will pay at the register
   ONLINE // the guest chose to pay on their phone
+}
+
+// How a guest who asked for the bill intends to pay at the table. CASH and
+// CARD only tell the cashier what to bring; MPESA also starts an STK push, and
+// the row keeps saying MPESA while the prompt is on the guest's phone.
+enum PaymentRequestMethod {
+  CASH
+  CARD
+  MPESA
 }
 
 enum KotStatus {
@@ -3111,10 +3127,15 @@ model GatewayPayment {
   amountMinor       Int
   currency          String
   status            GatewayPaymentStatus @default(CREATED)
-  // Provider's id for the hosted checkout (link / session).
+  // Provider's id for the attempt (link / session / push request).
   providerRef       String?
   providerPaymentId String?
+  // Null for a `push` payment: the payer authorises on their phone and there
+  // is no page to open, so the cashier's screen polls the status instead.
   checkoutUrl       String?
+  // 'hosted' = pay on the provider's page (checkoutUrl is set).
+  // 'push'   = the provider prompted the payer's phone (no URL).
+  type              String               @default("hosted")
   note              String?
   createdById       String
   appliedAt         DateTime?

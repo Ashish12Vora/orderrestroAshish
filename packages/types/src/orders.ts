@@ -306,3 +306,18 @@ export type RejectOrderDto = z.infer<typeof rejectOrderSchema>;
 
 export const publicRequestSchema = z.object({ type: z.enum(["WAITER", "BILL"]) });
 export type PublicRequestDto = z.infer<typeof publicRequestSchema>;
+
+// "Request bill" from the table QR: the guest says how they will pay. Cash and
+// card only notify the cashier; M-Pesa sends a real STK push, so it needs the
+// number the prompt goes to.
+export const publicPaymentRequestSchema = z
+  .object({
+    method: z.enum(["CASH", "CARD", "MPESA"]),
+    phone: z.string().trim().min(9).max(20).optional(),
+    origin: z.string().trim().max(200).optional(),
+  })
+  .refine((v) => v.method !== "MPESA" || !!v.phone, {
+    message: "Enter the M-Pesa phone number",
+    path: ["phone"],
+  });
+export type PublicPaymentRequestDto = z.infer<typeof publicPaymentRequestSchema>;

@@ -2,7 +2,7 @@
 
 import { combineAllergenSummaries, type AllergenSummary as AllergenInfo } from "@nodedr-restaurant/types";
 import { AllergenSummary } from "@/components/allergens/allergen-summary";
-import { BellRing, CheckCircle2, Leaf, Minus, Plus, Receipt, UtensilsCrossed } from "lucide-react";
+import { Banknote, BellRing, CheckCircle2, CreditCard, Leaf, Minus, Plus, Receipt, Smartphone, UtensilsCrossed } from "lucide-react";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { PauseBadge } from "@/components/menu/pause-badge";
 import { useMenuPauseLabels } from "@/hooks/use-menu-pauses";
@@ -13,6 +13,7 @@ import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ModifierPickerDialog } from "@/components/pos/modifier-picker-dialog";
 import { PopBurst } from "@/components/order/pop-burst";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,12 +66,30 @@ interface PublicStatus {
     paid: boolean;
     payIntent?: "CASH" | "ONLINE" | null;
     heldForPayment?: boolean;
+    paymentRequestedAt?: string | null;
+    paymentRequestMethod?: "CASH" | "CARD" | "MPESA" | null;
     kitchen: "WAITING_PAYMENT" | "SENT" | "NEW" | "PREPARING" | "READY" | "SERVED";
     lastPayment?: "CREATED" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "NEEDS_REVIEW" | null;
     paged: boolean;
     items?: { id: string; nameSnapshot: string; quantity: number; status: string }[];
   } | null;
   openRequests: ("WAITER" | "BILL")[];
+}
+
+// What the request-payment endpoint answers. Cash/card stop at `ok`; M-Pesa
+// also returns the gateway payment (no checkoutUrl — it is a push) whose
+// status this page then polls until the guest enters their PIN.
+interface PaymentRequestResult {
+  ok: boolean;
+  method: "CASH" | "CARD" | "MPESA";
+  payment?: {
+    id: string;
+    providerRef: string | null;
+    type: "hosted" | "push";
+    status: string;
+    amountMinor: number;
+    currency: string;
+  };
 }
 
 const ITEM_STATUS_LABEL: Record<string, string> = {
@@ -95,7 +114,7 @@ interface PublicMenuResponse {
   taxMode: "INCLUSIVE" | "EXCLUSIVE";
   tableName: string;
   categories: PublicMenuCategory[];
-  payments?: { cash: boolean; online: boolean };
+  payments?: { cash: boolean; online: boolean; mpesa?: boolean };
   session?: { required: boolean };
 }
 
@@ -256,6 +275,74 @@ export default function PublicMenuPage({
     onError: (e) => { lostSession(e); },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["public-status", qrToken] }),
   });
+
+  // "Request bill": cash or card notify the waiter; M-Pesa actually charges
+  // the bill through the restaurant's gateway (an STK push to the guest's
+  // phone, with no page to visit).
+  const [billOpen, setBillOpen] = useState(false);
+  // The M-Pesa steps inside that same dialog: choose the method -> type the
+  // phone -> wait for the PIN. The order is only paid once Daraja confirms it.
+  const [mpesaEntry, setMpesaEntry] = useState(false);
+  const [mpesaPhone, setMpesaPhone] = useState("");
+  const [mpesaWait, setMpesaWait] = useState<{ paymentId: string; phone: string } | null>(null);
+  const requestPayment = useMutation({
+    mutationFn: (input: { method: "CASH" | "CARD" | "MPESA"; phone?: string }) => {
+      const orderId = status?.order?.id;
+      if (!orderId) throw new Error("no order");
+      return api.post<PaymentRequestResult>(
+        `/public/menu/${qrToken}/orders/${orderId}/request-payment`,
+        { ...input, origin: typeof window === "undefined" ? undefined : window.location.origin },
+        hdr(),
+      );
+    },
+    onError: (e) => { lostSession(e); },
+    onSuccess: (result, input) => {
+      if (input.method === "MPESA" && result.payment) {
+        // Keep the dialog on the "enter your PIN" step: nothing is paid yet.
+        setMpesaWait({ paymentId: result.payment.id, phone: mpesaPhone.trim() });
+      } else {
+        setBillOpen(false);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["public-status", qrToken] });
+    },
+  });
+  // A push payment has no page to return to, so ask its status until it is
+  // paid, cancelled or timed out. The server checks Daraja (and settles the
+  // bill) before answering, which is also how this page learns it was paid.
+  const mpesaPoll = useQuery({
+    queryKey: ["mpesa-payment", mpesaWait?.paymentId],
+    queryFn: () => api.get<{ status: string; test?: boolean }>(`/payment-gateways/return-status/${mpesaWait!.paymentId}`),
+    enabled: !!mpesaWait,
+    refetchInterval: (query) => {
+      const s = query.state.data?.status;
+      return s && s !== "CREATED" ? false : 4000;
+    },
+  });
+  const mpesaStatus = mpesaWait ? mpesaPoll.data?.status ?? "CREATED" : null;
+  useEffect(() => {
+    if (mpesaStatus === "SUCCEEDED") {
+      void queryClient.invalidateQueries({ queryKey: ["public-status", qrToken] });
+    }
+  }, [mpesaStatus, queryClient, qrToken]);
+  // Every way out of the bill dialog lands here, so a paid, failed or still-
+  // waiting M-Pesa step never lingers into the next time it is opened.
+  const closeBill = () => {
+    setBillOpen(false);
+    setMpesaEntry(false);
+    setMpesaWait(null);
+    setMpesaPhone("");
+    requestPayment.reset();
+  };
+
+  // Only offer what the restaurant actually runs: M-Pesa needs it to be the
+  // active gateway, otherwise the server would refuse the push.
+  const billMethods = [
+    { method: "CASH" as const, label: "order.payCash", Icon: Banknote },
+    { method: "CARD" as const, label: "order.payCard", Icon: CreditCard },
+    ...(data?.payments?.mpesa
+      ? [{ method: "MPESA" as const, label: "order.payMpesa", Icon: Smartphone }]
+      : []),
+  ];
 
   const startOnlinePayment = async (orderId: string) => {
     setPayError(null);
@@ -615,20 +702,143 @@ export default function PublicMenuPage({
               <BellRing className="mr-2 h-4 w-4" />
               {status.openRequests.includes("WAITER") ? t("order.waiterComing") : t("order.callWaiter")}
             </Button>
-            {status.order && (
+            {status.order && !status.order.paid && (
               <Button
                 variant="outline"
                 className="h-11 flex-1"
-                disabled={requestService.isPending || status.openRequests.includes("BILL")}
-                onClick={() => requestService.mutate("BILL")}
+                disabled={!!status.order.paymentRequestedAt && status.order.paymentRequestMethod !== "MPESA"}
+                onClick={() => setBillOpen(true)}
               >
                 <Receipt className="mr-2 h-4 w-4" />
-                {status.openRequests.includes("BILL") ? t("order.billRequested") : t("order.requestBill")}
+                {status.order.paymentRequestedAt && status.order.paymentRequestMethod !== "MPESA" ? t("order.billRequested") : t("order.requestBill")}
               </Button>
             )}
           </div>
+          {status.order?.paymentRequestedAt && !status.order.paid && status.order.paymentRequestMethod && status.order.paymentRequestMethod !== "MPESA" && (
+            <p role="status" className="mt-3 rounded-xl bg-success/15 px-3 py-2 text-sm font-semibold text-foreground">
+              {t("order.paymentRequested")}
+              <span className="font-normal text-muted-foreground">
+                {" · "}
+                {t(status.order.paymentRequestMethod === "CARD" ? "order.payCard" : "order.payCash")}
+              </span>
+            </p>
+          )}
         </section>
       )}
+
+      <Dialog
+        open={billOpen}
+        onOpenChange={(open) => {
+          if (open) setBillOpen(true);
+          else closeBill();
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{mpesaEntry || mpesaWait ? t("order.payMpesa") : t("order.requestBillTitle")}</DialogTitle>
+            <DialogDescription>
+              {mpesaEntry || mpesaWait ? t("order.mpesaPhoneHint") : t("order.requestBillHint")}
+            </DialogDescription>
+          </DialogHeader>
+
+          {mpesaWait ? (
+            mpesaStatus === "SUCCEEDED" ? (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <CheckCircle2 className="h-9 w-9 text-success" />
+                <p role="status" className="text-base font-semibold text-foreground">{t("order.paymentReceived")}</p>
+                {mpesaPoll.data?.test && (
+                  <p className="text-xs text-warning">{t("order.testPaymentNoCharge")}</p>
+                )}
+                <Button className="mt-1 h-11 w-full" onClick={closeBill}>{t("order.done")}</Button>
+              </div>
+            ) : mpesaStatus === "EXPIRED" || mpesaStatus === "FAILED" ? (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <p role="alert" className="text-sm text-destructive">{t("order.mpesaNotCompleted")}</p>
+                <Button
+                  className="mt-1 h-11 w-full"
+                  onClick={() => {
+                    requestPayment.reset();
+                    setMpesaWait(null);
+                  }}
+                >
+                  {t("order.tryAgain")}
+                </Button>
+              </div>
+            ) : mpesaStatus === "NEEDS_REVIEW" ? (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <p role="alert" className="text-sm text-destructive">{t("order.chargeUnmatched")}</p>
+                <Button variant="outline" className="mt-1 h-11 w-full" onClick={closeBill}>{t("order.close")}</Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <Smartphone className="h-8 w-8 text-primary" aria-hidden />
+                <p role="status" aria-live="polite" className="text-sm font-medium text-foreground">
+                  {t("order.mpesaWaiting", { phone: mpesaWait.phone })}
+                </p>
+                <Button variant="outline" size="sm" className="mt-1" onClick={closeBill}>
+                  {t("order.close")}
+                </Button>
+              </div>
+            )
+          ) : mpesaEntry ? (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                requestPayment.mutate({ method: "MPESA", phone: mpesaPhone });
+              }}
+            >
+              <div className="flex flex-col gap-1.5 text-left">
+                <Label htmlFor="mpesa-phone">{t("order.mpesaPhone")}</Label>
+                <Input
+                  id="mpesa-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="254712345678"
+                  maxLength={15}
+                  value={mpesaPhone}
+                  onChange={(e) => setMpesaPhone(e.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                className="h-11"
+                disabled={requestPayment.isPending || mpesaPhone.replace(/\D/g, "").length < 9}
+              >
+                {requestPayment.isPending ? t("order.sendingRequest") : t("order.sendMpesaRequest")}
+              </Button>
+              <Button type="button" variant="ghost" className="h-9" onClick={() => setMpesaEntry(false)}>
+                {t("order.back")}
+              </Button>
+            </form>
+          ) : (
+            <div className={`grid gap-2 ${billMethods.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+              {billMethods.map(({ method, label, Icon }) => (
+                <button
+                  key={method}
+                  type="button"
+                  disabled={requestPayment.isPending}
+                  onClick={() => (method === "MPESA" ? setMpesaEntry(true) : requestPayment.mutate({ method }))}
+                  className="flex h-24 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-border text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50"
+                >
+                  <Icon className="h-6 w-6" aria-hidden />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {requestPayment.isPending && !mpesaEntry && !mpesaWait && (
+            <p role="status" className="text-center text-sm text-muted-foreground">{t("order.sendingRequest")}</p>
+          )}
+          {requestPayment.isError && !mpesaWait && (
+            <p role="alert" className="text-center text-sm text-destructive">
+              {requestPayment.error instanceof ApiError ? t(requestPayment.error.message) : t("order.paymentRequestFailed")}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <ModifierPickerDialog
         item={data?.categories.flatMap(c => c.items).find(i => i.id === pickerItem?.id) ?? null}

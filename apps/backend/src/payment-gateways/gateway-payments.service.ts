@@ -26,9 +26,13 @@ import { fromMinor, toMinor } from './money';
 import type { RefundDto } from '@nodedr-restaurant/types';
 import { PaymentGatewaysService } from './payment-gateways.service';
 
-// A link already made for this exact bill is reused for this long, so a
-// double-tap or a second cashier never creates a second chargeable link.
+// An attempt already made for this exact bill is reused for this long, so a
+// double-tap or a second cashier never starts a second charge.
 const REUSE_WINDOW_MS = 30 * 60_000;
+// A CREATED row that never reached the provider (no URL and no provider ref)
+// belongs to a request still in flight for this long. Older than this, its
+// creator died before dispatching it, so a retry may start a fresh attempt.
+const DISPATCH_GRACE_MS = 60_000;
 // The public return page may be refreshed; never hit the provider more than once in this window per payment.
 const MIN_REFRESH_GAP_MS = 2_000;
 // A claim younger than this is assumed to still have a live checkout owner.
@@ -124,55 +128,92 @@ export class GatewayPaymentsService {
       );
     }
 
-    const { row, orderNumber } = await this.prisma.$transaction(async (tx) => {
-      // Reserve the attempt while the order is still open. Deletion takes
-      // this same lock and must see the CREATED row before it can proceed.
-      const [order] = await tx.$queryRaw<
-        Pick<Order, 'status' | 'acceptance' | 'orderNumber'>[]
-      >`
-        SELECT status, acceptance, "orderNumber" FROM orders
-        WHERE id = ${orderId} AND "branchId" = ${branchId} FOR UPDATE
-      `;
-      if (!order) throw new NotFoundException('Order not found');
-      if (order.status !== 'OPEN') {
-        throw new BadRequestException('Order is not open for payment');
-      }
-      if (order.acceptance === 'PENDING') {
-        throw new ConflictException('Accept this order before taking payment');
-      }
-      if (!(amountMinor > 0))
-        throw new BadRequestException('Nothing is due on this order');
+    const { row, orderNumber, dispatch } = await this.prisma.$transaction(
+      async (tx) => {
+        // Reserve the attempt while the order is still open. Deletion takes
+        // this same lock and must see the CREATED row before it can proceed.
+        const [order] = await tx.$queryRaw<
+          Pick<Order, 'status' | 'acceptance' | 'orderNumber'>[]
+        >`
+          SELECT status, acceptance, "orderNumber" FROM orders
+          WHERE id = ${orderId} AND "branchId" = ${branchId} FOR UPDATE
+        `;
+        if (!order) throw new NotFoundException('Order not found');
+        if (order.status !== 'OPEN') {
+          throw new BadRequestException('Order is not open for payment');
+        }
+        if (order.acceptance === 'PENDING') {
+          throw new ConflictException(
+            'Accept this order before taking payment',
+          );
+        }
+        if (!(amountMinor > 0))
+          throw new BadRequestException('Nothing is due on this order');
 
-      const reusable = await tx.gatewayPayment.findFirst({
-        where: {
-          orderId,
-          provider: connection.provider,
-          mode,
-          status: 'CREATED',
-          amountMinor,
-          currency,
-          checkoutUrl: { not: null },
-          createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      const row =
-        reusable ??
-        (await tx.gatewayPayment.create({
-          data: {
-            restaurantId,
-            branchId,
+        // Every recent open attempt for this exact bill is reused, whether or
+        // not it already has a URL. A push payment has no URL at all, so
+        // matching on checkoutUrl would let a double-tap start a second
+        // authorisation on the payer's phone: two prompts, two possible
+        // charges.
+        const reusable = await tx.gatewayPayment.findFirst({
+          where: {
             orderId,
             provider: connection.provider,
             mode,
+            status: 'CREATED',
             amountMinor,
             currency,
-            createdById: userId,
+            createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
           },
-        }));
-      return { row, orderNumber: order.orderNumber };
-    });
-    if (row.checkoutUrl !== null) return this.present(row);
+          orderBy: { createdAt: 'desc' },
+        });
+        // A row with neither a URL nor a provider ref was never handed to the
+        // provider. If it is old enough that whoever made it cannot still be
+        // waiting on the provider, retire it rather than blocking every retry.
+        const abandoned =
+          reusable !== null &&
+          reusable.checkoutUrl === null &&
+          reusable.providerRef === null &&
+          Date.now() - reusable.updatedAt.getTime() > DISPATCH_GRACE_MS;
+        if (abandoned && reusable) {
+          await tx.gatewayPayment.update({
+            where: { id: reusable.id },
+            data: {
+              status: 'FAILED',
+              note: 'The payment request was never sent to the provider.',
+            },
+          });
+        }
+        const row =
+          reusable && !abandoned
+            ? reusable
+            : await tx.gatewayPayment.create({
+                data: {
+                  restaurantId,
+                  branchId,
+                  orderId,
+                  provider: connection.provider,
+                  mode,
+                  amountMinor,
+                  currency,
+                  createdById: userId,
+                },
+              });
+        return {
+          row,
+          orderNumber: order.orderNumber,
+          // Only the request that created (or retired) the row talks to the
+          // provider. A reuser must never dispatch a second prompt.
+          dispatch: !reusable || abandoned,
+        };
+      },
+    );
+    if (!dispatch) return this.present(row);
+    if (row.checkoutUrl !== null || row.providerRef !== null) {
+      // Already dispatched by an earlier request: a hosted page still valid, or
+      // a push prompt already on the payer's phone.
+      return this.present(row);
+    }
 
     const base = this.baseUrl(input.origin);
     try {
@@ -188,7 +229,11 @@ export class GatewayPaymentsService {
       });
       const saved = await this.prisma.gatewayPayment.update({
         where: { id: row.id },
-        data: { providerRef: r.providerRef, checkoutUrl: r.checkoutUrl },
+        data: {
+          providerRef: r.providerRef,
+          checkoutUrl: r.checkoutUrl,
+          type: r.type ?? 'hosted',
+        },
       });
       return this.present(saved);
     } catch (e) {
@@ -1039,6 +1084,7 @@ export class GatewayPaymentsService {
       provider: p.provider,
       mode: p.mode,
       status: p.status,
+      type: p.type,
       amountMinor: p.amountMinor,
       currency: p.currency,
       checkoutUrl: p.checkoutUrl,

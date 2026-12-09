@@ -27,8 +27,8 @@ export class TablesService {
   ) {}
 
   /** Service view hides inactive floors and tables the active layout leaves out; the editor sees all. */
-  listFloors(branchId: string, forEditing = false) {
-    return this.prisma.floor.findMany({
+  async listFloors(branchId: string, forEditing = false) {
+    const floors = await this.prisma.floor.findMany({
       where: { branchId, ...(forEditing ? {} : { isActive: true }) },
       orderBy: { sortOrder: 'asc' },
       include: {
@@ -42,6 +42,50 @@ export class TablesService {
         },
       },
     });
+
+    // A guest's "requested to pay" flag lives on the open bill, not on the
+    // table row, so the floor tiles cannot see it from the include above. One
+    // extra query pins each pending request to its table, which is what lets a
+    // tile say "this one is waiting for the cashier".
+    const tableIds = floors.flatMap((floor) => floor.tables.map((table) => table.id));
+    if (tableIds.length === 0) return floors;
+    const requested = await this.prisma.order.findMany({
+      where: {
+        branchId,
+        tableId: { in: tableIds },
+        status: { in: ['OPEN', 'BILLED'] },
+        paymentRequestedAt: { not: null },
+      },
+      select: {
+        tableId: true,
+        paymentRequestedAt: true,
+        paymentRequestMethod: true,
+      },
+      orderBy: { paymentRequestedAt: 'desc' },
+    });
+    const pending = new Map<
+      string,
+      { method: string | null; requestedAt: Date }
+    >();
+    for (const order of requested) {
+      if (
+        order.tableId &&
+        order.paymentRequestedAt &&
+        !pending.has(order.tableId)
+      ) {
+        pending.set(order.tableId, {
+          method: order.paymentRequestMethod,
+          requestedAt: order.paymentRequestedAt,
+        });
+      }
+    }
+    return floors.map((floor) => ({
+      ...floor,
+      tables: floor.tables.map((table) => ({
+        ...table,
+        paymentRequest: pending.get(table.id) ?? null,
+      })),
+    }));
   }
 
   createFloor(branchId: string, dto: FloorDto) {
