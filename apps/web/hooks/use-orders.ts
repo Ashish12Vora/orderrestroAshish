@@ -183,8 +183,15 @@ export interface OrderDetail {
     unitPriceSnapshot: string;
     lineTotal: string;
     kitchenNote: string | null;
-    modifiers: { id: string; nameSnapshot: string; priceAdjSnapshot: string }[];
-    comboComponents?: { nameSnapshot: string; quantity: number }[];
+    portion?: string | null;
+    weightGrams?: number | null;
+    grossWeightGrams?: number | null;
+    tareWeightGrams?: number | null;
+    courseId?: string | null;
+    seatNumber?: number | null;
+    allergyNote?: string | null;
+    modifiers: { id: string; modifierId?: string; nameSnapshot: string; priceAdjSnapshot: string }[];
+    comboComponents?: { componentItemId: string; nameSnapshot: string; quantity: number }[];
   }[];
   kots: {
     id: string;

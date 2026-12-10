@@ -3883,5 +3883,8 @@
   "One fewer {name}": "Togli uno: {name}",
   "Delete role": "Elimina ruolo",
   "Delete role {name}": "Elimina ruolo {name}",
-  "Delete staff account {name}": "Elimina account di {name}"
+  "Delete staff account {name}": "Elimina account di {name}",
+  "Reorder": "Riordina",
+  "{count} item(s) loaded from order #{orderNumber}": "{count} articolo/i caricati dall’ordine #{orderNumber}",
+  "{count} item(s) are no longer available and were skipped": "{count} articolo/i non più disponibili e ignorati"
 }
