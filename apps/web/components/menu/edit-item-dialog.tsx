@@ -63,6 +63,10 @@ export function EditItemDialog({
   const [weightPricePerKg, setWeightPricePerKg] = useState(item.weightPricePerKg ?? "");
   const [taxRatePercent, setTaxRatePercent] = useState(item.taxRatePercent);
   const [isVeg, setIsVeg] = useState(item.isVeg);
+  const [isVegan, setIsVegan] = useState(item.isVegan);
+  const [isJain, setIsJain] = useState(item.isJain);
+  const [isHalal, setIsHalal] = useState(item.isHalal);
+  const [isGlutenFree, setIsGlutenFree] = useState(item.isGlutenFree);
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>(() => draftsFromItem(item));
   const [savingOptions, setSavingOptions] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -154,6 +158,10 @@ export function EditItemDialog({
           weightPricePerKg: soldByWeight ? Number(weightPricePerKg) : null,
           taxRatePercent: Number(taxRatePercent),
           isVeg,
+          isVegan,
+          isJain,
+          isHalal,
+          isGlutenFree,
           imageUrl,
         },
       },
@@ -375,6 +383,34 @@ export function EditItemDialog({
                 {t("Vegetarian")}
               </Label>
               <Switch id="edit-is-veg" checked={isVeg} onCheckedChange={setIsVeg} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="edit-is-vegan" className="cursor-pointer font-medium">
+                {t("Vegan")}
+              </Label>
+              <Switch id="edit-is-vegan" checked={isVegan} onCheckedChange={setIsVegan} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="edit-is-jain" className="cursor-pointer font-medium">
+                {t("Jain")}
+              </Label>
+              <Switch id="edit-is-jain" checked={isJain} onCheckedChange={setIsJain} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="edit-is-halal" className="cursor-pointer font-medium">
+                {t("Halal")}
+              </Label>
+              <Switch id="edit-is-halal" checked={isHalal} onCheckedChange={setIsHalal} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="edit-is-gluten-free" className="cursor-pointer font-medium">
+                {t("Gluten-free")}
+              </Label>
+              <Switch id="edit-is-gluten-free" checked={isGlutenFree} onCheckedChange={setIsGlutenFree} />
             </div>
 
             {hasPermission(me?.user, "inventory.manage") && (

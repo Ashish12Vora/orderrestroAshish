@@ -3883,5 +3883,9 @@
   "One fewer {name}": "Uno menos de {name}",
   "Delete role": "Eliminar rol",
   "Delete role {name}": "Eliminar rol {name}",
-  "Delete staff account {name}": "Eliminar cuenta de personal {name}"
+  "Delete staff account {name}": "Eliminar cuenta de personal {name}",
+  "Vegan": "Vegano",
+  "Jain": "Jain",
+  "Halal": "Halal",
+  "Gluten-free": "Sin gluten"
 }
