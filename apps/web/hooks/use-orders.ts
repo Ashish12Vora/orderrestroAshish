@@ -303,6 +303,20 @@ export function useOpenOrders(branchId: string | null) {
   });
 }
 
+export function useTableOrderHistory(
+  branchId: string | null,
+  tableId: string | null,
+) {
+  return useQuery({
+    queryKey: ["orders", "manage", branchId, "all", "", "", "", "", "", tableId ?? ""],
+    queryFn: () =>
+      api.get<ManagedOrder[]>(
+        `/orders/manage?branchId=${branchId}&tab=all&tableId=${tableId}`,
+      ),
+    enabled: !!branchId && !!tableId,
+  });
+}
+
 export function useOpenOrdersForTable(branchId: string | null, tableId: string | null) {
   return useQuery({
     queryKey: ["orders", "open", branchId, "table", tableId],

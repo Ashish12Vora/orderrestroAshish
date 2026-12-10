@@ -3883,5 +3883,7 @@
   "One fewer {name}": "Retirer un {name}",
   "Delete role": "Supprimer le rôle",
   "Delete role {name}": "Supprimer le rôle {name}",
-  "Delete staff account {name}": "Supprimer le compte de {name}"
+  "Delete staff account {name}": "Supprimer le compte de {name}",
+  "No orders on this table yet.": "Aucune commande sur cette table pour le moment.",
+  "this table's orders": "les commandes de cette table"
 }

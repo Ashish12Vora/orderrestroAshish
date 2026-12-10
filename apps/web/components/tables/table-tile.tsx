@@ -3,7 +3,7 @@
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { TableStatusDto } from "@nodedr-restaurant/types";
-import { ClipboardList, Merge, Plus, QrCode, Users } from "lucide-react";
+import { ClipboardList, History, Merge, Plus, QrCode, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -19,6 +19,7 @@ import { BillTableDialog } from "./bill-table-dialog";
 import { ElapsedTimer } from "./elapsed-timer";
 import { MergeTableDialog } from "./merge-table-dialog";
 import { TableQrDialog } from "./table-qr-dialog";
+import { TableHistoryDialog } from "./table-history-dialog";
 import { TableShapeIcon } from "./table-shape-icon";
 
 const STATUS_STYLES: Record<TableStatusDto, string> = {
@@ -55,6 +56,7 @@ export function TableTile({
   const [qrOpen, setQrOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   return (
     <>
@@ -92,6 +94,10 @@ export function TableTile({
             <QrCode className="h-4 w-4" />
             {t("View QR code")}
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+            <History className="h-4 w-4" />
+            {t("Order history")}
+          </DropdownMenuItem>
           {(table.status === "AVAILABLE" || table.status === "RESERVED") && (
             <DropdownMenuItem onClick={() => router.push(`/pos?tableId=${table.id}`)}>
               <Plus className="h-4 w-4" />
@@ -126,6 +132,7 @@ export function TableTile({
         onOpenChange={setMergeOpen}
       />
       <BillTableDialog branchId={branchId} table={table} open={billOpen} onOpenChange={setBillOpen} />
+      <TableHistoryDialog branchId={branchId} table={table} open={historyOpen} onOpenChange={setHistoryOpen} />
     </>
   );
 }
