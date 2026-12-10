@@ -3883,5 +3883,8 @@
   "One fewer {name}": "Togli uno: {name}",
   "Delete role": "Elimina ruolo",
   "Delete role {name}": "Elimina ruolo {name}",
-  "Delete staff account {name}": "Elimina account di {name}"
+  "Delete staff account {name}": "Elimina account di {name}",
+  "Kitchen note": "Nota di cucina",
+  "Kitchen note (optional)": "Nota di cucina (facoltativo)",
+  "Kitchen note for {name}": "Nota di cucina per {name}"
 }

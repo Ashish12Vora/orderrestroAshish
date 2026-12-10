@@ -75,6 +75,7 @@ export function CartPanel({
   courses = [],
   onCourseChange,
   onDinerChange,
+  onKitchenNoteChange,
 }: {
   lines: CartLine[];
   pauseLabels: ReadonlyMap<string, string>;
@@ -137,6 +138,8 @@ export function CartPanel({
     seatNumber: number | undefined,
     allergyNote: string | undefined,
   ) => void;
+  /** Per-line kitchen note quick-entry (any cart line). */
+  onKitchenNoteChange?: (key: string, kitchenNote: string | undefined) => void;
 }) {
   const fmt = useStaffFormat();
   const { t: translate, t } = useI18n();
@@ -206,6 +209,23 @@ export function CartPanel({
       seat: line.seatNumber != null ? String(line.seatNumber) : "",
       allergy: line.allergyNote ?? "",
     });
+  };
+
+  // Per-line kitchen note draft (committed on Done/Enter/toggle, like the
+  // diner draft: committing changes the line key).
+  const [noteDraft, setNoteDraft] = useState<{ key: string; text: string } | null>(null);
+  const commitNoteDraft = (): boolean => {
+    if (!noteDraft || !onKitchenNoteChange) return true;
+    onKitchenNoteChange(noteDraft.key, noteDraft.text.trim() || undefined);
+    return true;
+  };
+  const toggleNoteDraft = (line: CartLine) => {
+    if (noteDraft?.key === line.key) {
+      if (commitNoteDraft()) setNoteDraft(null);
+      return;
+    }
+    if (!commitNoteDraft()) return;
+    setNoteDraft({ key: line.key, text: line.kitchenNote ?? "" });
   };
 
   return (
@@ -615,6 +635,42 @@ export function CartPanel({
                                 setDinerDraft({ ...dinerDraft, allergy: e.target.value })
                               }
                             />
+                          </form>
+                        )}
+                      </div>
+                    )}
+                    {onKitchenNoteChange && (
+                      <div className="mt-0.5">
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-primary hover:underline"
+                          aria-expanded={noteDraft?.key === line.key}
+                          onClick={() => toggleNoteDraft(line)}
+                        >
+                          {line.kitchenNote
+                            ? `${translate("Kitchen note")}: ${line.kitchenNote}`
+                            : translate("Kitchen note")}
+                        </button>
+                        {noteDraft?.key === line.key && (
+                          <form
+                            className="mt-1 flex gap-1"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (commitNoteDraft()) setNoteDraft(null);
+                            }}
+                          >
+                            <Input
+                              className="h-9"
+                              maxLength={200}
+                              placeholder={translate("Kitchen note (optional)")}
+                              aria-label={translate("Kitchen note for {name}", { name: line.name })}
+                              value={noteDraft.text}
+                              onChange={(e) => setNoteDraft({ ...noteDraft, text: e.target.value })}
+                              autoFocus
+                            />
+                            <Button type="submit" variant="outline" size="sm" className="h-9 shrink-0">
+                              {translate("Done")}
+                            </Button>
                           </form>
                         )}
                       </div>
