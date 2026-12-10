@@ -55,6 +55,8 @@ export function AddItemDialog({
   const [soldByWeight, setSoldByWeight] = useState(false);
   const [weightPricePerKg, setWeightPricePerKg] = useState("");
   const [taxRatePercent, setTaxRatePercent] = useState("5");
+  const [prepTimeMinutes, setPrepTimeMinutes] = useState("");
+  const [calories, setCalories] = useState("");
   const [isVeg, setIsVeg] = useState(true);
   const [isVegan, setIsVegan] = useState(false);
   const [isJain, setIsJain] = useState(false);
@@ -86,6 +88,8 @@ export function AddItemDialog({
     setSoldByWeight(false);
     setWeightPricePerKg("");
     setTaxRatePercent("5");
+    setPrepTimeMinutes("");
+    setCalories("");
     setIsVeg(true);
     setIsVegan(false);
     setIsJain(false);
@@ -147,6 +151,8 @@ export function AddItemDialog({
         soldByWeight,
         weightPricePerKg: soldByWeight ? Number(weightPricePerKg) : undefined,
         taxRatePercent: Number(taxRatePercent),
+        prepTimeMinutes: prepTimeMinutes.trim() === "" ? undefined : Number(prepTimeMinutes),
+        calories: calories.trim() === "" ? undefined : Number(calories),
         isVeg,
         isVegan,
         isJain,
@@ -300,6 +306,35 @@ export function AddItemDialog({
                   value={taxRatePercent}
                   onChange={(e) => setTaxRatePercent(e.target.value)}
                   required
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="prep-time">{t("Prep time (minutes)")}</Label>
+                <Input
+                  id="prep-time"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={prepTimeMinutes}
+                  onChange={(e) => setPrepTimeMinutes(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="calories">{t("Calories")}</Label>
+                <Input
+                  id="calories"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                  placeholder={t("Optional")}
                   className="rounded-xl"
                 />
               </div>

@@ -62,6 +62,8 @@ export function EditItemDialog({
   const [soldByWeight, setSoldByWeight] = useState(item.soldByWeight);
   const [weightPricePerKg, setWeightPricePerKg] = useState(item.weightPricePerKg ?? "");
   const [taxRatePercent, setTaxRatePercent] = useState(item.taxRatePercent);
+  const [prepTimeMinutes, setPrepTimeMinutes] = useState(item.prepTimeMinutes?.toString() ?? "");
+  const [calories, setCalories] = useState(item.calories?.toString() ?? "");
   const [isVeg, setIsVeg] = useState(item.isVeg);
   const [isVegan, setIsVegan] = useState(item.isVegan);
   const [isJain, setIsJain] = useState(item.isJain);
@@ -157,6 +159,8 @@ export function EditItemDialog({
           soldByWeight,
           weightPricePerKg: soldByWeight ? Number(weightPricePerKg) : null,
           taxRatePercent: Number(taxRatePercent),
+          prepTimeMinutes: prepTimeMinutes.trim() === "" ? undefined : Number(prepTimeMinutes),
+          calories: calories.trim() === "" ? undefined : Number(calories),
           isVeg,
           isVegan,
           isJain,
@@ -297,6 +301,35 @@ export function EditItemDialog({
                   value={taxRatePercent}
                   onChange={(e) => setTaxRatePercent(e.target.value)}
                   required
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-prep-time">{t("Prep time (minutes)")}</Label>
+                <Input
+                  id="edit-prep-time"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={prepTimeMinutes}
+                  onChange={(e) => setPrepTimeMinutes(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-calories">{t("Calories")}</Label>
+                <Input
+                  id="edit-calories"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                  placeholder={t("Optional")}
                   className="rounded-xl"
                 />
               </div>
