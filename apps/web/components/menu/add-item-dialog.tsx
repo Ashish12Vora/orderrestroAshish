@@ -32,6 +32,8 @@ import {
   useStations,
   useUploadItemImage,
   type MenuCategory,
+  SPICE_LEVELS,
+  type SpiceLevel,
 } from "@/hooks/use-menu";
 import { useDisplaySettings } from "@/hooks/use-settings";
 import { ApiError } from "@/lib/api";
@@ -62,6 +64,7 @@ export function AddItemDialog({
   const [isJain, setIsJain] = useState(false);
   const [isHalal, setIsHalal] = useState(false);
   const [isGlutenFree, setIsGlutenFree] = useState(false);
+  const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>("NONE");
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>([]);
   const [savingOptions, setSavingOptions] = useState(false);
   const queryClient = useQueryClient();
@@ -95,6 +98,7 @@ export function AddItemDialog({
     setIsJain(false);
     setIsHalal(false);
     setIsGlutenFree(false);
+    setSpiceLevel("NONE");
     setOptionDrafts([]);
     setImageUrl(undefined);
     setImagePreview(undefined);
@@ -158,7 +162,7 @@ export function AddItemDialog({
         isJain,
         isHalal,
         isGlutenFree,
-        spiceLevel: "NONE",
+        spiceLevel,
         allergens: [],
         isActive: true,
         modifierGroupIds,
@@ -410,6 +414,22 @@ export function AddItemDialog({
                   {(courses ?? []).filter((c) => c.isActive).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>{t("Spice level")}</Label>
+              <Select value={spiceLevel} onValueChange={(v) => setSpiceLevel((v ?? "NONE") as SpiceLevel)}>
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPICE_LEVELS.map((level) => (
+                    <SelectItem key={level.value} value={level.value}>
+                      {t(level.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
