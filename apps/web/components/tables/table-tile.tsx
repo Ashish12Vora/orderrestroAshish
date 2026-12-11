@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUpdateTableStatus, type RestaurantTable } from "@/hooks/use-tables";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { BillTableDialog } from "./bill-table-dialog";
 import { ElapsedTimer } from "./elapsed-timer";
@@ -57,6 +58,8 @@ export function TableTile({
   const [mergeOpen, setMergeOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const { data: me } = useCurrentUser();
+  const canViewOrders = hasPermission(me?.user, "orders.create");
 
   return (
     <>
@@ -94,10 +97,12 @@ export function TableTile({
             <QrCode className="h-4 w-4" />
             {t("View QR code")}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
-            <History className="h-4 w-4" />
-            {t("Order history")}
-          </DropdownMenuItem>
+          {canViewOrders && (
+            <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+              <History className="h-4 w-4" />
+              {t("Order history")}
+            </DropdownMenuItem>
+          )}
           {(table.status === "AVAILABLE" || table.status === "RESERVED") && (
             <DropdownMenuItem onClick={() => router.push(`/pos?tableId=${table.id}`)}>
               <Plus className="h-4 w-4" />

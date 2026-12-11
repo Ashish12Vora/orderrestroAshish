@@ -972,7 +972,7 @@ export class OrdersService {
       },
       include: { table: true, customer: true, items: true },
       orderBy: { createdAt: 'desc' },
-      take: tab === 'history' ? 500 : 200,
+      take: tab === 'history' || tab === 'all' ? 500 : 200,
     });
   }
 

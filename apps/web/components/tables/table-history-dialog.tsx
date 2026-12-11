@@ -59,7 +59,8 @@ export function TableHistoryDialog({
             {t("No orders on this table yet.")}
           </p>
         ) : (
-          <div className="flex max-h-[60dvh] flex-col gap-1 overflow-y-auto">
+          <>
+            <div className="flex max-h-[60dvh] flex-col gap-1 overflow-y-auto">
             {orders.map((order) => (
               <button
                 key={order.id}
@@ -99,7 +100,13 @@ export function TableHistoryDialog({
                 </span>
               </button>
             ))}
-          </div>
+            </div>
+            {orders.length >= 500 && (
+              <p className="pt-2 text-center text-xs text-muted-foreground">
+                {t("Showing the latest 500 orders.")}
+              </p>
+            )}
+          </>
         )}
       </DialogContent>
     </Dialog>
