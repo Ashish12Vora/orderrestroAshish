@@ -47,7 +47,7 @@ export const menuItemSchema = z.object({
   soldByWeight: z.boolean().default(false),
   weightPricePerKg: z.coerce.number().positive().nullable().optional(),
   taxRatePercent: z.coerce.number().min(0).max(100).default(0),
-  costPrice: z.coerce.number().nonnegative().optional(),
+  costPrice: z.coerce.number().nonnegative().nullable().optional(),
   prepTimeMinutes: z.number().int().nonnegative().nullable().optional(),
   calories: z.number().int().nonnegative().nullable().optional(),
   isVeg: z.boolean().default(true),

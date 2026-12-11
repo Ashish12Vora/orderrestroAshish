@@ -165,7 +165,7 @@ export function EditItemDialog({
           taxRatePercent: Number(taxRatePercent),
           prepTimeMinutes: prepTimeMinutes.trim() === "" ? null : Number(prepTimeMinutes),
           calories: calories.trim() === "" ? null : Number(calories),
-          costPrice: costPrice.trim() === "" ? undefined : Number(costPrice),
+          costPrice: costPrice.trim() === "" ? null : Number(costPrice),
           isVeg,
           isVegan,
           isJain,
