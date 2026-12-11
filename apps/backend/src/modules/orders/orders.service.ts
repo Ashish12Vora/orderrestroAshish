@@ -910,6 +910,8 @@ export class OrdersService {
       type?: string;
       /** One table's bills (all statuses when tab is 'all'). */
       tableId?: string;
+      /** Pagination offset for tab=all fetches (table history "load more"). */
+      skip?: number;
       /** History tab: a custom date window (YYYY-MM-DD, inclusive) instead of the last 7 days. */
       from?: string;
       to?: string;
@@ -973,6 +975,7 @@ export class OrdersService {
       include: { table: true, customer: true, items: true },
       orderBy: { createdAt: 'desc' },
       take: tab === 'history' || tab === 'all' ? 500 : 200,
+      skip: Math.max(0, Math.floor(filters.skip ?? 0) || 0),
     });
   }
 

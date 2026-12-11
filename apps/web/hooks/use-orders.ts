@@ -8,7 +8,12 @@ import type {
   RefundDto,
   UpdateOrderDto,
 } from "@nodedr-restaurant/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { Customer } from "@/hooks/use-customers";
 import { api } from "@/lib/api";
 
@@ -307,12 +312,15 @@ export function useTableOrderHistory(
   branchId: string | null,
   tableId: string | null,
 ) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["orders", "manage", branchId, "all", "", "", "", "", "", tableId ?? ""],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       api.get<ManagedOrder[]>(
-        `/orders/manage?branchId=${branchId}&tab=all&tableId=${tableId}`,
+        `/orders/manage?branchId=${branchId}&tab=all&tableId=${tableId}&skip=${pageParam}`,
       ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length >= 500 ? pages.length * 500 : undefined,
     enabled: !!branchId && !!tableId,
   });
 }

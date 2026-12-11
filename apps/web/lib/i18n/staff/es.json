@@ -3886,5 +3886,6 @@
   "Delete staff account {name}": "Eliminar cuenta de personal {name}",
   "No orders on this table yet.": "Aún no hay pedidos en esta mesa.",
   "this table's orders": "los pedidos de esta mesa",
-  "Showing the latest 500 orders.": "Mostrando los últimos 500 pedidos."
+  "Showing the latest 500 orders.": "Mostrando los últimos 500 pedidos.",
+  "Load more": "Cargar más"
 }

@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryError } from "@/components/ui/query-error";
 import { useTableOrderHistory } from "@/hooks/use-orders";
@@ -30,8 +31,18 @@ export function TableHistoryDialog({
 }) {
   const fmt = useStaffFormat();
   const { t } = useI18n();
-  const { data: orders, isLoading, isError, error, refetch, isFetching } =
-    useTableOrderHistory(open ? branchId : null, open ? table.id : null);
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useTableOrderHistory(open ? branchId : null, open ? table.id : null);
+  const orders = data ? data.pages.flat() : undefined;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -101,11 +112,20 @@ export function TableHistoryDialog({
               </button>
             ))}
             </div>
-            {orders.length >= 500 && (
+            {hasNextPage ? (
+              <Button
+                variant="outline"
+                className="mt-2 w-full"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? t("Loading…") : t("Load more")}
+              </Button>
+            ) : orders.length >= 500 ? (
               <p className="pt-2 text-center text-xs text-muted-foreground">
                 {t("Showing the latest 500 orders.")}
               </p>
-            )}
+            ) : null}
           </>
         )}
       </DialogContent>
