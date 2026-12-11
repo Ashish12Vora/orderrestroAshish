@@ -3990,5 +3990,9 @@
   "Batches can record costs, cost per unit and a menu price change; the POS shows the Food Manufacturing Costs card.": "I lotti possono registrare costi, costo unitario e una variazione di prezzo di vendita; il POS mostra la scheda dei costi di produzione.",
   "Turn it on to cost batches, see cost per unit and use the POS card. Turning it off later keeps every past batch and report.": "Attivalo per calcolare i lotti, vedere il costo unitario e usare la scheda POS. Disattivarlo in seguito conserva lotti e report passati.",
   "Turn off manufacturing costing? Past batches and reports are kept; new costed batches and the POS card are hidden.": "Disattivare il calcolo dei costi di produzione? Lotti e report passati sono conservati; nuovi lotti con costi e scheda POS sono nascosti.",
-  "Could not change that": "Impossibile modificare"
+  "Could not change that": "Impossibile modificare",
+  "What": "Cosa",
+  "Other costs": "Altri costi",
+  "Cost & price": "Costo e prezzo",
+  "Confirm": "Conferma"
 }

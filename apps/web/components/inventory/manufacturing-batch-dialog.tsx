@@ -234,10 +234,10 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
                   <div className="flex justify-between"><dt>{t("Ingredient cost")}</dt><dd className="tabular-nums">{num(pv.ingredientCost)}</dd></div>
                   <div className="flex justify-between"><dt>{t("Additional production costs (counted)")}</dt><dd className="tabular-nums">{num(pv.additionalCost)}</dd></div>
                   <div className="flex justify-between border-t border-border pt-1.5 font-semibold"><dt>{t("Total cost for this batch")}</dt><dd className="tabular-nums">{num(pv.totalCost)}</dd></div>
-                  <div className="flex justify-between"><dt>{t("Finished quantity")}</dt><dd className="tabular-nums">{pv.finished.quantity} {pv.finished.unit}</dd></div>
+                  <div className="flex justify-between"><dt>{t("Finished quantity")}</dt><dd className="tabular-nums">{fmt.quantity(pv.finished.quantity)} {pv.finished.unit}</dd></div>
                   <div className="flex justify-between text-base font-semibold"><dt>{t("Cost per finished unit")}</dt><dd className="tabular-nums">{num(pv.unitCost, 4)}</dd></div>
                 </dl>
-                <ul className="mt-3 divide-y divide-border text-sm">{pv.lines.map((l) => (<li key={l.ingredientId} className="flex justify-between gap-3 py-1.5"><span>{l.name}<span className="block text-xs text-muted-foreground">{l.quantity} {l.unit} × {num(l.rate, 4)} ({l.rateSource})</span></span><span className="tabular-nums">{num(l.lineCost)}</span></li>))}</ul>
+                <ul className="mt-3 divide-y divide-border text-sm">{pv.lines.map((l) => (<li key={l.ingredientId} className="flex justify-between gap-3 py-1.5"><span>{l.name}<span className="block text-xs text-muted-foreground">{fmt.quantity(l.quantity)} {l.unit} × {num(l.rate, 4)} ({l.rateSource})</span></span><span className="tabular-nums">{num(l.lineCost)}</span></li>))}</ul>
                 {pv.shortages.length > 0 && <p role="alert" className="mt-2 text-sm text-destructive">{t("Not enough stock of: {names}. Fix the count or the quantity before posting.", { names: pv.shortages.join(", ") })}</p>}
                 <p className="mt-2 text-xs text-muted-foreground">{t("Rounding: each ingredient line is rounded to 4 decimals, the cost per unit is rounded to 4 decimals, and the batch total is the figure that is kept.")}</p>
               </section>
@@ -277,8 +277,8 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
               <section className="rounded-xl border border-border p-4 text-sm">
                 <h3 className="font-semibold">{t("You are about to post")}</h3>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
-                  <li>{t("Take out of stock: {items}.", { items: pv.lines.map((l) => `${l.quantity} ${l.unit} ${l.name}`).join(", ") })}</li>
-                  <li>{t("Add to stock: {quantity} {unit} {name}, at a cost of {unitCost} each (batch total {totalCost}).", { quantity: pv.finished.quantity, unit: pv.finished.unit, name: pv.finished.name, unitCost: num(pv.unitCost, 4), totalCost: num(pv.totalCost) })}</li>
+                  <li>{t("Take out of stock: {items}.", { items: pv.lines.map((l) => `${fmt.quantity(l.quantity)} ${l.unit} ${l.name}`).join(", ") })}</li>
+                  <li>{t("Add to stock: {quantity} {unit} {name}, at a cost of {unitCost} each (batch total {totalCost}).", { quantity: fmt.quantity(pv.finished.quantity), unit: pv.finished.unit, name: pv.finished.name, unitCost: num(pv.unitCost, 4), totalCost: num(pv.totalCost) })}</li>
                   {priceMode === "new" && pv.menuItem ? <li><b>{t("Change the menu price")}</b> {t("of {name} from {current} to {new} for future orders.", { name: pv.menuItem.name, current: num(pv.currentPrice), new: num(newPrice) })}</li> : <li>{t("The menu price stays as it is.")}</li>}
                 </ul>
                 <p className="mt-2 text-xs text-muted-foreground">{t("Posting cannot be edited afterwards. A mistake is fixed by a reversal with a reason, which keeps the history.")}</p>
@@ -294,7 +294,7 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
               <h3 className="font-semibold">{t("Source (Consumption)")}</h3>
               <p className="text-xs text-muted-foreground">{t("Leaves stock when you post")}</p>
               <ul className="mt-2 divide-y divide-border">
-                {rows.filter((r) => r.ingredientId && Number(r.quantity) > 0).map((r) => (<li key={r.key} className="flex justify-between gap-2 py-1"><span>{byId.get(r.ingredientId)?.name}</span><span className="tabular-nums">{r.quantity} {r.unit}</span></li>))}
+                {rows.filter((r) => r.ingredientId && Number(r.quantity) > 0).map((r) => (<li key={r.key} className="flex justify-between gap-2 py-1"><span>{byId.get(r.ingredientId)?.name}</span><span className="tabular-nums">{fmt.quantity(r.quantity)} {r.unit}</span></li>))}
                 {!rows.some((r) => r.ingredientId && Number(r.quantity) > 0) && <li className="py-1 text-muted-foreground">{t("No ingredients entered yet")}</li>}
               </ul>
             </section>
@@ -302,7 +302,7 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
             <section aria-label={t("Destination (Production)")} className="rounded-xl border border-border p-3 text-sm">
               <h3 className="font-semibold">{t("Destination (Production)")}</h3>
               <p className="text-xs text-muted-foreground">{t("Enters stock when you post")}</p>
-              <p className="mt-2">{out && Number(qty) > 0 ? <><b>{qty} {unit}</b> {out.name}</> : <span className="text-muted-foreground">{t("Choose the finished product and quantity")}</span>}</p>
+              <p className="mt-2">{out && Number(qty) > 0 ? <><b>{fmt.quantity(qty)} {unit}</b> {out.name}</> : <span className="text-muted-foreground">{t("Choose the finished product and quantity")}</span>}</p>
               {pv && <p className="mt-2 text-xs text-muted-foreground">{t("Cost per unit")} <b className="text-foreground tabular-nums">{num(pv.unitCost, 4)}</b> · {t("batch total")} <b className="text-foreground tabular-nums">{num(pv.totalCost)}</b></p>}
             </section>
           </aside>

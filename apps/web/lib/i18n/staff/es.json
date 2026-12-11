@@ -3990,5 +3990,9 @@
   "Could not post": "No se pudo publicar",
   "No production recorded for this period": "Sin producción registrada en este periodo",
   "Record a batch to see what was made and what it used.": "Registra un lote para ver qué se fabricó y qué se utilizó.",
-  "The ingredients go back into stock and the finished quantity comes out. The original entry stays on record as reversed.": "Los ingredientes vuelven al stock y la cantidad terminada sale. La entrada original queda registrada como revertida."
+  "The ingredients go back into stock and the finished quantity comes out. The original entry stays on record as reversed.": "Los ingredientes vuelven al stock y la cantidad terminada sale. La entrada original queda registrada como revertida.",
+  "What": "Qué",
+  "Other costs": "Otros costos",
+  "Cost & price": "Costo y precio",
+  "Confirm": "Confirmar"
 }
