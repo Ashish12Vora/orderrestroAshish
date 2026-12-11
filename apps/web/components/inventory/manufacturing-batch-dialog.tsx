@@ -30,6 +30,21 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
   const { t } = useI18n();
   const fmt = useStaffFormat();
   const num = (v: string | number | null |undefined, dp = 2) => (v == null || v === "" ? "–" : fmt.number(Number(v), dp));
+  // Staff in comma-decimal locales (es/fr/it/pt) type "1,25"; Number() reads
+  // that as NaN, so normalize to the API's dot-decimal form before use.
+  const decSep = useMemo(
+    () =>
+      new Intl.NumberFormat(fmt.localeTag)
+        .formatToParts(1.5)
+        .find((p) => p.type === "decimal")?.value ?? ".",
+    [fmt.localeTag],
+  );
+  const normDec = (v: string): string => {
+    let s = v.trim().replace(/\s+/g, "");
+    if (decSep === ",") s = s.replace(/\./g, "").replace(",", ".");
+    return s;
+  };
+  const parseDec = (v: string): number => Number(normDec(v));
   const { data: items } = useStockItems(branchId);
   const { data: settings } = useMfgSettings(branchId);
   const prefill = usePrefill(branchId);
@@ -61,15 +76,15 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
   const busy = post.isPending || draft.isPending || preview.isPending;
 
   const problem = (s: number): string | null => {
-    if (s === 0 && (!product || !(Number(qty) > 0))) return t("Choose the finished product and type how many were made.");
+    if (s === 0 && (!product || !(parseDec(qty) > 0))) return t("Choose the finished product and type how many were made.");
     if (s === 1) {
       const used = rows.filter((r) => r.ingredientId || r.quantity);
       if (!used.length) return t("Add at least one ingredient that was used.");
-      if (used.some((r) => !r.ingredientId || !(Number(r.quantity) > 0))) return t("Every ingredient needs a quantity above zero.");
-      if (used.some((r) => r.rate !== "" && !(Number(r.rate) >= 0))) return t("A cost rate must be zero or more.");
+      if (used.some((r) => !r.ingredientId || !(parseDec(r.quantity) > 0))) return t("Every ingredient needs a quantity above zero.");
+      if (used.some((r) => r.rate !== "" && !(parseDec(r.rate) >= 0))) return t("A cost rate must be zero or more.");
     }
-    if (s === 2 && costs.some((c) => (c.category.trim() === "" && c.amount !== "") || (c.amount !== "" && !(Number(c.amount) >= 0)))) return t("Each cost needs a category and an amount of zero or more.");
-    if (s === 3 && priceMode === "new" && !(Number(newPrice) > 0)) return t("Type the new menu selling price, or choose to keep the current one.");
+    if (s === 2 && costs.some((c) => (c.category.trim() === "" && c.amount !== "") || (c.amount !== "" && !(parseDec(c.amount) >= 0)))) return t("Each cost needs a category and an amount of zero or more.");
+    if (s === 3 && priceMode === "new" && !(parseDec(newPrice) > 0)) return t("Type the new menu selling price, or choose to keep the current one.");
     return null;
   };
 
@@ -78,12 +93,12 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
     batchRef: batchRef || undefined,
     manufacturedOn: madeOn ? new Date(madeOn) : undefined,
     expiryDate: expiry ? new Date(expiry) : undefined,
-    inputs: rows.filter((r) => r.ingredientId).map((r) => ({ ingredientId: r.ingredientId, quantity: r.quantity.trim(), unit: r.unit as IngredientUnit, ...(r.rate.trim() !== "" ? { rate: r.rate.trim() } : {}) })),
-    outputs: [{ ingredientId: product, quantity: qty.trim(), unit: unit as IngredientUnit }],
+    inputs: rows.filter((r) => r.ingredientId).map((r) => ({ ingredientId: r.ingredientId, quantity: normDec(r.quantity), unit: r.unit as IngredientUnit, ...(r.rate.trim() !== "" ? { rate: normDec(r.rate) } : {}) })),
+    outputs: [{ ingredientId: product, quantity: normDec(qty), unit: unit as IngredientUnit }],
     costing: {
       enabled: true,
-      costs: costs.filter((c) => c.category.trim() && c.amount !== "").map((c) => ({ category: c.category.trim(), description: c.description.trim() || undefined, amount: c.amount.trim(), included: c.included })),
-      ...(priceMode === "new" && pv?.menuItem && expected !== null ? { menuPrice: { menuItemId: pv.menuItem.id, newPrice: newPrice.trim(), expectedCurrentPrice: expected } } : {}),
+      costs: costs.filter((c) => c.category.trim() && c.amount !== "").map((c) => ({ category: c.category.trim(), description: c.description.trim() || undefined, amount: normDec(c.amount), included: c.included })),
+      ...(priceMode === "new" && pv?.menuItem && expected !== null ? { menuPrice: { menuItemId: pv.menuItem.id, newPrice: normDec(newPrice), expectedCurrentPrice: expected } } : {}),
     },
   });
 
@@ -103,7 +118,7 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
   };
 
   const fillRecipe = () =>
-    prefill.mutate({ ingredientId: product, quantity: qty || "1" }, {
+    prefill.mutate({ ingredientId: product, quantity: normDec(qty) || "1" }, {
       onSuccess: (r) => {
         if (!r.lines.length) return toast.error(t("This product's menu item has no recipe to fill from. Add the ingredients by hand."));
         setRows(r.lines.map((l) => blankRow({ ingredientId: l.ingredientId, quantity: l.quantity, unit: (byId.get(l.ingredientId)?.unit ?? "") as IngredientUnit })));
@@ -259,7 +274,7 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
                         {priceMode === "new" && (
                           <div className="flex flex-col gap-2">
                             <Label htmlFor="m-newprice">{t("New menu selling price (tax included)")}</Label>
-                            <div className="flex gap-2"><Input id="m-newprice" className="h-11" inputMode="decimal" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} /><Button type="button" variant="outline" className="h-11" disabled={busy || !(Number(newPrice) > 0)} onClick={() => run()}>{t("Show margin")}</Button></div>
+                            <div className="flex gap-2"><Input id="m-newprice" className="h-11" inputMode="decimal" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} /><Button type="button" variant="outline" className="h-11" disabled={busy || !(parseDec(newPrice) > 0)} onClick={() => run()}>{t("Show margin")}</Button></div>
                             {pv.proposedPrice && metric(pv.proposedPriceMetrics)}
                             <p className="text-xs text-muted-foreground">{t("Nothing changes until you post the batch on the last step.")}</p>
                           </div>
@@ -294,15 +309,15 @@ export function ManufacturingBatchDialog({ branchId, open, onOpenChange }: { bra
               <h3 className="font-semibold">{t("Source (Consumption)")}</h3>
               <p className="text-xs text-muted-foreground">{t("Leaves stock when you post")}</p>
               <ul className="mt-2 divide-y divide-border">
-                {rows.filter((r) => r.ingredientId && Number(r.quantity) > 0).map((r) => (<li key={r.key} className="flex justify-between gap-2 py-1"><span>{byId.get(r.ingredientId)?.name}</span><span className="tabular-nums">{fmt.quantity(r.quantity)} {r.unit}</span></li>))}
-                {!rows.some((r) => r.ingredientId && Number(r.quantity) > 0) && <li className="py-1 text-muted-foreground">{t("No ingredients entered yet")}</li>}
+                {rows.filter((r) => r.ingredientId && parseDec(r.quantity) > 0).map((r) => (<li key={r.key} className="flex justify-between gap-2 py-1"><span>{byId.get(r.ingredientId)?.name}</span><span className="tabular-nums">{fmt.quantity(r.quantity)} {r.unit}</span></li>))}
+                {!rows.some((r) => r.ingredientId && parseDec(r.quantity) > 0) && <li className="py-1 text-muted-foreground">{t("No ingredients entered yet")}</li>}
               </ul>
             </section>
             <div aria-hidden className="text-center text-muted-foreground">↓</div>
             <section aria-label={t("Destination (Production)")} className="rounded-xl border border-border p-3 text-sm">
               <h3 className="font-semibold">{t("Destination (Production)")}</h3>
               <p className="text-xs text-muted-foreground">{t("Enters stock when you post")}</p>
-              <p className="mt-2">{out && Number(qty) > 0 ? <><b>{fmt.quantity(qty)} {unit}</b> {out.name}</> : <span className="text-muted-foreground">{t("Choose the finished product and quantity")}</span>}</p>
+              <p className="mt-2">{out && parseDec(qty) > 0 ? <><b>{fmt.quantity(qty)} {unit}</b> {out.name}</> : <span className="text-muted-foreground">{t("Choose the finished product and quantity")}</span>}</p>
               {pv && <p className="mt-2 text-xs text-muted-foreground">{t("Cost per unit")} <b className="text-foreground tabular-nums">{num(pv.unitCost, 4)}</b> · {t("batch total")} <b className="text-foreground tabular-nums">{num(pv.totalCost)}</b></p>}
             </section>
           </aside>
