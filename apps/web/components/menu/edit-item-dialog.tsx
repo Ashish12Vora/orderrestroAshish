@@ -73,6 +73,8 @@ export function EditItemDialog({
   const [isHalal, setIsHalal] = useState(item.isHalal);
   const [isGlutenFree, setIsGlutenFree] = useState(item.isGlutenFree);
   const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>(item.spiceLevel);
+  const [sku, setSku] = useState(item.sku ?? "");
+  const [barcode, setBarcode] = useState(item.barcode ?? "");
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>(() => draftsFromItem(item));
   const [savingOptions, setSavingOptions] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -172,6 +174,8 @@ export function EditItemDialog({
           isHalal,
           isGlutenFree,
           spiceLevel,
+          sku: sku.trim() === "" ? undefined : sku.trim(),
+          barcode: barcode.trim() === "" ? undefined : barcode.trim(),
           imageUrl,
         },
       },
@@ -335,6 +339,31 @@ export function EditItemDialog({
                   step="1"
                   value={calories}
                   onChange={(e) => setCalories(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-sku">{t("SKU")}</Label>
+                <Input
+                  id="edit-sku"
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="edit-barcode">{t("Barcode")}</Label>
+                <Input
+                  id="edit-barcode"
+                  type="text"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
                   placeholder={t("Optional")}
                   className="rounded-xl"
                 />

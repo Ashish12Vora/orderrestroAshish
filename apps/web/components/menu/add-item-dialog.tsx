@@ -66,6 +66,8 @@ export function AddItemDialog({
   const [isHalal, setIsHalal] = useState(false);
   const [isGlutenFree, setIsGlutenFree] = useState(false);
   const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>("NONE");
+  const [sku, setSku] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>([]);
   const [savingOptions, setSavingOptions] = useState(false);
   const queryClient = useQueryClient();
@@ -101,6 +103,8 @@ export function AddItemDialog({
     setIsHalal(false);
     setIsGlutenFree(false);
     setSpiceLevel("NONE");
+    setSku("");
+    setBarcode("");
     setOptionDrafts([]);
     setImageUrl(undefined);
     setImagePreview(undefined);
@@ -160,6 +164,8 @@ export function AddItemDialog({
         prepTimeMinutes: prepTimeMinutes.trim() === "" ? undefined : Number(prepTimeMinutes),
         calories: calories.trim() === "" ? undefined : Number(calories),
         costPrice: costPrice.trim() === "" ? undefined : Number(costPrice),
+        sku: sku.trim() === "" ? undefined : sku.trim(),
+        barcode: barcode.trim() === "" ? undefined : barcode.trim(),
         isVeg,
         isVegan,
         isJain,
@@ -341,6 +347,31 @@ export function AddItemDialog({
                   step="1"
                   value={calories}
                   onChange={(e) => setCalories(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="sku">{t("SKU")}</Label>
+                <Input
+                  id="sku"
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="barcode">{t("Barcode")}</Label>
+                <Input
+                  id="barcode"
+                  type="text"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
                   placeholder={t("Optional")}
                   className="rounded-xl"
                 />

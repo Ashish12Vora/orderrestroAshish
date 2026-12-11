@@ -3894,5 +3894,7 @@
   "Mild": "Suave",
   "Hot": "Picante",
   "Extra hot": "Muito picante",
-  "Cost price": "Preço de custo"
+  "Cost price": "Preço de custo",
+  "SKU": "SKU",
+  "Barcode": "Código de barras"
 }
