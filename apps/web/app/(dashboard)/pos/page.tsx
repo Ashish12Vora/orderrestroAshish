@@ -2,7 +2,7 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { ChevronLeft, MonitorSmartphone, ShoppingCart } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
@@ -74,6 +74,8 @@ function PosPageInner() {
   const floors = floorsQuery.data;
   const tables = floors?.flatMap((f) => f.tables) ?? [];
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const preselectedTableId = searchParams.get("tableId") ?? "";
   const preselectedAddToOrderId = searchParams.get("addToOrder") ?? "";
   const preselectedReorderId = searchParams.get("reorder") ?? "";
@@ -297,7 +299,7 @@ function PosPageInner() {
     }
   }
   const [syncedReorderId, setSyncedReorderId] = useState("");
-  if (reorderOrder && allItems && reorderOrder.id !== syncedReorderId) {
+  if (reorderOrder && allItems && coursesData !== undefined && reorderOrder.id !== syncedReorderId) {
     setSyncedReorderId(reorderOrder.id);
     const byId = new Map(allItems.map((i) => [i.id, i]));
     let skipped = 0;
@@ -336,36 +338,57 @@ function PosPageInner() {
         componentItemId: c.componentItemId,
         quantity: c.quantity,
       }));
+      const rawKey = cartLineKey(
+        mi.id,
+        modifierIds,
+        portionKind ? { kind: portionKind } : undefined,
+        courseId,
+        item.weightGrams ?? undefined,
+        item.seatNumber ?? undefined,
+        item.allergyNote ?? undefined,
+        item.grossWeightGrams ?? undefined,
+        item.tareWeightGrams ?? undefined,
+        comboSelections,
+        item.kitchenNote ?? undefined,
+      );
+      const dup = rebuilt.find((l) => l.key === rawKey);
+      if (dup && item.weightGrams == null) {
+        // Same configuration saved in several rounds: fold into one line.
+        dup.quantity += item.quantity;
+        continue;
+      }
+      let lineKey = rawKey;
+      if (dup) {
+        // Identical re-weighing restored twice: uniquify like addLine.
+        const taken = new Set(rebuilt.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${rawKey}#${suffix}`;
+          suffix += 1;
+        }
+      }
       rebuilt.push({
-        key: cartLineKey(
-          mi.id,
-          modifierIds,
-          portionKind ? { kind: portionKind } : undefined,
-          courseId,
-          item.weightGrams ?? undefined,
-          item.seatNumber ?? undefined,
-          item.allergyNote ?? undefined,
-          item.grossWeightGrams ?? undefined,
-          item.tareWeightGrams ?? undefined,
-          comboSelections,
-          item.kitchenNote ?? undefined,
-        ),
+        key: lineKey,
         menuItemId: mi.id,
         name: mi.name,
         unitPrice: toInclusivePrice(base + modifierTotal, Number(mi.taxRatePercent ?? 0), taxMode),
         quantity: item.quantity,
         modifierIds,
-        modifierLabel: modifierIds.length
-          ? modifierIds
-              .map(
-                (id) =>
-                  mi.modifierGroups
-                    .flatMap((g) => g.modifierGroup.modifiers)
-                    .find((m) => m.id === id)?.name ?? "",
-              )
-              .filter(Boolean)
-              .join(", ")
-          : undefined,
+        modifierLabel: (() => {
+          const modNames = modifierIds
+            .map(
+              (id) =>
+                mi.modifierGroups
+                  .flatMap((g) => g.modifierGroup.modifiers)
+                  .find((m) => m.id === id)?.name ?? "",
+            )
+            .filter(Boolean);
+          const picks = (item.comboComponents ?? []).map(
+            (c) => `${c.quantity}× ${c.nameSnapshot}`,
+          );
+          const label = [...modNames, ...picks].join(", ");
+          return label || undefined;
+        })(),
         comboSelections,
         portion: portionKind ? { kind: portionKind } : undefined,
         courseId,
@@ -387,6 +410,12 @@ function PosPageInner() {
     const loadedCount = rebuilt.reduce((s, l) => s + l.quantity, 0);
     const orderNumber = reorderOrder.orderNumber;
     queueMicrotask(() => {
+      // Consume the one-shot param so a refresh/remount cannot rebuild the
+      // same reorder after the cart has been sent or reset.
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("reorder");
+      const qs = nextParams.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
       toast.success(
         translate("{count} item(s) loaded from order #{orderNumber}", {
           count: loadedCount,
