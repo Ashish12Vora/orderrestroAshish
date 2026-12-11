@@ -480,17 +480,26 @@ function PosPageInner() {
   };
 
   const updateLineCourse = (key: string, courseId: string | undefined) => {
-    setLines((prev) =>
-      prev.map((l) => {
-        if (l.key !== key) return l;
-        return {
-          ...l,
-          key: cartLineKey(l.menuItemId, l.modifierIds, l.portion, courseId, l.weightGrams, l.seatNumber, l.allergyNote, l.grossWeightGrams, l.tareWeightGrams, l.comboSelections, l.kitchenNote),
-          courseId,
-          courseName: courseId ? courseNameById.get(courseId) : undefined,
-        };
-      }),
-    );
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
+      // Another row may already hold this exact configuration (e.g. two
+      // identical weighings moving courses): reusing its key would make
+      // both rows share increment/remove/note actions, so uniquify.
+      const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+      let uniqueKey = targetKey;
+      let suffix = 2;
+      while (taken.has(uniqueKey)) {
+        uniqueKey = `${targetKey}#${suffix}`;
+        suffix += 1;
+      }
+      return prev.map((l) =>
+        l.key === key
+          ? { ...l, key: uniqueKey, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined }
+          : l,
+      );
+    });
   };
 
   const updateQuantity = (key: string, delta: number) => {
