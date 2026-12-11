@@ -35,7 +35,7 @@ export const menuItemSchema = z.object({
   categoryId: z.string(),
   stationId: z.string().optional(),
   name: z.string().min(1),
-  sku: z.string().optional(),
+  sku: z.string().nullable().optional(),
   description: z.string().optional(),
   imageUrl: z.string().nullable().optional(),
   price: z.coerce.number().nonnegative(),
@@ -59,7 +59,7 @@ export const menuItemSchema = z.object({
   allergens: z.array(z.string()).default([]),
   availableFrom: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   availableTo: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  barcode: z.string().optional(),
+  barcode: z.string().nullable().optional(),
   isActive: z.boolean().default(true),
   // Course this item belongs to by default (Starters/Mains/...); null = none.
   defaultCourseId: z.string().nullable().optional(),
