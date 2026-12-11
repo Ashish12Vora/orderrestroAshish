@@ -66,6 +66,7 @@ export function EditItemDialog({
   const [taxRatePercent, setTaxRatePercent] = useState(item.taxRatePercent);
   const [prepTimeMinutes, setPrepTimeMinutes] = useState(item.prepTimeMinutes?.toString() ?? "");
   const [calories, setCalories] = useState(item.calories?.toString() ?? "");
+  const [costPrice, setCostPrice] = useState(item.costPrice ?? "");
   const [isVeg, setIsVeg] = useState(item.isVeg);
   const [isVegan, setIsVegan] = useState(item.isVegan);
   const [isJain, setIsJain] = useState(item.isJain);
@@ -164,6 +165,7 @@ export function EditItemDialog({
           taxRatePercent: Number(taxRatePercent),
           prepTimeMinutes: prepTimeMinutes.trim() === "" ? null : Number(prepTimeMinutes),
           calories: calories.trim() === "" ? null : Number(calories),
+          costPrice: costPrice.trim() === "" ? undefined : Number(costPrice),
           isVeg,
           isVegan,
           isJain,
@@ -337,6 +339,20 @@ export function EditItemDialog({
                   className="rounded-xl"
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="edit-cost-price">{t("Cost price")}</Label>
+              <Input
+                id="edit-cost-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder={t("Optional")}
+                className="rounded-xl"
+              />
             </div>
 
             <div className="flex flex-col gap-2">
