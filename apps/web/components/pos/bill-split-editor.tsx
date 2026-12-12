@@ -16,7 +16,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Plus, SplitSquareHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { QueryError } from "@/components/ui/query-error";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { useOrder, useOrderSplit, useSaveOrderSplit, type OrderSplit } from "@/hooks/use-orders";
@@ -91,8 +90,13 @@ export function BillSplitEditor({
 
   // Adopt the server's arrangement whenever it (re)loads and the cashier has
   // no unsaved edits — otherwise a background refetch would wipe their work.
+  // This is the "external system read -> local draft" case the
+  // set-state-in-effect rule carves out (same idiom as kiosk-app.tsx and the
+  // QR order page): there is no props/state transition to hook into, the data
+  // simply arrives asynchronously, so syncing it here is the correct place.
   useEffect(() => {
     if (!splitQuery.data || dirty) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setGroups(toDrafts(splitQuery.data));
   }, [splitQuery.data, items, dirty]);
 
