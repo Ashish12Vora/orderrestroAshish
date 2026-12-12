@@ -41,6 +41,7 @@ interface CfLink {
 
 export const cashfreeAdapter: PaymentGatewayAdapter = {
   key: 'cashfree',
+  hostedCheckout: true,
   name: 'Cashfree Payments',
   docsUrl:
     'https://www.cashfree.com/docs/api-reference/payments/latest/payment-links/create-payment-link',

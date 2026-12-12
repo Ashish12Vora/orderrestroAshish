@@ -68,6 +68,7 @@ export interface ConnectionToken {
 export const stripeTerminalAdapter: PaymentGatewayAdapter = {
   key: 'stripe-terminal',
   name: 'Stripe Terminal',
+  hostedCheckout: false,
   docsUrl: 'https://docs.stripe.com/terminal',
   integration: 'In-person card-present payment on a Stripe reader',
   limitations: [

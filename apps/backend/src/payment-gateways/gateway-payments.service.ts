@@ -422,7 +422,7 @@ export class GatewayPaymentsService {
       await this.orders.checkout(p.branchId, p.orderId, p.createdById, {
         payments: [
           {
-            method: 'OTHER',
+            method: 'CARD',
             amount: booked,
             reference:
               `${p.provider}:${providerPaymentId ?? p.providerRef}`.slice(
@@ -718,7 +718,7 @@ export class GatewayPaymentsService {
         userId,
         {
           amount: input.amount,
-          method: 'OTHER',
+          method: 'CARD',
           reason: input.reason
             ? `${input.reason} (via ${adapter.name})`
             : `Refunded via ${adapter.name}`,
@@ -937,6 +937,9 @@ export class GatewayPaymentsService {
       name: a.adapter.name,
       mode: a.connection.mode,
       requiresCustomerPhone: !!a.adapter.requiresCustomerPhone,
+      // Card-present adapters hand out no checkout URL, so the POS must not
+      // render the online-payment button — it would create an invisible intent.
+      hostedCheckout: !!a.adapter.hostedCheckout,
     };
   }
 

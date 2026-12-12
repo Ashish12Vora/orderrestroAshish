@@ -37,6 +37,7 @@ interface RzpLink {
 
 export const razorpayAdapter: PaymentGatewayAdapter = {
   key: 'razorpay',
+  hostedCheckout: true,
   name: 'Razorpay',
   docsUrl:
     'https://razorpay.com/docs/api/payments/payment-links/create-standard',

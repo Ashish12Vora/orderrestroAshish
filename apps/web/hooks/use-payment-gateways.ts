@@ -189,6 +189,8 @@ export interface ActiveGateway {
   name: string;
   mode: GatewayMode;
   requiresCustomerPhone: boolean;
+  /** False for card-present adapters: they return no link to open. */
+  hostedCheckout: boolean;
 }
 
 /** The gateway the POS may offer, or null when none is switched on. */

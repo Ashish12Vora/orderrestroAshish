@@ -61,7 +61,10 @@ export function OnlinePayment({ orderId, branchId, disabled }: { orderId: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, pay?.id]);
 
-  if (!active || !branchId) return null;
+  // A card-terminal gateway creates intents with no link to open — the
+  // terminal panel below handles that flow; showing this button would only
+  // produce an invisible, unpayable attempt.
+  if (!active || !branchId || !active.hostedCheckout) return null;
 
   const start = () => {
     setError(null);

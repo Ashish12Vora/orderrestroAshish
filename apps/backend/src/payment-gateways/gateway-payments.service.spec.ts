@@ -114,6 +114,7 @@ describe('confirming a payment', () => {
     expect(orders.checkout).toHaveBeenCalledTimes(1);
     const [, , userId, dto] = orders.checkout.mock.calls[0];
     expect(userId).toBe('u1');
+    expect(dto.payments[0].method).toBe('CARD');
     expect(dto.payments[0].amount).toBe(123.45);
     expect(dto.requestId).toBe('gp1');
     expect(pay.status).toBe('SUCCEEDED');

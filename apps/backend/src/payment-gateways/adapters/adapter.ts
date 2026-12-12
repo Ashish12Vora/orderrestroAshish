@@ -131,6 +131,13 @@ export interface PaymentGatewayAdapter {
   }>;
   /** Cashfree-style providers insist on a payer phone. */
   readonly requiresCustomerPhone?: boolean;
+  /**
+   * True when `createPayment` returns a guest-facing link (`checkoutUrl`).
+   * Card-present adapters leave it null, so the POS must not offer the
+   * online-payment panel for them — the button would create an intent with
+   * nothing for the guest to open.
+   */
+  readonly hostedCheckout?: boolean;
   /** Honest list of what is not implemented. */
   readonly limitations: string[];
   /**
