@@ -2,6 +2,7 @@
 
 import type {
   AddOrderItemsDto,
+  BillSplitDto,
   CheckoutDto,
   CreateOrderDto,
   KotStatusDto,
@@ -35,7 +36,35 @@ export interface CheckoutResult extends CreatedOrder {
     balanceDue: number;
     changeDue: number;
     fullyPaid: boolean;
+    /** Set when this checkout settled one split group rather than the bill. */
+    splitGroupId?: string;
+    /** That group's own remaining balance after the payment. */
+    splitBalanceAfter?: number;
   };
+}
+
+/** One guest's group of lines, with the figures the checkout screen shows. */
+export interface OrderSplitGroup {
+  id: string;
+  label: string;
+  note: string | null;
+  itemIds: string[];
+  groupTotal: number;
+  shareOfDiscounts: number;
+  shareOfTip: number;
+  paid: number;
+  balance: number;
+}
+
+export interface OrderSplit {
+  orderId: string;
+  status: string;
+  /** False once a payment exists: the split can no longer be reshaped. */
+  canEdit: boolean;
+  /** Every group paid and no line unassigned — the next group payment closes the order. */
+  settled: boolean;
+  groups: OrderSplitGroup[];
+  unassigned: { id: string; name: string; quantity: number; lineTotal: number }[];
 }
 
 export function useCreateOrder(branchId: string | null) {
@@ -117,6 +146,31 @@ export function useCheckoutOrder(branchId: string | null) {
       queryClient.invalidateQueries({ queryKey: ["dues"] });
       queryClient.invalidateQueries({ queryKey: ["floors", branchId] });
       queryClient.invalidateQueries({ queryKey: ["dashboard", "summary", branchId] });
+    },
+  });
+}
+
+/**
+ * The order's split groups and their balances; read-only, safe to poll. Enabled
+ * only when asked, so an unsplit bill never even calls the endpoint.
+ */
+export function useOrderSplit(branchId: string | null, orderId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["orders", "split", branchId, orderId],
+    queryFn: () => api.get<OrderSplit>(`/orders/${orderId}/split?branchId=${branchId}`),
+    enabled: !!branchId && !!orderId && enabled,
+  });
+}
+
+/** Saves a new arrangement of split groups (replace-all); refused once paid. */
+export function useSaveOrderSplit(branchId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, dto }: { orderId: string; dto: BillSplitDto }) =>
+      api.put<OrderSplit>(`/orders/${orderId}/split?branchId=${branchId}`, dto),
+    onSuccess: (_data, { orderId }) => {
+      queryClient.invalidateQueries({ queryKey: ["orders", "split", branchId, orderId] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }

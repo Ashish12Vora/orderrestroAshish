@@ -260,3 +260,115 @@ export function assertManualDiscountAllowed(args: {
     throw new BadRequestException('Enter a reason for the discount');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Bill split
+// ---------------------------------------------------------------------------
+
+/** One guest's group of order lines, as stored. */
+export interface SplitGroupInput {
+  id: string;
+  label: string;
+  /** Sum of the group's lines (tax-inclusive), computed by the caller. */
+  lineSum: number;
+}
+
+export interface SplitGroupShare {
+  id: string;
+  label: string;
+  /** Sum of this group's lines. */
+  groupTotal: number;
+  /** This group's share of the discounts on the whole bill. */
+  shareOfDiscounts: number;
+  /** This group's share of the tip. */
+  shareOfTip: number;
+  /** What the group still owes: its pro-rata slice of totalDue minus what it has paid. */
+  balance: number;
+}
+
+/**
+ * Splits a bill's figures over its groups.
+ *
+ * Every figure with an order-wide scope — the discount, the tip and the total
+ * due — is spread pro-rata over the groups by their share of the *subtotal*,
+ * exactly the way the tax breakup on the printed bill is spread (see the note
+ * at the top of this file). That keeps the per-group slices adding up to the
+ * whole bill: no cent is invented and none disappears.
+ *
+ * Rounding: each slice is rounded to 2 decimals, then any leftover cents
+ * (rounding never distributes a total exactly) are added to the LAST group, so
+ * the sum of the shares equals the bill total to the cent. `amountPaidByGroup`
+ * is what has actually been recorded against each group; the balance subtracts
+ * it, and is never negative (an over-payment on one group cannot make it owe
+ * less than zero).
+ */
+export function splitBillShares(args: {
+  groups: SplitGroupInput[];
+  subtotal: number;
+  discountAmount: number;
+  tipAmount: number;
+  totalDue: number;
+  /** Already recorded payments, keyed by split group id. */
+  amountPaidByGroup?: Record<string, number>;
+}): SplitGroupShare[] {
+  const subtotal = round2(args.subtotal);
+  if (args.groups.length === 0) return [];
+
+  // A group's slice of the bill is its share of the subtotal. When the
+  // subtotal is zero (a free bill) there is nothing to split by, so every
+  // amount is also zero.
+  const shareOf = (value: number, lineSum: number) =>
+    subtotal > 0 ? round2((value * lineSum) / subtotal) : 0;
+
+  const paidByGroup = args.amountPaidByGroup ?? {};
+  const result: SplitGroupShare[] = args.groups.map((g) => {
+    const groupTotal = round2(g.lineSum);
+    const balance = round2(groupTotal === 0 ? 0 : shareOf(args.totalDue, groupTotal));
+    const paid = round2(paidByGroup[g.id] ?? 0);
+    return {
+      id: g.id,
+      label: g.label,
+      groupTotal,
+      shareOfDiscounts: shareOf(args.discountAmount, groupTotal),
+      shareOfTip: shareOf(args.tipAmount, groupTotal),
+      balance: round2(Math.max(balance - paid, 0)),
+    };
+  });
+
+  // The shares of the total due must add up to the total due. Rounding each
+  // one separately can leave the sum a few cents short (or over, though never
+  // by more than the number of groups). Hand the difference to the last group
+  // so the per-group balances reconcile with the order's own total to the
+  // cent, which is what the checkout's final-group trigger compares against.
+  if (subtotal > 0 && result.length > 0) {
+    const totalExpected = round2(args.totalDue);
+    const distributed = round2(result.reduce((sum, r) => sum + (r.groupTotal > 0 ? round2((totalExpected * r.groupTotal) / subtotal) : 0), 0));
+    const diff = round2(totalExpected - distributed);
+    if (diff !== 0) {
+      const last = result[result.length - 1];
+      const paid = round2(paidByGroup[last.id] ?? 0);
+      const rawBalance = round2(
+        (last.groupTotal > 0 ? round2((totalExpected * last.groupTotal) / subtotal) : 0) + diff - paid,
+      );
+      last.balance = round2(Math.max(rawBalance, 0));
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Whether the split bill as a whole is settled: there is at least one group,
+ * every group owes nothing (its share minus its own payments), AND no line is
+ * left unassigned. An unassigned line is part of the order total but belongs
+ * to no group's balance, so a split cannot be "complete" while one is loose —
+ * it would close the order having charged less than the bill.
+ */
+export function isSplitBillSettled(args: {
+  shares: SplitGroupShare[];
+  unassignedItemCount: number;
+}): boolean {
+  if (args.shares.length === 0) return false;
+  if (args.unassignedItemCount > 0) return false;
+  return args.shares.every((s) => round2(s.balance) <= 0);
+}

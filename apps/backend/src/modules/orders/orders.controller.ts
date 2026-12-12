@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
   ServiceUnavailableException,
@@ -17,6 +18,7 @@ import type { Response } from 'express';
 import {
   addOrderItemsSchema,
   billPreviewSchema,
+  billSplitSchema,
   checkoutSchema,
   createOrderSchema,
   cancelOrderSchema,
@@ -28,6 +30,7 @@ import {
   updateOrderItemSchema,
   updateOrderSchema,
   type BillPreviewDto,
+  type BillSplitDto,
   type CheckoutDto,
   type RemoveOrderItemDto,
   type UpdateOrderDto,
@@ -464,6 +467,39 @@ export class OrdersController {
     const adj = body as BillPreviewDto;
     assertMayAdjust(user, adj);
     return this.ordersService.previewBill(branchId, id, adj);
+  }
+
+  // The order's split groups with each group's balance, the unassigned lines,
+  // and whether the split can still be edited. Read-only.
+  @Auth('bills.print')
+  @Get(':id/split')
+  async getSplit(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.ordersService.getOrderSplit(branchId, id);
+  }
+
+  // Saves a new arrangement of split groups (replace-all). Editing the bill's
+  // shape is a normal order edit as well as a billing action, so it needs both.
+  @Auth('bills.print', 'orders.edit')
+  @Put(':id/split')
+  @UsePipes(new ZodValidationPipe(billSplitSchema))
+  async saveSplit(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.ordersService.saveOrderSplit(
+      branchId,
+      id,
+      user.id,
+      body as BillSplitDto,
+    );
   }
 
   @Auth('bills.print')

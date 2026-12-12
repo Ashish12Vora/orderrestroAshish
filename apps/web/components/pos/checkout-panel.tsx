@@ -12,6 +12,7 @@ import { QueryError } from "@/components/ui/query-error";
 import { OnlinePayment } from "@/components/pos/online-payment";
 import { TerminalPayment } from "@/components/pos/terminal-payment";
 import { BillShareDialog } from "@/components/pos/bill-share-dialog";
+import { BillSplitEditor } from "@/components/pos/bill-split-editor";
 import { PaymentMethodButtons } from "@/components/pos/payment-method-buttons";
 import { CustomerPicker } from "@/components/pos/customer-picker";
 import type { Customer } from "@/hooks/use-customers";
@@ -23,6 +24,7 @@ import {
   useBillPreview,
   useCheckoutOrder,
   useOrder,
+  useOrderSplit,
   type BillPreview,
   type CheckoutResult,
   type CreatedOrder,
@@ -112,6 +114,16 @@ export function CheckoutPanel({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [shareOrderId, setShareOrderId] = useState<string | null>(null);
+  // Bill split: the editor open state, and which group (if any) this payment
+  // settles. A group selection fills in that group's own balance and pins the
+  // checkout to it, so the amount is the guest's share, not the whole bill.
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [activeSplitGroup, setActiveSplitGroup] = useState<{ id: string; label: string } | null>(null);
+  const splitQuery = useOrderSplit(branchId, order.id, order.status === "OPEN");
+  const hasSplit = (splitQuery.data?.groups.length ?? 0) > 0;
+  const activeGroup = activeSplitGroup
+    ? splitQuery.data?.groups.find((g) => g.id === activeSplitGroup.id) ?? null
+    : null;
   const phone = canPrintOnDevice();
   const printUsb = usePrintOrderUsb(branchId);
   const printKot = usePrintKot(branchId);
@@ -190,7 +202,14 @@ export function CheckoutPanel({
 
   const balance = bill?.balanceDue ?? 0;
   const giftCardApplied = giftCardBalance !== null ? round2(Math.min(giftCardBalance, balance)) : 0;
-  const remainingDue = round2(balance - giftCardApplied);
+  // When a split group is selected, the amount being taken is that group's own
+  // remaining balance — not the order's. The gift card does not apply to a
+  // group payment (it is only debited on the unsplit path server-side), so it
+  // is not subtracted here either; otherwise the screen would promise a
+  // discount the server will not apply.
+  const orderRemaining = round2(balance - giftCardApplied);
+  const groupRemaining = activeGroup ? round2(Math.max(activeGroup.balance, 0)) : null;
+  const remainingDue = groupRemaining ?? orderRemaining;
   const entered = parseMoney(amountText);
   const plan = planPayment({ remaining: remainingDue, entered, method });
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
@@ -262,15 +281,22 @@ export function CheckoutPanel({
             },
           ]
         : [];
+    // A group payment always records a part of the bill, so it must be allowed
+    // to leave the order open; the server forces that too, but sending it keeps
+    // the two in step. Gift card / discount adjustments are never sent with it
+    // (the server ignores a gift card per group, and a group cannot reshape the
+    // bill once the first payment fixed it).
+    const splitGroupId = activeGroup?.id;
     const dto = {
       customerId: customer?.id,
-      ...(locked ? {} : settled),
-      ...(!locked && Number(discountValue) > 0 && discountReason.trim()
+      ...(locked || splitGroupId ? {} : settled),
+      ...(!locked && !splitGroupId && Number(discountValue) > 0 && discountReason.trim()
         ? { discountReason: discountReason.trim() }
         : {}),
-      giftCardCode: giftCardBalance !== null ? giftCardCode : undefined,
+      giftCardCode: !splitGroupId && giftCardBalance !== null ? giftCardCode : undefined,
       payments,
-      allowPartial: plan.partial || undefined,
+      allowPartial: plan.partial || !!splitGroupId || undefined,
+      ...(splitGroupId ? { splitGroupId } : {}),
     };
     checkout.mutate(
       { orderId: order.id, dto: { ...dto, requestId: requestIdFor(dto) } },
@@ -278,11 +304,26 @@ export function CheckoutPanel({
         onSuccess: (result) => {
           attempt.current = null;
           setAmountText("");
+          // The group's share is now covered (or partly so); drop the selection
+          // so the next payment is not silently filed under the same guest.
+          setActiveSplitGroup(null);
+          // Capture the label before the state is cleared, for the message.
+          const paidGroupLabel = activeGroup?.label;
           if (result.settlement.fullyPaid) {
             setCompleted(result);
             publishDisplay({ kind: "paid", total: Number(result.totalAmount), method });
             playPaymentReceived(formatCurrency(result.totalAmount));
             toast.success(t("pos.checkout.paymentRecorded"));
+          } else if (result.settlement.splitGroupId) {
+            // A group's share was taken but the order stays open: say what the
+            // guest's own remaining balance is, not the order's.
+            toast.success(
+              t("pos.split.groupPaidRecorded", {
+                label: paidGroupLabel ?? "",
+                paid: formatCurrency(plan.applied),
+                due: formatCurrency(result.settlement.splitBalanceAfter ?? 0),
+              }),
+            );
           } else {
             toast.success(
               t("pos.checkout.partPaymentRecorded", {
@@ -745,6 +786,10 @@ export function CheckoutPanel({
             <TerminalPayment orderId={order.id} branchId={branchId} />
           )}
 
+          {/* Bill split. With groups defined, each gets a "pay group" button
+              that fills in that guest's balance; the editor reshapes the split
+              (until the first payment). Without groups the plain equal-split
+              hint stays, as before. */}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
             <Label htmlFor="split" className="text-xs text-muted-foreground">
               {t("pos.checkout.splitBetween")}
@@ -761,12 +806,88 @@ export function CheckoutPanel({
               <span className="text-xs text-muted-foreground">{t("pos.checkout.guests")}</span>
             </div>
           </div>
-          {split > 1 && bill && (
+          {split > 1 && bill && !activeGroup && (
             <p className="-mt-2 text-center text-xs text-muted-foreground">
               {t("pos.checkout.splitEach", { amount: formatCurrency(round2(balance / split)) })}
             </p>
           )}
+
+          {live && live.status === "OPEN" && (
+            <div className="flex flex-col gap-2">
+              {hasSplit && splitQuery.data && (
+                <div className="flex flex-col gap-1.5">
+                  {splitQuery.data.groups.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      aria-pressed={activeGroup?.id === g.id}
+                      onClick={() => {
+                        setActiveSplitGroup({ id: g.id, label: g.label });
+                        // Prefill the exact group balance, formatted the way the
+                        // input expects (2 decimals, no thousands separator), so
+                        // parseMoney reads it back unchanged.
+                        setAmountText(g.balance > 0 ? g.balance.toFixed(2) : "0");
+                      }}
+                      className={cn(
+                        "flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+                        activeGroup?.id === g.id
+                          ? "border-primary bg-primary/10"
+                          : "border-border hover:bg-secondary",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-medium text-foreground">{g.label}</span>
+                        {g.balance <= 0 && (
+                          <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-success">
+                            {t("pos.split.paidBadge")}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 tabular-nums font-semibold text-foreground">
+                        {formatCurrency(g.balance)}
+                      </span>
+                    </button>
+                  ))}
+                  {activeGroup && (
+                    <button
+                      type="button"
+                      className="self-start text-xs font-medium text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        setActiveSplitGroup(null);
+                        setAmountText("");
+                      }}
+                    >
+                      {t("pos.split.clearSelection")}
+                    </button>
+                  )}
+                </div>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={() => setSplitOpen((o) => !o)}
+              >
+                {t("pos.split.editButton")}
+              </Button>
+            </div>
+          )}
         </>
+      )}
+
+      {live && live.status === "OPEN" && (
+        <BillSplitEditor
+          branchId={branchId}
+          orderId={order.id}
+          open={splitOpen}
+          onOpenChange={setSplitOpen}
+          onPayGroup={(g) => {
+            setActiveSplitGroup({ id: g.id, label: g.label });
+            setAmountText(g.balance > 0 ? g.balance.toFixed(2) : "0");
+            setSplitOpen(false);
+          }}
+        />
       )}
 
       <div className="mt-auto flex flex-col gap-3 border-t border-border pt-4">

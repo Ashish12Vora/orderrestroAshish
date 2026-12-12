@@ -4,12 +4,18 @@ import {
   assertManualDiscountAllowed,
   computeBill,
   discountPercentOf,
+  isSplitBillSettled,
   manualDiscountEntry,
   settlePayments,
+  splitBillShares,
 } from './settlement';
 
 const line = (price: number, qty = 1, tax = 0) =>
   priceLine({ quantity: qty, unitPriceInclusive: price, taxRatePercent: tax });
+
+// Local 2-decimal rounding for the spec's own assertions, so a sum compared
+// against an exact total is not thrown off by binary float noise (0.1 + 0.2).
+const round2Test = (n: number) => Math.round(n * 100) / 100;
 
 describe('computeBill', () => {
   it('has no discount, tax-inclusive total equals subtotal', () => {
@@ -381,5 +387,151 @@ describe('assertManualDiscountAllowed', () => {
       }),
     ).not.toThrow();
     expect(() => assertManualDiscountAllowed({ ...req })).not.toThrow();
+  });
+});
+
+describe('splitBillShares', () => {
+  const groups = [
+    { id: 'g1', label: 'Anna', lineSum: 60 },
+    { id: 'g2', label: 'Ben', lineSum: 40 },
+  ];
+
+  it('splits the total due pro-rata over the groups without discount or tip', () => {
+    const shares = splitBillShares({
+      groups,
+      subtotal: 100,
+      discountAmount: 0,
+      tipAmount: 0,
+      totalDue: 100,
+    });
+    expect(shares.map((s) => [s.id, s.groupTotal, s.balance])).toEqual([
+      ['g1', 60, 60],
+      ['g2', 40, 40],
+    ]);
+  });
+
+  it('spreads a discount and the tip by each group\'s share of the subtotal', () => {
+    // 100 subtotal, 20 discount, 10 tip -> 90 due; 60%/40% share.
+    const shares = splitBillShares({
+      groups,
+      subtotal: 100,
+      discountAmount: 20,
+      tipAmount: 10,
+      totalDue: 90,
+    });
+    expect(shares[0]).toMatchObject({
+      groupTotal: 60,
+      shareOfDiscounts: 12,
+      shareOfTip: 6,
+      balance: 54,
+    });
+    expect(shares[1]).toMatchObject({
+      groupTotal: 40,
+      shareOfDiscounts: 8,
+      shareOfTip: 4,
+      balance: 36,
+    });
+    expect(shares[0].balance + shares[1].balance).toBe(90);
+  });
+
+  it('gives a rounding remainder to the last group so the shares sum to the total', () => {
+    // Three groups of 10 over a 33.33 subtotal and a 33.33 total: each share
+    // rounds to 11.11 and sums to 33.33, so use an amount whose thirds do not
+    // come out even — a 10.00 total over three equal lines: 3.33 x 3 = 9.99,
+    // leaving 0.01 that must land somewhere for the balances to add up.
+    const three = [
+      { id: 'a', label: 'A', lineSum: 100 },
+      { id: 'b', label: 'B', lineSum: 100 },
+      { id: 'c', label: 'C', lineSum: 100 },
+    ];
+    const shares = splitBillShares({
+      groups: three,
+      subtotal: 300,
+      discountAmount: 0,
+      tipAmount: 0,
+      totalDue: 10,
+    });
+    const sum = round2Test(shares.reduce((t, s) => t + s.balance, 0));
+    expect(sum).toBe(10);
+    // 10/3 = 3.33; the last group absorbs the leftover cent.
+    expect(shares.map((s) => s.balance)).toEqual([3.33, 3.33, 3.34]);
+  });
+
+  it('never drops or invents a cent when the division does not come out even', () => {
+    // 7 split over three equal groups: 2.33 x 3 = 6.99.
+    const three = [
+      { id: 'a', label: 'A', lineSum: 1 },
+      { id: 'b', label: 'B', lineSum: 1 },
+      { id: 'c', label: 'C', lineSum: 1 },
+    ];
+    const shares = splitBillShares({
+      groups: three,
+      subtotal: 3,
+      discountAmount: 0,
+      tipAmount: 0,
+      totalDue: 7,
+    });
+    expect(round2Test(shares.reduce((t, s) => t + s.balance, 0))).toBe(7);
+  });
+
+  it('subtracts each group\'s own payments from its balance only', () => {
+    const shares = splitBillShares({
+      groups,
+      subtotal: 100,
+      discountAmount: 0,
+      tipAmount: 0,
+      totalDue: 100,
+      amountPaidByGroup: { g1: 25 },
+    });
+    expect(shares[0].balance).toBe(35); // 60 - 25
+    expect(shares[1].balance).toBe(40); // untouched by g1's payment
+  });
+
+  it('does not let an over-payment leave a negative balance', () => {
+    const shares = splitBillShares({
+      groups,
+      subtotal: 100,
+      discountAmount: 0,
+      tipAmount: 0,
+      totalDue: 100,
+      amountPaidByGroup: { g1: 80 },
+    });
+    expect(shares[0].balance).toBe(0);
+  });
+
+  it('returns nothing for no groups', () => {
+    expect(
+      splitBillShares({
+        groups: [],
+        subtotal: 100,
+        discountAmount: 0,
+        tipAmount: 0,
+        totalDue: 100,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('isSplitBillSettled', () => {
+  const paid = [
+    { id: 'g1', label: 'A', groupTotal: 60, shareOfDiscounts: 0, shareOfTip: 0, balance: 0 },
+    { id: 'g2', label: 'B', groupTotal: 40, shareOfDiscounts: 0, shareOfTip: 0, balance: 0 },
+  ];
+
+  it('is settled when every group owes nothing and no line is unassigned', () => {
+    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 0 })).toBe(true);
+  });
+
+  it('is not settled while one group still owes a cent', () => {
+    const shares = [{ ...paid[0], balance: 0.01 }, paid[1]];
+    expect(isSplitBillSettled({ shares, unassignedItemCount: 0 })).toBe(false);
+  });
+
+  it('is not settled while a line belongs to no group', () => {
+    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 1 })).toBe(false);
+  });
+
+  it('is not settled with no groups at all', () => {
+    expect(isSplitBillSettled({ shares: [], unassignedItemCount: 0 })).toBe(false);
   });
 });

@@ -1755,6 +1755,7 @@ model Order {
   items               OrderItem[]
   kots                Kot[]
   payments            Payment[]
+  splitGroups         BillSplitGroup[]
   giftCardRedemptions GiftCardRedemption[]
   refunds             Refund[]
 
@@ -1797,7 +1798,14 @@ model OrderItem {
   kotItems     KotItem[]
   stockReturns OrderItemStockReturn[]
 
+  // Bill split (groups of lines paid by one guest). NULL = master / not yet
+  // assigned to any group, which is also what every order that never used
+  // the split editor looks like — so the feature is invisible until used.
+  splitGroupId String?
+  splitGroup   BillSplitGroup? @relation(fields: [splitGroupId], references: [id], onDelete: SetNull)
+
   @@index([orderId])
+  @@index([splitGroupId])
   @@map("order_items")
 }
 
@@ -2001,9 +2009,40 @@ model Payment {
   clientRequestId String?
   createdAt       DateTime      @default(now())
 
+  // Which split group this money settled (null for an unsplit bill and for a
+  // master payment). Informational for the per-group balance; the order's
+  // totals still sum every payment exactly as before.
+  splitGroupId String?
+  splitGroup   BillSplitGroup? @relation(fields: [splitGroupId], references: [id], onDelete: SetNull)
+
   @@unique([orderId, clientRequestId])
   @@index([orderId])
+  @@index([splitGroupId])
   @@map("payments")
+}
+
+// One guest's share of a bill: a labelled group of order lines that pays its
+// pro-rata slice of the order total (discounts, tip and delivery included) on
+// its own. Only the assignments live here; the money owed by a group is
+// computed on read from the order figures, so a bill's totals never depend on
+// this table. Groups can only be edited while the order has no payments, so a
+// half-taken split can never be reshaped under the guests' feet.
+model BillSplitGroup {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  label String
+  note  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items    OrderItem[]
+  payments Payment[]
+
+  @@index([orderId])
+  @@map("bill_split_groups")
 }
 
 model Refund {

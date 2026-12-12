@@ -170,6 +170,54 @@ export const billPreviewSchema = z.object({
 });
 export type BillPreviewDto = z.infer<typeof billPreviewSchema>;
 
+// Bill split: labelled groups of order lines, one guest each. The body is the
+// complete, desired arrangement (replace-all) — the server deletes and
+// recreates the groups on every save, which is only allowed while the order
+// has no payments. An item may appear in at most one group; `itemIds` is the
+// group's slice of the bill. `id` lets a group keep its identity (and the
+// label a guest already knows) across saves; omitted = a new group.
+const billSplitGroupSchema = z.object({
+  id: z.string().min(1).max(64).optional(),
+  label: z.string().trim().min(1).max(60),
+  note: z.string().trim().max(200).optional(),
+  itemIds: z.array(z.string().min(1).max(64)).default([]),
+});
+
+export const billSplitSchema = z
+  .object({
+    groups: z.array(billSplitGroupSchema).max(50),
+  })
+  .superRefine((value, ctx) => {
+    // Every line belongs to at most one guest: a line billed to two groups
+    // would have its money counted twice.
+    const seen = new Set<string>();
+    for (const group of value.groups) {
+      for (const itemId of group.itemIds) {
+        if (seen.has(itemId)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["groups"],
+            message: "An item can only be in one split group",
+          });
+          return;
+        }
+        seen.add(itemId);
+      }
+    }
+    // A group with no lines is only meaningful when some other group carries
+    // the bill — an all-empty save would silently leave the whole order
+    // unassigned and every group with a zero balance.
+    if (value.groups.length > 0 && value.groups.every((g) => g.itemIds.length === 0)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["groups"],
+        message: "At least one group must have items",
+      });
+    }
+  });
+export type BillSplitGroupInputDto = z.infer<typeof billSplitGroupSchema>;
+export type BillSplitDto = z.infer<typeof billSplitSchema>;
+
 export const checkoutSchema = z.object({
   ...billAdjustmentFields,
   // Why a manual discount was given; stored on the order.
@@ -196,6 +244,11 @@ export const checkoutSchema = z.object({
   // One per checkout attempt; a repeat of the same key is answered with the
   // original result instead of charging again.
   requestId: z.string().min(8).max(64).optional(),
+  // Set when this checkout settles one split group's share of the bill rather
+  // than the whole order. The group's balance is computed server-side; the
+  // order only closes (and the fiscal document is only written) once every
+  // group is paid.
+  splitGroupId: z.string().min(1).max(64).optional(),
 });
 export type CheckoutDto = z.infer<typeof checkoutSchema>;
 

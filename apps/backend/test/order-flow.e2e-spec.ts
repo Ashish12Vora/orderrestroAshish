@@ -46,6 +46,7 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
     get: (p: string) => agents[role].get(`/api/v1${p}`),
     post: (p: string, b?: object) => agents[role].post(`/api/v1${p}`).send(b),
     patch: (p: string, b?: object) => agents[role].patch(`/api/v1${p}`).send(b),
+    put: (p: string, b?: object) => agents[role].put(`/api/v1${p}`).send(b),
   });
   const owner = call('OWNER');
   const waiter = call('WAITER');
@@ -860,6 +861,140 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
           })
         ).status,
       ).toBe(201);
+    });
+  });
+
+  // ----------------------------------------------------------- bill split
+  describe('bill split between guests', () => {
+    it('splits a bill into groups, each paying its own share, and closes once all are paid', async () => {
+      // One order, two lines: 100.00 and 50.00 (both pre-tax-inclusive prices
+      // from the seeded menu). Two guests: one takes the 100 line, the other
+      // the 50 line.
+      const o = await newDineIn(tables.E, [
+        { menuItemId, quantity: 1, modifierIds: [] },
+        { menuItemId: item2Id, quantity: 1, modifierIds: [] },
+      ]);
+      const d = await detail(o.id);
+      const line100 = d.items.find((i: any) => Number(i.lineTotal) === 100);
+      const line50 = d.items.find((i: any) => Number(i.lineTotal) === 50);
+      expect(line100 && line50).toBeTruthy();
+
+      // An unsplit order answers with no groups.
+      const before = await cashier.get(`/orders/${o.id}/split${q}`).expect(200);
+      expect(before.body.groups).toEqual([]);
+      expect(before.body.canEdit).toBe(true);
+
+      // Save two groups.
+      const saved = await cashier
+        .put(`/orders/${o.id}/split${q}`, {
+          groups: [
+            { label: 'Anna', itemIds: [line100.id] },
+            { label: 'Ben', itemIds: [line50.id] },
+          ],
+        })
+        .expect(200);
+      expect(saved.body.groups.map((g: any) => g.label)).toEqual(['Anna', 'Ben']);
+      expect(saved.body.unassigned).toEqual([]);
+      const anna = saved.body.groups.find((g: any) => g.label === 'Anna');
+      const ben = saved.body.groups.find((g: any) => g.label === 'Ben');
+      // 100 of a 150 subtotal, no discount/tip -> 100/150 and 50/150 of 150.
+      expect(anna.balance).toBe(100);
+      expect(ben.balance).toBe(50);
+      expect(saved.body.settled).toBe(false);
+
+      // Anna pays her share: the order stays open, one payment is stored
+      // against her group.
+      const payAnna = await cashier
+        .post(`/orders/${o.id}/checkout${q}`, {
+          splitGroupId: anna.id,
+          payments: [{ method: 'CARD', amount: 100 }],
+          requestId: randomUUID(),
+        })
+        .expect(201);
+      expect(payAnna.body.status).toBe('OPEN');
+      expect(payAnna.body.settlement.fullyPaid).toBe(false);
+      expect(payAnna.body.settlement.splitBalanceAfter).toBe(0);
+      const afterAnna = await cashier.get(`/orders/${o.id}/split${q}`).expect(200);
+      expect(afterAnna.body.groups.find((g: any) => g.id === anna.id).balance).toBe(0);
+      expect(afterAnna.body.groups.find((g: any) => g.id === ben.id).balance).toBe(50);
+      expect(afterAnna.body.canEdit).toBe(false); // a payment locks the split
+
+      // The split can no longer be reshaped once a payment exists.
+      expect(
+        (
+          await cashier.put(`/orders/${o.id}/split${q}`, {
+            groups: [{ label: 'Everyone', itemIds: [line100.id, line50.id] }],
+          })
+        ).status,
+      ).toBe(409);
+
+      // Ben pays his share: this is the last group, so the whole order closes
+      // exactly once, with one PAID update and one fiscal record.
+      const m = mark();
+      const payBenResp = await cashier
+        .post(`/orders/${o.id}/checkout${q}`, {
+          splitGroupId: ben.id,
+          payments: [{ method: 'CASH', amount: 50 }],
+          requestId: randomUUID(),
+        });
+      expect(payBenResp.status).toBe(201);
+      const payBen = payBenResp;
+      expect(payBen.body.status).toBe('PAID');
+      expect(payBen.body.settlement.fullyPaid).toBe(true);
+      expect(seen('order.updated', m)[0].payload.status).toBe('PAID');
+
+      const paid = await detail(o.id);
+      expect(paid.status).toBe('PAID');
+      const sum = paid.payments.reduce((t: number, pp: any) => t + Number(pp.amount), 0);
+      expect(sum).toBe(150);
+      // Every payment carries the group it settled.
+      expect(paid.payments.filter((pp: any) => pp.splitGroupId).length).toBe(2);
+      expect(await tableStatus(tables.E)).toBe('AVAILABLE');
+    });
+
+    it('refuses a group that is not on this order and an item in two groups', async () => {
+      const o = await newDineIn(tables.F, [
+        { menuItemId, quantity: 1, modifierIds: [] },
+        { menuItemId: item2Id, quantity: 1, modifierIds: [] },
+      ]);
+      const d = await detail(o.id);
+      const [a, b] = d.items;
+      // Same item in two groups: rejected by the shared schema.
+      expect(
+        (
+          await cashier.put(`/orders/${o.id}/split${q}`, {
+            groups: [
+              { label: 'A', itemIds: [a.id] },
+              { label: 'B', itemIds: [a.id, b.id] },
+            ],
+          })
+        ).status,
+      ).toBe(400);
+      // A group id from nowhere cannot be paid against this order.
+      expect(
+        (
+          await cashier.post(`/orders/${o.id}/checkout${q}`, {
+            splitGroupId: 'not-a-real-group',
+            payments: [{ method: 'CASH', amount: 10 }],
+            allowPartial: true,
+          })
+        ).status,
+      ).toBe(400);
+    });
+
+    it('keeps an unsplit order paying exactly as before', async () => {
+      const o = await newDineIn(tables.G, [
+        { menuItemId: item2Id, quantity: 1, modifierIds: [] },
+      ]);
+      const res = await cashier
+        .post(`/orders/${o.id}/checkout${q}`, {
+          payments: [{ method: 'CASH', amount: 50 }],
+          requestId: randomUUID(),
+        })
+        .expect(201);
+      expect(res.body.status).toBe('PAID');
+      expect(res.body.settlement.fullyPaid).toBe(true);
+      expect(res.body.settlement.splitGroupId).toBeUndefined();
     });
   });
 

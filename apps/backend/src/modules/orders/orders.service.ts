@@ -12,6 +12,7 @@ import {
   canTransitionKot,
   KOT_STARTED_STATUSES,
   type BillPreviewDto,
+  type BillSplitDto,
   type CartItemDto,
   type CheckoutDto,
   type CreateOrderDto,
@@ -39,8 +40,10 @@ import {
   computeBill,
   assertManualDiscountAllowed,
   discountPercentOf,
+  isSplitBillSettled,
   manualDiscountEntry,
   settlePayments,
+  splitBillShares,
   type Bill,
 } from './settlement';
 import type { TaxMode } from '@estiasipos-restaurant/types';
@@ -1540,6 +1543,256 @@ export class OrdersService {
     };
   }
 
+  // -------------------------------------------------------------------------
+  // Bill split
+  // -------------------------------------------------------------------------
+  //
+  // "Split bill" lets a table's guests pay their own share instead of one
+  // person settling everything. The cashier groups the order's lines into
+  // labelled groups (one guest each); a group's balance is its pro-rata slice
+  // of the order total — the same share of the discount, tip and delivery as
+  // its share of the subtotal (see splitBillShares). The ORDER stays the unit
+  // of sale: its own totalDue, tax and fiscal record are unchanged, and every
+  // payment (group or master) still sums into the order exactly as before.
+  //
+  // Why one fiscal document per order, not per group: myDATA / VERI*FACTU
+  // documents are keyed to the order's own number and priced from the order's
+  // lines. Issuing a separate document per group would split that order number
+  // across several documents and break the single-document identity the
+  // recordPaidOrder idempotency check relies on. So the fiscal record is
+  // written ONCE, in the transaction that settles the LAST outstanding group,
+  // with chargeItems = all the order's lines. The paper marks on each group's
+  // slip are a POS convenience, not separate taxable documents.
+
+  /**
+   * The order's split, as the checkout screen needs it: the groups with their
+   * balances, the lines not yet assigned to any group, and whether the split
+   * is editable (it is not, once any payment exists). When no groups are
+   * defined this returns `split: null` and the caller shows the normal bill.
+   *
+   * Read-only: nothing is written, so it is safe to poll.
+   */
+  async getOrderSplit(branchId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      include: {
+        items: {
+          select: {
+            id: true,
+            nameSnapshot: true,
+            quantity: true,
+            lineTotal: true,
+            splitGroupId: true,
+          },
+        },
+        payments: { select: { amount: true, splitGroupId: true } },
+        splitGroups: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    const subtotal = Number(order.subtotal);
+    const discountAmount = Number(order.discountAmount);
+    const tipAmount = Number(order.tipAmount);
+    // For an OPEN order this is the bill's current total; for a PAID one it is
+    // the locked amount that was actually charged. Either way the group shares
+    // are drawn from the figures that are (or will be) on the order.
+    const totalDue =
+      round2(subtotal - discountAmount - Number(order.loyaltyDiscountAmount)) +
+      tipAmount +
+      Number(order.deliveryFee);
+    // When a payment has already locked the bill, prefer the stored total — it
+    // is the authoritative amount, including anything the preview would have
+    // computed differently before locking.
+    const effectiveTotal = order.payments.length > 0 ? Number(order.totalAmount) : totalDue;
+
+    const lineSumByGroup = new Map<string, number>();
+    const unassigned: { id: string; name: string; quantity: number; lineTotal: number }[] = [];
+    for (const item of order.items) {
+      const lineTotal = Number(item.lineTotal);
+      if (item.splitGroupId) {
+        lineSumByGroup.set(item.splitGroupId, (lineSumByGroup.get(item.splitGroupId) ?? 0) + lineTotal);
+      } else {
+        unassigned.push({
+          id: item.id,
+          name: item.nameSnapshot,
+          quantity: item.quantity,
+          lineTotal: round2(lineTotal),
+        });
+      }
+    }
+
+    const paidByGroup: Record<string, number> = {};
+    for (const p of order.payments) {
+      if (!p.splitGroupId) continue;
+      paidByGroup[p.splitGroupId] = round2((paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount));
+    }
+
+    const shares = splitBillShares({
+      groups: order.splitGroups.map((g) => ({
+        id: g.id,
+        label: g.label,
+        lineSum: lineSumByGroup.get(g.id) ?? 0,
+      })),
+      subtotal,
+      discountAmount,
+      tipAmount,
+      totalDue: effectiveTotal,
+      amountPaidByGroup: paidByGroup,
+    });
+
+    const shareById = new Map(shares.map((sh) => [sh.id, sh]));
+    const canEdit = order.payments.length === 0 && order.status === 'OPEN';
+
+    return {
+      orderId: order.id,
+      status: order.status,
+      canEdit,
+      // True once every group (and no unassigned line) is settled — the point
+      // at which the next group payment will close the order.
+      settled:
+        shares.length > 0 &&
+        unassigned.length === 0 &&
+        shares.every((sh) => sh.balance <= 0),
+      groups: order.splitGroups.map((g) => {
+        const share = shareById.get(g.id);
+        return {
+          id: g.id,
+          label: g.label,
+          note: g.note,
+          itemIds: order.items.filter((i) => i.splitGroupId === g.id).map((i) => i.id),
+          groupTotal: share?.groupTotal ?? 0,
+          shareOfDiscounts: share?.shareOfDiscounts ?? 0,
+          shareOfTip: share?.shareOfTip ?? 0,
+          paid: round2(paidByGroup[g.id] ?? 0),
+          balance: share?.balance ?? 0,
+        };
+      }),
+      unassigned,
+    };
+  }
+
+  /**
+   * Saves the split arrangement (replace-all). The body carries the complete
+   * desired set of groups with their lines; the server deletes the existing
+   * groups and recreates them, then reassigns every line to exactly the group
+   * the body put it in (or clears it). This is only allowed while the order
+   * has NO payments: once guests start paying, the split a payment was taken
+   * against must not silently change (a later group could be asked for a
+   * different amount than the one it already partly paid).
+   */
+  async saveOrderSplit(
+    branchId: string,
+    orderId: string,
+    userId: string,
+    dto: BillSplitDto,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      include: {
+        items: { select: { id: true } },
+        payments: { select: { id: true } },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status !== 'OPEN') {
+      throw new BadRequestException('Only an open order can be split');
+    }
+    if (order.payments.length > 0) {
+      throw new ConflictException(
+        'Es gibt bereits Zahlungen — Split kann nicht mehr geändert werden',
+      );
+    }
+    // Every item id in the body must belong to this order — an arbitrary id
+    // from another order would otherwise be silently accepted and point the
+    // group at a line it does not own.
+    const ownedItemIds = new Set(order.items.map((i) => i.id));
+    const assignedItemIds = new Set<string>();
+    for (const group of dto.groups) {
+      for (const itemId of group.itemIds) {
+        if (!ownedItemIds.has(itemId)) {
+          throw new BadRequestException(
+            'A split group refers to an item that is not on this order',
+          );
+        }
+        // billSplitSchema already guarantees uniqueness; re-check under the
+        // write so a bug in a future caller cannot double-bill a line.
+        if (assignedItemIds.has(itemId)) {
+          throw new BadRequestException('An item can only be in one split group');
+        }
+        assignedItemIds.add(itemId);
+      }
+    }
+
+    const saved = await this.prisma.$transaction(async (tx) => {
+      // Serialise concurrent split saves of this order (a double-tapped Save).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'split:' + orderId}))`;
+
+      // Re-check under the lock: a payment that slipped in between the read
+      // above and here makes the split uneditable.
+      const lockedNow = await tx.payment.count({ where: { orderId } });
+      if (lockedNow > 0) {
+        throw new ConflictException(
+          'Es gibt bereits Zahlungen — Split kann nicht mehr geändert werden',
+        );
+      }
+
+      // Replace-all. `onDelete: SetNull` on OrderItem.splitGroupId clears the
+      // old assignments as the groups go, so no line is left pointing at a
+      // group that no longer exists.
+      await tx.billSplitGroup.deleteMany({ where: { orderId } });
+
+      const created = await Promise.all(
+        dto.groups.map((g) =>
+          tx.billSplitGroup.create({
+            data: {
+              orderId,
+              label: g.label,
+              note: g.note ?? null,
+            },
+          }),
+        ),
+      );
+
+      // Assign each created group's lines. Groups and dto.groups share an
+      // index; each created group was made from exactly one input group.
+      for (let i = 0; i < created.length; i++) {
+        const itemIds = dto.groups[i].itemIds;
+        if (itemIds.length === 0) continue;
+        await tx.orderItem.updateMany({
+          where: { id: { in: itemIds }, orderId },
+          data: { splitGroupId: created[i].id },
+        });
+      }
+      // Any line the body did not mention is unassigned (master). The
+      // deleteMany above already set every line's splitGroupId to null (via
+      // onDelete: SetNull), so that is the state the unmentioned lines are in.
+      // Verify it instead of trusting it, so a change to that cascade surfaces
+      // here as an error rather than as a stale assignment.
+      const stillAssigned = await tx.orderItem.count({
+        where: { orderId, splitGroupId: { not: null } },
+      });
+      if (stillAssigned !== assignedItemIds.size) {
+        throw new Error(
+          `Split save left ${stillAssigned} assigned lines, expected ${assignedItemIds.size}`,
+        );
+      }
+
+      return created.length;
+    });
+
+    await this.audit.record({
+      userId,
+      action: 'order.split_saved',
+      entity: 'Order',
+      entityId: orderId,
+      metadata: { branchId, groups: saved },
+    });
+
+    // The figures the screen should show now.
+    return this.getOrderSplit(branchId, orderId);
+  }
+
   // Receipt data plus the numbers to print for it. A paid order prints what
   // was stored; an open one prints the bill as previewed, marked provisional,
   // so the paper always matches what Complete Payment will charge.
@@ -1604,7 +1857,7 @@ export class OrdersService {
       const replay = order.payments.some(
         (p) => p.clientRequestId === dto.requestId,
       );
-      if (replay) return this.checkoutResult(branchId, orderId);
+      if (replay) return this.checkoutResult(branchId, orderId, dto.splitGroupId);
     }
     if (order.status !== 'OPEN') {
       throw new BadRequestException('Order is not open for checkout');
@@ -1643,6 +1896,22 @@ export class OrdersService {
       effectiveCustomerId,
     );
     const balance = round2(bill.totalDue - paid);
+
+    // A group payment settles one split group's pro-rata share, not the whole
+    // order. Validate the group here (before the transaction) and let the
+    // transaction re-derive the group's balance from the figures that are
+    // actually stored when the lock is held — see splitGroupPayment below.
+    if (dto.splitGroupId) {
+      const group = await this.prisma.billSplitGroup.findFirst({
+        where: { id: dto.splitGroupId, orderId },
+        select: { id: true, label: true },
+      });
+      if (!group) {
+        throw new BadRequestException(
+          'This split group does not belong to the order',
+        );
+      }
+    }
     const entry = manualDiscountEntry(
       dto.discountPercent ?? 0,
       dto.discountFlat ?? 0,
@@ -1692,7 +1961,19 @@ export class OrdersService {
         // partial payment fixed the bill in between (possible only for the
         // partial path — the paid path is decided by the OPEN guard below).
         const alreadyLockedByAnother = lockedNow && !locked;
-        if (alreadyLockedByAnother) {
+        // A group payment always settles against the GROUP's balance, never the
+        // whole bill. That balance is not known from the outer read under the
+        // lock, so it is computed from the stored order figures below and
+        // replaces `balance` for the settlement call. Only the non-group paths
+        // use the bill-level balance.
+        let settleBalance = balance;
+        if (dto.splitGroupId) {
+          settleBalance = await this.splitGroupBalanceTx(tx, {
+            orderId,
+            splitGroupId: dto.splitGroupId,
+          });
+        }
+        if (alreadyLockedByAnother && !dto.splitGroupId) {
           // The stored bill is the source of truth; the pre-transaction
           // computation (discounts, coupons, loyalty) is discarded. The
           // balance comes from the payments actually stored now, not from the
@@ -1706,6 +1987,21 @@ export class OrdersService {
             payments: dto.payments,
             giftCardApplied: 0,
             allowPartial: dto.allowPartial,
+          });
+        }
+
+        // A group payment: settle the entered money against the GROUP's
+        // balance. `allowPartial` is forced on — a group is naturally a part
+        // of the bill, and its own full balance need not be the whole order.
+        // Gift cards are not supported per group (no way to attribute a
+        // single card debit to one group across the order's ledger cleanly);
+        // the master/unsplit path keeps them.
+        if (dto.splitGroupId) {
+          settlement = settlePayments({
+            balance: settleBalance,
+            payments: dto.payments,
+            giftCardApplied: 0,
+            allowPartial: true,
           });
         }
 
@@ -1764,7 +2060,9 @@ export class OrdersService {
         // Only the checkout that fixes the bill may redeem a gift card — and
         // only against the balance it computed. A late-comer against an
         // already-fixed bill settles against the stored balance instead.
-        if (dto.giftCardCode && !alreadyLockedByAnother) {
+        // `!dto.splitGroupId`: a group pays cash/card/UPI for its own share;
+        // gift cards stay on the master/unsplit path (see the note above).
+        if (dto.giftCardCode && !alreadyLockedByAnother && !dto.splitGroupId) {
           const remainingAfterManual = round2(balance - manualTotal);
           if (remainingAfterManual > 0) {
             const result = await this.giftCards.debit(
@@ -1784,7 +2082,7 @@ export class OrdersService {
           }
         }
 
-        if (!alreadyLockedByAnother) {
+        if (!alreadyLockedByAnother && !dto.splitGroupId) {
           settlement = settlePayments({
             balance,
             payments: dto.payments,
@@ -1801,6 +2099,8 @@ export class OrdersService {
           reference: p.reference,
           createdById: userId,
           clientRequestId: i === 0 ? (dto.requestId ?? null) : null,
+          // Which guest's share this money settled (null on an unsplit bill).
+          splitGroupId: dto.splitGroupId ?? null,
         }));
         if (giftCardApplied > 0) {
           paymentRows.push({
@@ -1812,6 +2112,9 @@ export class OrdersService {
             createdById: userId,
             clientRequestId:
               paymentRows.length === 0 ? (dto.requestId ?? null) : null,
+            // Gift cards are only debited on the unsplit path, so this row is
+            // never part of a group payment; keep it on the master.
+            splitGroupId: null,
           });
         }
 
@@ -1840,7 +2143,34 @@ export class OrdersService {
               totalAmount: bill.totalDue,
             };
 
-        if (!settlement.fullyPaid) {
+        // Whether THIS checkout closes the order. For an unsplit bill that is
+        // the settlement itself; for a group payment it is the settlement of
+        // the group PLUS every other group already paid and nothing left
+        // unassigned. The group's own money is written first (below or in the
+        // partial branch), then the order-level closing condition is evaluated
+        // against the stored payments, so rounding cannot make the last group
+        // close the bill one cent short.
+        // For a split group the payment rows are written EXACTLY ONCE — either
+        // here (group not the last to settle) or by the closing update below
+        // (group closes the order). Writing them here and again at the close
+        // would trip the (orderId, clientRequestId) unique key and roll the
+        // whole transaction back.
+        let splitPaymentAlreadyWritten = false;
+        if (dto.splitGroupId) {
+          // Persist this group's payment regardless: it is real money taken.
+          // The figures are locked by this first/later payment exactly as in
+          // the unsplit path (lockedNow is shared).
+          await tx.order.update({
+            where: { id: orderId, status: 'OPEN' },
+            data: { ...lockedFigures, payments: { create: paymentRows } },
+          });
+          splitPaymentAlreadyWritten = true;
+          const allSettled = await this.isSplitOrderSettledTx(tx, orderId);
+          if (!allSettled) return;
+          // Fall through: every group is paid, so close the order exactly like
+          // a fully settled unsplit bill, with ONE fiscal document for the
+          // whole order (see the note at the top of the split section).
+        } else if (!settlement.fullyPaid) {
           await tx.order.update({
             where: { id: orderId, status: 'OPEN' },
             data: { ...lockedFigures, payments: { create: paymentRows } },
@@ -1912,7 +2242,9 @@ export class OrdersService {
             ...lockedFigures,
             status: 'PAID',
             billedAt: new Date(),
-            payments: { create: paymentRows },
+            // A group payment was already written above; only the unsplit path
+            // (and a group that closes without having written yet) creates here.
+            ...(splitPaymentAlreadyWritten ? {} : { payments: { create: paymentRows } }),
           },
         });
         // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a sale
@@ -1931,7 +2263,7 @@ export class OrdersService {
         }
         // Same requestId arrived twice at once: the second is a replay.
         if (err.code === 'P2002' && dto.requestId) {
-          return this.checkoutResult(branchId, orderId);
+          return this.checkoutResult(branchId, orderId, dto.splitGroupId);
         }
       }
       throw err;
@@ -1957,11 +2289,34 @@ export class OrdersService {
       });
     }
 
+    // A group payment that does not close the order is its own audit action,
+    // distinct from a plain part-payment: it names the group and the group's
+    // balance, so the trail shows which guest's share was taken. When the last
+    // group closes the order, the ordinary `order.paid` row is written instead.
+    // The order's real state after this call. For a group payment this is
+    // decided ONLY by whether the transaction closed the order (all groups
+    // paid) — `settlement.fullyPaid` there means "this group's own share is
+    // covered", which is a different question. On the unsplit path the two
+    // coincide, so the fallback keeps that behaviour exact.
+    const orderFullyPaid = dto.splitGroupId
+      ? updated.status === 'PAID'
+      : settlement.fullyPaid || updated.status === 'PAID';
+
+    const splitLabel = dto.splitGroupId
+      ? (
+          await this.prisma.billSplitGroup.findUnique({
+            where: { id: dto.splitGroupId },
+            select: { label: true },
+          })
+        )?.label ?? null
+      : null;
     await this.audit.record({
       userId,
-      action: settlement.fullyPaid
+      action: orderFullyPaid
         ? 'order.paid'
-        : 'order.partial_payment_recorded',
+        : dto.splitGroupId
+          ? 'order.group_partial_payment_recorded'
+          : 'order.partial_payment_recorded',
       entity: 'Order',
       entityId: orderId,
       metadata: {
@@ -1971,16 +2326,42 @@ export class OrdersService {
         balanceAfter: settlement.balanceAfter,
         changeDue: settlement.changeDue,
         methods: settlement.payments.map((p) => `${p.method}:${p.amount}`),
+        ...(dto.splitGroupId
+          ? {
+              splitGroupId: dto.splitGroupId,
+              label: splitLabel,
+              // The group's remaining balance after this payment, not the
+              // order's — that is what the cashier sees for "Gruppe X".
+              groupBalanceAfter: settlement.balanceAfter,
+            }
+          : {}),
       },
     });
 
+    const orderBalanceAfter = round2(
+      Math.max(
+        Number(updated.totalAmount) -
+          updated.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+        0,
+      ),
+    );
     this.realtime.emitToBranch(branchId, 'order.updated', {
       id: updated.id,
-      ...(settlement.fullyPaid
+      ...(orderFullyPaid
         ? { status: 'PAID' }
-        : { balanceDue: settlement.balanceAfter }),
+        : {
+            balanceDue: orderBalanceAfter,
+            // The cashier's screen also needs the group's own remaining
+            // balance, which can differ from the order's.
+            ...(dto.splitGroupId
+              ? {
+                  splitGroupId: dto.splitGroupId,
+                  splitBalanceAfter: settlement.balanceAfter,
+                }
+              : {}),
+          }),
     });
-    if (settlement.fullyPaid) {
+    if (orderFullyPaid) {
       if (order.tableId) {
         this.realtime.emitToBranch(branchId, 'table.updated', {
           id: order.tableId,
@@ -2003,21 +2384,216 @@ export class OrdersService {
     return {
       ...updated,
       settlement: {
+        // For a group payment these are the ORDER's totals after the payment
+        // (so a guest closing the last group sees the order settle), with the
+        // group's own remaining balance alongside them.
         amountDue: bill.totalDue,
-        amountPaid: round2(paid + settlement.paidNow),
-        balanceDue: settlement.balanceAfter,
+        amountPaid: round2(
+          updated.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+        ),
+        balanceDue: orderBalanceAfter,
         changeDue: settlement.changeDue,
-        fullyPaid: settlement.fullyPaid,
+        fullyPaid: orderFullyPaid,
+        ...(dto.splitGroupId
+          ? {
+              splitGroupId: dto.splitGroupId,
+              splitBalanceAfter: settlement.balanceAfter,
+            }
+          : {}),
       },
     };
   }
 
+  /**
+   * A split group's balance, computed from the order figures as stored inside
+   * the current transaction. This is the amount a group payment settles
+   * against — never the whole-bill balance. It reuses the same formula as
+   * getOrderSplit (splitBillShares) so what the screen showed the cashier and
+   * what the checkout charges come from one place.
+   *
+   * `payments` here includes the ones already recorded for other groups; only
+   * this group's own payments are subtracted from its share, so a group never
+   * benefits from another guest's payment.
+   */
+  private async splitGroupBalanceTx(
+    tx: Prisma.TransactionClient,
+    args: { orderId: string; splitGroupId: string },
+  ): Promise<number> {
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: args.orderId },
+      select: {
+        subtotal: true,
+        discountAmount: true,
+        tipAmount: true,
+        deliveryFee: true,
+        loyaltyDiscountAmount: true,
+        totalAmount: true,
+        _count: { select: { payments: true } },
+        items: { select: { lineTotal: true, splitGroupId: true } },
+        payments: { select: { amount: true, splitGroupId: true } },
+        splitGroups: { select: { id: true, label: true } },
+      },
+    });
+    if (!order.splitGroups.some((g) => g.id === args.splitGroupId)) {
+      throw new BadRequestException('This split group does not belong to the order');
+    }
+
+    // This group's slice of the subtotal; the same slice of the total due is
+    // what the group owes.
+    let groupLineSum = 0;
+    for (const item of order.items) {
+      if (item.splitGroupId === args.splitGroupId) {
+        groupLineSum += Number(item.lineTotal);
+      }
+    }
+    // Only THIS group's own payments reduce its balance — one guest's payment
+    // never shortens another's share.
+    const ownPaid = round2(
+      order.payments
+        .filter((p) => p.splitGroupId === args.splitGroupId)
+        .reduce((sum, p) => sum + Number(p.amount), 0),
+    );
+
+    // The order's total from stored figures: once the first payment fixed the
+    // bill, totalAmount is authoritative; before that, derive it exactly as
+    // computeBill would (subtotal - discount - loyalty + tip + delivery).
+    const totalDue =
+      order._count.payments > 0
+        ? Number(order.totalAmount)
+        : round2(
+            Number(order.subtotal) -
+              Number(order.discountAmount) -
+              Number(order.loyaltyDiscountAmount),
+          ) +
+          Number(order.tipAmount) +
+          Number(order.deliveryFee);
+
+    const subtotal = Number(order.subtotal);
+    const share = subtotal > 0 ? round2((totalDue * groupLineSum) / subtotal) : 0;
+    return round2(Math.max(round2(share - ownPaid), 0));
+  }
+
+  /**
+   * Whether the whole order is settled across its split groups: at least one
+   * group, no unassigned lines, and every group's stored payments cover its
+   * pro-rata share of the order total. Evaluated from stored payments only.
+   */
+  private async isSplitOrderSettledTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<boolean> {
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        subtotal: true,
+        discountAmount: true,
+        tipAmount: true,
+        deliveryFee: true,
+        loyaltyDiscountAmount: true,
+        totalAmount: true,
+        items: { select: { lineTotal: true, splitGroupId: true } },
+        payments: { select: { amount: true, splitGroupId: true } },
+        splitGroups: { select: { id: true, label: true } },
+      },
+    });
+    if (order.splitGroups.length === 0) return false;
+    const unassignedItemCount = order.items.filter(
+      (i) => !i.splitGroupId,
+    ).length;
+
+    const lineSumByGroup = new Map<string, number>();
+    for (const item of order.items) {
+      if (!item.splitGroupId) continue;
+      lineSumByGroup.set(
+        item.splitGroupId,
+        (lineSumByGroup.get(item.splitGroupId) ?? 0) + Number(item.lineTotal),
+      );
+    }
+    const paidByGroup: Record<string, number> = {};
+    for (const p of order.payments) {
+      if (!p.splitGroupId) continue;
+      paidByGroup[p.splitGroupId] = round2(
+        (paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount),
+      );
+    }
+    const totalDue =
+      round2(
+        Number(order.subtotal) -
+          Number(order.discountAmount) -
+          Number(order.loyaltyDiscountAmount),
+      ) +
+      Number(order.tipAmount) +
+      Number(order.deliveryFee);
+    const shares = splitBillShares({
+      groups: order.splitGroups.map((g) => ({
+        id: g.id,
+        label: g.label,
+        lineSum: lineSumByGroup.get(g.id) ?? 0,
+      })),
+      subtotal: Number(order.subtotal),
+      discountAmount: Number(order.discountAmount),
+      tipAmount: Number(order.tipAmount),
+      totalDue,
+      amountPaidByGroup: paidByGroup,
+    });
+    return isSplitBillSettled({ shares, unassignedItemCount });
+  }
+
   // Current settlement state of an order, for answering a replayed request.
-  private async checkoutResult(branchId: string, orderId: string) {
+  //
+  // When the replay belongs to a group payment, its answer is shaped like the
+  // first one: the ORDER's settled state plus that group's own remaining
+  // balance. Without this, a retried group payment would be told the whole
+  // order was "not fully paid" even after it closed, or vice versa.
+  private async checkoutResult(
+    branchId: string,
+    orderId: string,
+    splitGroupId?: string,
+  ) {
     const updated = await this.prisma.order.findFirstOrThrow({
       where: { id: orderId, branchId },
       include: { payments: true, table: true },
     });
+    if (splitGroupId) {
+      const groupPayments = updated.payments
+        .filter((p) => p.splitGroupId === splitGroupId)
+        .reduce((sum, p) => sum + Number(p.amount), 0);
+      const orderBalance = round2(
+        Math.max(
+          Number(updated.totalAmount) -
+            updated.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+          0,
+        ),
+      );
+      // The group's own share minus its payments; the group's share is not
+      // stored, so a replay reports what is still unaccounted for on the
+      // order, capped by the group's slice of it (its line total).
+      const groupLineSum = await this.prisma.orderItem
+        .aggregate({
+          where: { orderId, splitGroupId },
+          _sum: { lineTotal: true },
+        })
+        .then((r) => Number(r._sum.lineTotal ?? 0));
+      const groupBalance = round2(
+        Math.max(Math.min(groupLineSum - groupPayments, orderBalance), 0),
+      );
+      return {
+        ...updated,
+        settlement: {
+          amountDue: Number(updated.totalAmount),
+          amountPaid: round2(
+            updated.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+          ),
+          balanceDue: orderBalance,
+          changeDue: round2(
+            updated.payments.reduce((sum, p) => sum + Number(p.changeGiven ?? 0), 0),
+          ),
+          fullyPaid: updated.status === 'PAID',
+          splitGroupId,
+          splitBalanceAfter: groupBalance,
+        },
+      };
+    }
     const amountPaid = round2(
       updated.payments.reduce((sum, p) => sum + Number(p.amount), 0),
     );
