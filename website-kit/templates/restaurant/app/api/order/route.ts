@@ -15,7 +15,18 @@ const Body = z.object({
   address: z.string().trim().min(5).max(300).optional(),
   pincode: z.string().trim().min(3).max(12).optional(),
   place: z.string().trim().max(200).optional(),
-  items: z.array(z.object({ menuItemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(20), modifierIds: z.array(z.string().min(1).max(64)).max(20).optional(), kitchenNote: z.string().trim().max(200).optional() })).min(1).max(50),
+  items: z.array(
+    z.object({
+      menuItemId: z.string().min(1).max(64),
+      quantity: z.number().int().min(1).max(20),
+      modifierIds: z.array(z.string().min(1).max(64)).max(20).optional(),
+      kitchenNote: z.string().trim().max(200).optional(),
+      comboSelections: z
+        .array(z.object({ componentItemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(50) }))
+        .max(50)
+        .optional(),
+    }),
+  ).min(1).max(50),
 });
 
 const whatsapp = (text: string) => `${business.whatsappHref.split("?")[0]}?text=${encodeURIComponent(text)}`;
@@ -49,7 +60,13 @@ export async function POST(request: Request) {
         customerPhone: o.phone,
         ...(o.type === "DELIVERY" ? { delivery: { address: [o.address, o.place].filter(Boolean).join(" — "), pincode: o.pincode } } : {}),
         ...(o.notes ? { notes: o.notes } : {}),
-        items: o.items.map((i) => ({ menuItemId: i.menuItemId, quantity: i.quantity, ...(i.modifierIds?.length ? { modifierIds: i.modifierIds } : {}), ...(i.kitchenNote ? { kitchenNote: i.kitchenNote } : {}) })),
+        items: o.items.map((i) => ({
+          menuItemId: i.menuItemId,
+          quantity: i.quantity,
+          ...(i.modifierIds?.length ? { modifierIds: i.modifierIds } : {}),
+          ...(i.kitchenNote ? { kitchenNote: i.kitchenNote } : {}),
+          ...(i.comboSelections?.length ? { comboSelections: i.comboSelections } : {}),
+        })),
       }),
     });
     const res = NextResponse.json({ id: placed.id, status: placed.status, type: placed.type }, { status: 201 });
