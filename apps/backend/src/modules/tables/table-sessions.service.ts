@@ -473,12 +473,15 @@ export class TableSessionsService {
         orderBy: { openedAt: 'desc' },
         take: 3,
       });
+      // The open-order check was re-run per existing session (same query up
+      // to 3x); compute it once, and only when an expired session needs it.
+      let openOrders: number | null = null;
       for (const s of existing) {
-        if (
-          s.expiresAt > new Date() ||
-          (await tx.order.count({ where: { tableId, status: 'OPEN' } })) > 0
-        )
-          return { session: s, created: false };
+        if (s.expiresAt > new Date()) return { session: s, created: false };
+        openOrders ??= await tx.order.count({
+          where: { tableId, status: 'OPEN' },
+        });
+        if (openOrders > 0) return { session: s, created: false };
       }
       await tx.tableSession.updateMany({
         where: { tableId, status: 'ACTIVE' },
