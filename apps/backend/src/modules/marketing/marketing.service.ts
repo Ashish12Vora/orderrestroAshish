@@ -251,6 +251,9 @@ export class MarketingService {
           ? { email: { not: null } }
           : { phone: { not: null } }),
       },
+      // Bounded like the customer list itself: a campaign preview/send must
+      // not load the branch's entire customer table (with order history).
+      take: 500,
       select: {
         id: true,
         name: true,
