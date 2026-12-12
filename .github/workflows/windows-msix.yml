@@ -242,7 +242,7 @@ jobs:
       - name: Setup Node.js + pnpm
         uses: actions/setup-node@v5
         with:
-          node-version: '22.x'
+          node-version: '24.x'
           # pnpm comes from `corepack enable` in the next step, not from
           # pnpm/action-setup, so setup-node@v5's automatic package-manager
           # caching (triggered by the root package.json's packageManager

@@ -1,7 +1,7 @@
 # Built from the MONOREPO ROOT context (see docker-compose.yml `context: .`)
 # because this app depends on the workspace package @estiasipos-restaurant/types.
 
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 RUN corepack enable
 WORKDIR /repo
 
@@ -33,7 +33,7 @@ RUN pnpm --filter @estiasipos-restaurant/types build
 RUN pnpm --filter web build
 
 # --- runtime ---
-FROM node:22-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
