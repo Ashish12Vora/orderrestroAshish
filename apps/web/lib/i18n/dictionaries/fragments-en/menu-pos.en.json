@@ -260,6 +260,7 @@
   "pos.checkout.shareReceiptQr": "Share receipt (QR)",
   "pos.checkout.splitBetween": "Split between",
   "pos.checkout.splitEach": "{amount} each — enter each guest's share as a part payment, or collect separately and complete payment once for the whole table.",
+  "pos.checkout.fillSplitEach": "{amount} each — pre-fills \"Amount to pay now\"; nothing is recorded until the payment is completed.",
   "pos.split.title": "Split bill",
   "pos.split.close": "Close",
   "pos.split.loading": "Loading the split…",

@@ -807,9 +807,23 @@ export function CheckoutPanel({
             </div>
           </div>
           {split > 1 && bill && !activeGroup && (
-            <p className="-mt-2 text-center text-xs text-muted-foreground">
-              {t("pos.checkout.splitEach", { amount: formatCurrency(round2(balance / split)) })}
-            </p>
+            <div className="-mt-2 flex flex-col items-center gap-1.5">
+              <p className="text-center text-xs text-muted-foreground">
+                {t("pos.checkout.splitEach", { amount: formatCurrency(round2(balance / split)) })}
+              </p>
+              {/* Use it as a shortcut, not just a hint: pre-fills the amount the
+                  first guest owes. Records nothing on its own — the payment only
+                  happens when the cashier completes it, so the waiter stays in
+                  control of each guest's transaction. */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAmountText(round2(balance / split).toFixed(2))}
+              >
+                {t("pos.checkout.fillSplitEach", { amount: formatCurrency(round2(balance / split)) })}
+              </Button>
+            </div>
           )}
 
           {live && live.status === "OPEN" && (
