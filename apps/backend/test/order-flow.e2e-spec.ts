@@ -893,7 +893,10 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
           ],
         })
         .expect(200);
-      expect(saved.body.groups.map((g: any) => g.label)).toEqual(['Anna', 'Ben']);
+      expect(saved.body.groups.map((g: any) => g.label)).toEqual([
+        'Anna',
+        'Ben',
+      ]);
       expect(saved.body.unassigned).toEqual([]);
       const anna = saved.body.groups.find((g: any) => g.label === 'Anna');
       const ben = saved.body.groups.find((g: any) => g.label === 'Ben');
@@ -914,9 +917,15 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
       expect(payAnna.body.status).toBe('OPEN');
       expect(payAnna.body.settlement.fullyPaid).toBe(false);
       expect(payAnna.body.settlement.splitBalanceAfter).toBe(0);
-      const afterAnna = await cashier.get(`/orders/${o.id}/split${q}`).expect(200);
-      expect(afterAnna.body.groups.find((g: any) => g.id === anna.id).balance).toBe(0);
-      expect(afterAnna.body.groups.find((g: any) => g.id === ben.id).balance).toBe(50);
+      const afterAnna = await cashier
+        .get(`/orders/${o.id}/split${q}`)
+        .expect(200);
+      expect(
+        afterAnna.body.groups.find((g: any) => g.id === anna.id).balance,
+      ).toBe(0);
+      expect(
+        afterAnna.body.groups.find((g: any) => g.id === ben.id).balance,
+      ).toBe(50);
       expect(afterAnna.body.canEdit).toBe(false); // a payment locks the split
 
       // The split can no longer be reshaped once a payment exists.
@@ -931,12 +940,11 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
       // Ben pays his share: this is the last group, so the whole order closes
       // exactly once, with one PAID update and one fiscal record.
       const m = mark();
-      const payBenResp = await cashier
-        .post(`/orders/${o.id}/checkout${q}`, {
-          splitGroupId: ben.id,
-          payments: [{ method: 'CASH', amount: 50 }],
-          requestId: randomUUID(),
-        });
+      const payBenResp = await cashier.post(`/orders/${o.id}/checkout${q}`, {
+        splitGroupId: ben.id,
+        payments: [{ method: 'CASH', amount: 50 }],
+        requestId: randomUUID(),
+      });
       expect(payBenResp.status).toBe(201);
       const payBen = payBenResp;
       expect(payBen.body.status).toBe('PAID');
@@ -945,7 +953,10 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
 
       const paid = await detail(o.id);
       expect(paid.status).toBe('PAID');
-      const sum = paid.payments.reduce((t: number, pp: any) => t + Number(pp.amount), 0);
+      const sum = paid.payments.reduce(
+        (t: number, pp: any) => t + Number(pp.amount),
+        0,
+      );
       expect(sum).toBe(150);
       // Every payment carries the group it settled.
       expect(paid.payments.filter((pp: any) => pp.splitGroupId).length).toBe(2);
