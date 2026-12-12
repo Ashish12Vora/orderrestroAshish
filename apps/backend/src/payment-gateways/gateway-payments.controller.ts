@@ -35,6 +35,10 @@ const createSchema = z.object({
   customerName: z.string().trim().max(80).optional(),
   // Only honoured if it is one of the server's own CORS origins.
   origin: z.string().url().max(200).optional(),
+  // Take only this split group's share of the bill (see BillSplitGroup). The
+  // server re-derives the amount from the group's balance; this only selects
+  // which guest pays, it never carries an amount.
+  splitGroupId: z.string().min(1).max(64).optional(),
 });
 
 const refundSchema = z.object({

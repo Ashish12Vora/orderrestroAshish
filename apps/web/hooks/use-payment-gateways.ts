@@ -60,6 +60,8 @@ export interface GatewayPaymentRow {
   status: "CREATED" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "NEEDS_REVIEW";
   amountMinor: number;
   currency: string;
+  /** Which split group this payment settles, null for a whole-bill payment. */
+  splitGroupId: string | null;
   checkoutUrl: string | null;
   note: string | null;
   createdAt: string;
@@ -146,11 +148,18 @@ export function useGatewayActions() {
 /** Collecting a bill online from the POS. */
 export function useCreateGatewayPayment(branchId: string) {
   return useMutation({
-    mutationFn: (v: { orderId: string; customerPhone?: string; customerName?: string }) =>
+    mutationFn: (v: {
+      orderId: string;
+      customerPhone?: string;
+      customerName?: string;
+      /** Charge only this split guest's share, not the whole bill. */
+      splitGroupId?: string;
+    }) =>
       api.post<GatewayPaymentRow & { clientSecret?: string }>(`/orders/${v.orderId}/gateway-payments?branchId=${branchId}`, {
         customerPhone: v.customerPhone || undefined,
         customerName: v.customerName || undefined,
         origin: typeof window === "undefined" ? undefined : window.location.origin,
+        splitGroupId: v.splitGroupId || undefined,
       }),
   });
 }

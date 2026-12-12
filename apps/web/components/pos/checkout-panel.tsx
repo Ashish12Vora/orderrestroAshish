@@ -779,11 +779,24 @@ export function CheckoutPanel({
               payment for a bill meant to be paid in cash — the money would be
               taken twice. Gate them on the selected method, not just on a
               remaining balance. */}
+          {/* A split guest selected above charges only that guest's share: the
+              group id rides along so the server creates the intent for the
+              group balance, not the whole bill. Without it Stripe would take
+              the full amount while the cashier only meant to collect one
+              person's part. */}
           {method === "CARD" && remainingDue > 0 && (
-            <OnlinePayment orderId={order.id} branchId={branchId} />
+            <OnlinePayment
+              orderId={order.id}
+              branchId={branchId}
+              splitGroupId={activeGroup?.id}
+            />
           )}
           {method === "CARD" && remainingDue > 0 && branchId && (
-            <TerminalPayment orderId={order.id} branchId={branchId} />
+            <TerminalPayment
+              orderId={order.id}
+              branchId={branchId}
+              splitGroupId={activeGroup?.id}
+            />
           )}
 
           {/* Bill split. With groups defined, each gets a "pay group" button

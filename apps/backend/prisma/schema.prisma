@@ -3124,8 +3124,15 @@ model GatewayPayment {
   provider          String
   mode              GatewayMode
   // Amount snapshot taken from the server-side bill when the link was made.
+  // When splitGroupId is set, this is only that GROUP's share of the bill
+  // (its pro-rata slice), never the whole order — charging the full bill for
+  // one guest's group would take money the other guests still owe separately.
   amountMinor       Int
   currency          String
+  // Which split group this payment settles (null for an unsplit bill, i.e.
+  // the normal whole-order payment). Snapshot at intend time; the checkout
+  // that books it is then attributed to the same group.
+  splitGroupId      String?
   status            GatewayPaymentStatus @default(CREATED)
   // Provider's id for the hosted checkout (link / session).
   providerRef       String?
@@ -3140,6 +3147,7 @@ model GatewayPayment {
   @@unique([provider, mode, providerRef])
   @@index([orderId])
   @@index([restaurantId, status])
+  @@index([orderId, splitGroupId])
   @@map("gateway_payments")
 }
 

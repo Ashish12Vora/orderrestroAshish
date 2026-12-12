@@ -116,7 +116,13 @@ export class GatewayPaymentsService {
     branchId: string,
     orderId: string,
     userId: string,
-    input: { customerPhone?: string; customerName?: string; origin?: string },
+    input: {
+      customerPhone?: string;
+      customerName?: string;
+      origin?: string;
+      /** Settle only this split group's share instead of the whole bill. */
+      splitGroupId?: string;
+    },
   ) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, restaurantId },
@@ -155,9 +161,24 @@ export class GatewayPaymentsService {
       throw new ConflictException('Accept this order before taking payment');
     }
 
-    // The amount is ours, from the server-side bill. The client never supplies it.
+    // The amount is ours, from the server-side bill. The client never supplies
+    // it. For a split group the amount is that GROUP's remaining share, not the
+    // whole bill: taking the full balance for one guest would charge the other
+    // guests' food to them as well.
     const bill = await this.orders.previewBill(branchId, orderId, {});
-    const balance = Number(bill.balanceDue);
+    let balance = Number(bill.balanceDue);
+    if (input.splitGroupId) {
+      // Same figures the checkout screen shows (getOrderSplit) so the intent
+      // and the group button in the POS can never disagree.
+      const split = await this.orders.getOrderSplit(branchId, orderId);
+      const group = split.groups.find((g) => g.id === input.splitGroupId);
+      if (!group) {
+        throw new BadRequestException(
+          'This split group does not belong to the order',
+        );
+      }
+      balance = Number(group.balance);
+    }
     if (!(balance > 0))
       throw new BadRequestException('Nothing is due on this order');
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
@@ -188,6 +209,9 @@ export class GatewayPaymentsService {
         status: 'CREATED',
         amountMinor,
         currency,
+        // An intent made for one guest's group must never be reused to settle
+        // the whole bill (or another group) — that would charge the wrong amount.
+        splitGroupId: input.splitGroupId ?? null,
         ...(cardPresent ? {} : { checkoutUrl: { not: null } }),
         createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
       },
@@ -204,6 +228,7 @@ export class GatewayPaymentsService {
         mode,
         amountMinor,
         currency,
+        splitGroupId: input.splitGroupId ?? null,
         createdById: userId,
       },
     });
@@ -417,7 +442,15 @@ export class GatewayPaymentsService {
       // charge; recording 95 would over-tender and flag a confirmed payment
       // as NEEDS_REVIEW. Cap the booked amount at what the bill still owes.
       const bill = await this.orders.previewBill(p.branchId, p.orderId, {});
-      const balanceDue = Number(bill.balanceDue);
+      // A group intent may only book the group's own share; the cap is that
+      // share, not the order balance (which still includes other guests).
+      let capDue = Number(bill.balanceDue);
+      if (p.splitGroupId) {
+        const split = await this.orders.getOrderSplit(p.branchId, p.orderId);
+        const group = split.groups.find((g) => g.id === p.splitGroupId);
+        capDue = group ? Number(group.balance) : 0;
+      }
+      const balanceDue = capDue;
       const booked = Math.min(fromMinor(p.amountMinor, p.currency), balanceDue);
       await this.orders.checkout(p.branchId, p.orderId, p.createdById, {
         payments: [
@@ -433,6 +466,9 @@ export class GatewayPaymentsService {
         ],
         allowPartial: true,
         requestId: p.id,
+        // Attribute the booking to the group the intent was created for; a
+        // group payment must never settle another guest's share.
+        ...(p.splitGroupId ? { splitGroupId: p.splitGroupId } : {}),
       });
       // A table order that was waiting for this payment goes to the kitchen now, never before.
       // Isolated: a problem releasing the order must never turn a confirmed payment into "needs review".
@@ -976,6 +1012,7 @@ export class GatewayPaymentsService {
       status: p.status,
       amountMinor: p.amountMinor,
       currency: p.currency,
+      splitGroupId: p.splitGroupId,
       checkoutUrl: p.checkoutUrl,
       note: p.note,
       createdAt: p.createdAt,

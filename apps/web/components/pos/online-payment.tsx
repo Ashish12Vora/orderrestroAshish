@@ -35,7 +35,18 @@ function openPaymentPage(url: string) {
 // The amount is worked out by the server; this only asks for a link, shows it
 // and re-checks its status. "Paid" here is whatever the server says after it
 // has asked the provider itself, never what the customer's browser reports.
-export function OnlinePayment({ orderId, branchId, disabled }: { orderId: string; branchId: string | null; disabled?: boolean }) {
+export function OnlinePayment({
+  orderId,
+  branchId,
+  disabled,
+  splitGroupId,
+}: {
+  orderId: string;
+  branchId: string | null;
+  disabled?: boolean;
+  /** Charge only this split guest's share instead of the whole bill. */
+  splitGroupId?: string;
+}) {
   const { t } = useI18n();
   const { data: active } = useActiveGateway();
   const create = useCreateGatewayPayment(branchId ?? "");
@@ -69,7 +80,7 @@ export function OnlinePayment({ orderId, branchId, disabled }: { orderId: string
   const start = () => {
     setError(null);
     create.mutate(
-      { orderId, customerPhone: phone },
+      { orderId, customerPhone: phone, splitGroupId },
       { onSuccess: setPay, onError: (e) => setError(e instanceof ApiError ? e.message : t("pos.online.createError")) },
     );
   };

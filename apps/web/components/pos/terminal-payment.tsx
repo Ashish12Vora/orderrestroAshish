@@ -59,11 +59,14 @@ export function TerminalPayment({
   orderId,
   branchId,
   disabled,
+  splitGroupId,
   onCreated,
 }: {
   orderId: string;
   branchId: string;
   disabled?: boolean;
+  /** Charge only this split guest's share instead of the whole bill. */
+  splitGroupId?: string;
   /** Fires once with the server-created payment row; optional. */
   onCreated?: (pay: GatewayPaymentRow) => void;
 }) {
@@ -162,7 +165,7 @@ export function TerminalPayment({
     setConnectErr(null);
     setPhase("connecting");
     try {
-      const created = await create.mutateAsync({ orderId });
+      const created = await create.mutateAsync({ orderId, splitGroupId });
       setPay(created);
       onCreated?.(created);
       // A reused attempt (double-tap on the charge button) returns no client

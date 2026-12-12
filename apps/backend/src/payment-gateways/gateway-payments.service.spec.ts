@@ -9,6 +9,7 @@ const fake = {
   fetchStatus: jest.fn(),
   fetchRefundStatus: jest.fn(),
   verifyWebhook: jest.fn(),
+  createPayment: jest.fn(),
   fields: [],
 };
 jest.mock('./adapters/registry', () => ({
@@ -82,13 +83,44 @@ function setup(over: Partial<Row> = {}) {
     },
   };
   prisma.payment = { findFirst: jest.fn(async () => null) };
+  // The create() path: branch/order lookups, the row it inserts, the currency.
+  prisma.branch = { findFirst: jest.fn(async () => ({ id: 'b1' })) };
+  prisma.order = {
+    findFirst: jest.fn(async () => ({
+      id: 'o1',
+      status: 'OPEN',
+      acceptance: 'NOT_REQUIRED',
+      orderNumber: '20261212-0001',
+    })),
+  };
+  prisma.restaurant = {
+    findUniqueOrThrow: jest.fn(async () => ({ currency: 'EUR', name: 'Demo' })),
+  };
+  prisma.gatewayPayment.create = jest.fn(async ({ data }: Row) => ({
+    ...pay,
+    ...data,
+    providerRef: null,
+    checkoutUrl: null,
+    status: 'CREATED',
+  }));
   const gateways: any = {
     context: jest.fn(() => ({ mode: pay.mode, credentials: {} })),
+    active: jest.fn(async () => ({
+      connection: {
+        provider: 'fake',
+        mode: 'LIVE',
+        testKeys: [],
+        liveKeys: [],
+      },
+      adapter: fake,
+    })),
   };
   const orders: any = {
     checkout: jest.fn(async () => ({})),
     releaseHeldOrder: jest.fn(async () => false),
     previewBill: jest.fn(async () => ({ balanceDue: 123.45 })),
+    // The split the POS screen shows; no groups by default.
+    getOrderSplit: jest.fn(async () => ({ groups: [], unassigned: [] })),
   };
   const svc = new GatewayPaymentsService(prisma, gateways, orders);
   return { svc, pay, orders, prisma, events };
@@ -193,6 +225,100 @@ describe('confirming a payment', () => {
       status: 'CREATED',
     });
     expect(pay.status).toBe('CREATED');
+  });
+});
+
+describe('split bill payments', () => {
+  it('creates the intent for the GROUP balance, not the whole bill', async () => {
+    // The bug this guards: one guest paying their share was charged the full
+    // table's bill, because create() always used previewBill().balanceDue.
+    const { svc, orders, prisma } = setup();
+    orders.previewBill.mockResolvedValue({ balanceDue: 170 });
+    orders.getOrderSplit.mockResolvedValue({
+      groups: [{ id: 'g-anna', label: 'Anna', balance: 60 }],
+      unassigned: [],
+    });
+    prisma.gatewayPayment.findFirst.mockResolvedValue(null);
+    fake.createPayment.mockResolvedValue({
+      providerRef: 'ref-new',
+      checkoutUrl: null,
+      clientSecret: 'cs_1',
+    });
+
+    await svc.create('r1', 'b1', 'o1', 'u1', { splitGroupId: 'g-anna' });
+
+    const [, input] = fake.createPayment.mock.calls[0];
+    expect(input.amountMinor).toBe(6000); // 60.00 EUR, not 170.00
+    const data = prisma.gatewayPayment.create.mock.calls[0][0].data;
+    expect(data.amountMinor).toBe(6000);
+    expect(data.splitGroupId).toBe('g-anna');
+  });
+
+  it('rejects a group that does not belong to the order', async () => {
+    const { svc, orders, prisma } = setup();
+    orders.getOrderSplit.mockResolvedValue({ groups: [], unassigned: [] });
+    prisma.gatewayPayment.findFirst.mockResolvedValue(null);
+
+    await expect(
+      svc.create('r1', 'b1', 'o1', 'u1', { splitGroupId: 'g-stranger' }),
+    ).rejects.toThrow(/does not belong to the order/);
+    expect(fake.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('books a group payment against that group, capped at its share', async () => {
+    // Money taken for one guest must never settle another guest's share.
+    const { svc, orders } = setup({
+      amountMinor: 5000, // 50.00 EUR charged for this group
+      currency: 'EUR',
+      splitGroupId: 'g-anna',
+    });
+    orders.previewBill.mockResolvedValue({ balanceDue: 170 });
+    orders.getOrderSplit.mockResolvedValue({
+      // Anna still owes 50; the order still owes 170 across all guests.
+      groups: [{ id: 'g-anna', label: 'Anna', balance: 50 }],
+      unassigned: [],
+    });
+    fake.fetchStatus.mockResolvedValue({
+      state: 'PAID',
+      paidMinor: 5000,
+      currency: 'EUR',
+      reference: 'gp1',
+      providerPaymentId: 'pi_1',
+    });
+
+    await svc.refresh('gp1');
+
+    const dto = orders.checkout.mock.calls[0][3];
+    expect(dto.payments[0].amount).toBe(50);
+    expect(dto.splitGroupId).toBe('g-anna');
+    expect(dto.allowPartial).toBe(true);
+  });
+
+  it('caps a group booking at the group share even if the guest was over-charged', async () => {
+    const { svc, orders } = setup({
+      amountMinor: 17000, // full bill charged by the provider
+      currency: 'EUR',
+      splitGroupId: 'g-anna',
+    });
+    orders.previewBill.mockResolvedValue({ balanceDue: 170 });
+    orders.getOrderSplit.mockResolvedValue({
+      groups: [{ id: 'g-anna', label: 'Anna', balance: 50 }],
+      unassigned: [],
+    });
+    fake.fetchStatus.mockResolvedValue({
+      state: 'PAID',
+      paidMinor: 17000,
+      currency: 'EUR',
+      reference: 'gp1',
+      providerPaymentId: 'pi_2',
+    });
+
+    await svc.refresh('gp1');
+
+    const dto = orders.checkout.mock.calls[0][3];
+    // Only Anna's 50 is booked; the rest is not silently credited to her.
+    expect(dto.payments[0].amount).toBe(50);
+    expect(dto.splitGroupId).toBe('g-anna');
   });
 });
 
