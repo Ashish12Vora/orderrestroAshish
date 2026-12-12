@@ -323,7 +323,9 @@ export function splitBillShares(args: {
   const paidByGroup = args.amountPaidByGroup ?? {};
   const result: SplitGroupShare[] = args.groups.map((g) => {
     const groupTotal = round2(g.lineSum);
-    const balance = round2(groupTotal === 0 ? 0 : shareOf(args.totalDue, groupTotal));
+    const balance = round2(
+      groupTotal === 0 ? 0 : shareOf(args.totalDue, groupTotal),
+    );
     const paid = round2(paidByGroup[g.id] ?? 0);
     return {
       id: g.id,
@@ -342,13 +344,26 @@ export function splitBillShares(args: {
   // cent, which is what the checkout's final-group trigger compares against.
   if (subtotal > 0 && result.length > 0) {
     const totalExpected = round2(args.totalDue);
-    const distributed = round2(result.reduce((sum, r) => sum + (r.groupTotal > 0 ? round2((totalExpected * r.groupTotal) / subtotal) : 0), 0));
+    const distributed = round2(
+      result.reduce(
+        (sum, r) =>
+          sum +
+          (r.groupTotal > 0
+            ? round2((totalExpected * r.groupTotal) / subtotal)
+            : 0),
+        0,
+      ),
+    );
     const diff = round2(totalExpected - distributed);
     if (diff !== 0) {
       const last = result[result.length - 1];
       const paid = round2(paidByGroup[last.id] ?? 0);
       const rawBalance = round2(
-        (last.groupTotal > 0 ? round2((totalExpected * last.groupTotal) / subtotal) : 0) + diff - paid,
+        (last.groupTotal > 0
+          ? round2((totalExpected * last.groupTotal) / subtotal)
+          : 0) +
+          diff -
+          paid,
       );
       last.balance = round2(Math.max(rawBalance, 0));
     }

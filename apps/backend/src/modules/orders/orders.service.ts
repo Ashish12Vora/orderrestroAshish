@@ -1604,14 +1604,23 @@ export class OrdersService {
     // When a payment has already locked the bill, prefer the stored total — it
     // is the authoritative amount, including anything the preview would have
     // computed differently before locking.
-    const effectiveTotal = order.payments.length > 0 ? Number(order.totalAmount) : totalDue;
+    const effectiveTotal =
+      order.payments.length > 0 ? Number(order.totalAmount) : totalDue;
 
     const lineSumByGroup = new Map<string, number>();
-    const unassigned: { id: string; name: string; quantity: number; lineTotal: number }[] = [];
+    const unassigned: {
+      id: string;
+      name: string;
+      quantity: number;
+      lineTotal: number;
+    }[] = [];
     for (const item of order.items) {
       const lineTotal = Number(item.lineTotal);
       if (item.splitGroupId) {
-        lineSumByGroup.set(item.splitGroupId, (lineSumByGroup.get(item.splitGroupId) ?? 0) + lineTotal);
+        lineSumByGroup.set(
+          item.splitGroupId,
+          (lineSumByGroup.get(item.splitGroupId) ?? 0) + lineTotal,
+        );
       } else {
         unassigned.push({
           id: item.id,
@@ -1625,7 +1634,9 @@ export class OrdersService {
     const paidByGroup: Record<string, number> = {};
     for (const p of order.payments) {
       if (!p.splitGroupId) continue;
-      paidByGroup[p.splitGroupId] = round2((paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount));
+      paidByGroup[p.splitGroupId] = round2(
+        (paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount),
+      );
     }
 
     const shares = splitBillShares({
@@ -1660,7 +1671,9 @@ export class OrdersService {
           id: g.id,
           label: g.label,
           note: g.note,
-          itemIds: order.items.filter((i) => i.splitGroupId === g.id).map((i) => i.id),
+          itemIds: order.items
+            .filter((i) => i.splitGroupId === g.id)
+            .map((i) => i.id),
           groupTotal: share?.groupTotal ?? 0,
           shareOfDiscounts: share?.shareOfDiscounts ?? 0,
           shareOfTip: share?.shareOfTip ?? 0,
@@ -1718,7 +1731,9 @@ export class OrdersService {
         // billSplitSchema already guarantees uniqueness; re-check under the
         // write so a bug in a future caller cannot double-bill a line.
         if (assignedItemIds.has(itemId)) {
-          throw new BadRequestException('An item can only be in one split group');
+          throw new BadRequestException(
+            'An item can only be in one split group',
+          );
         }
         assignedItemIds.add(itemId);
       }
@@ -1857,7 +1872,8 @@ export class OrdersService {
       const replay = order.payments.some(
         (p) => p.clientRequestId === dto.requestId,
       );
-      if (replay) return this.checkoutResult(branchId, orderId, dto.splitGroupId);
+      if (replay)
+        return this.checkoutResult(branchId, orderId, dto.splitGroupId);
     }
     if (order.status !== 'OPEN') {
       throw new BadRequestException('Order is not open for checkout');
@@ -2244,7 +2260,9 @@ export class OrdersService {
             billedAt: new Date(),
             // A group payment was already written above; only the unsplit path
             // (and a group that closes without having written yet) creates here.
-            ...(splitPaymentAlreadyWritten ? {} : { payments: { create: paymentRows } }),
+            ...(splitPaymentAlreadyWritten
+              ? {}
+              : { payments: { create: paymentRows } }),
           },
         });
         // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a sale
@@ -2303,12 +2321,12 @@ export class OrdersService {
       : settlement.fullyPaid || updated.status === 'PAID';
 
     const splitLabel = dto.splitGroupId
-      ? (
+      ? ((
           await this.prisma.billSplitGroup.findUnique({
             where: { id: dto.splitGroupId },
             select: { label: true },
           })
-        )?.label ?? null
+        )?.label ?? null)
       : null;
     await this.audit.record({
       userId,
@@ -2435,7 +2453,9 @@ export class OrdersService {
       },
     });
     if (!order.splitGroups.some((g) => g.id === args.splitGroupId)) {
-      throw new BadRequestException('This split group does not belong to the order');
+      throw new BadRequestException(
+        'This split group does not belong to the order',
+      );
     }
 
     // This group's slice of the subtotal; the same slice of the total due is
@@ -2469,7 +2489,8 @@ export class OrdersService {
           Number(order.deliveryFee);
 
     const subtotal = Number(order.subtotal);
-    const share = subtotal > 0 ? round2((totalDue * groupLineSum) / subtotal) : 0;
+    const share =
+      subtotal > 0 ? round2((totalDue * groupLineSum) / subtotal) : 0;
     return round2(Math.max(round2(share - ownPaid), 0));
   }
 
@@ -2586,7 +2607,10 @@ export class OrdersService {
           ),
           balanceDue: orderBalance,
           changeDue: round2(
-            updated.payments.reduce((sum, p) => sum + Number(p.changeGiven ?? 0), 0),
+            updated.payments.reduce(
+              (sum, p) => sum + Number(p.changeGiven ?? 0),
+              0,
+            ),
           ),
           fullyPaid: updated.status === 'PAID',
           splitGroupId,

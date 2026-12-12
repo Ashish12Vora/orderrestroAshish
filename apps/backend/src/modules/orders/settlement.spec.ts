@@ -410,7 +410,7 @@ describe('splitBillShares', () => {
     ]);
   });
 
-  it('spreads a discount and the tip by each group\'s share of the subtotal', () => {
+  it("spreads a discount and the tip by each group's share of the subtotal", () => {
     // 100 subtotal, 20 discount, 10 tip -> 90 due; 60%/40% share.
     const shares = splitBillShares({
       groups,
@@ -474,7 +474,7 @@ describe('splitBillShares', () => {
     expect(round2Test(shares.reduce((t, s) => t + s.balance, 0))).toBe(7);
   });
 
-  it('subtracts each group\'s own payments from its balance only', () => {
+  it("subtracts each group's own payments from its balance only", () => {
     const shares = splitBillShares({
       groups,
       subtotal: 100,
@@ -514,12 +514,28 @@ describe('splitBillShares', () => {
 
 describe('isSplitBillSettled', () => {
   const paid = [
-    { id: 'g1', label: 'A', groupTotal: 60, shareOfDiscounts: 0, shareOfTip: 0, balance: 0 },
-    { id: 'g2', label: 'B', groupTotal: 40, shareOfDiscounts: 0, shareOfTip: 0, balance: 0 },
+    {
+      id: 'g1',
+      label: 'A',
+      groupTotal: 60,
+      shareOfDiscounts: 0,
+      shareOfTip: 0,
+      balance: 0,
+    },
+    {
+      id: 'g2',
+      label: 'B',
+      groupTotal: 40,
+      shareOfDiscounts: 0,
+      shareOfTip: 0,
+      balance: 0,
+    },
   ];
 
   it('is settled when every group owes nothing and no line is unassigned', () => {
-    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 0 })).toBe(true);
+    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 0 })).toBe(
+      true,
+    );
   });
 
   it('is not settled while one group still owes a cent', () => {
@@ -528,10 +544,14 @@ describe('isSplitBillSettled', () => {
   });
 
   it('is not settled while a line belongs to no group', () => {
-    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 1 })).toBe(false);
+    expect(isSplitBillSettled({ shares: paid, unassignedItemCount: 1 })).toBe(
+      false,
+    );
   });
 
   it('is not settled with no groups at all', () => {
-    expect(isSplitBillSettled({ shares: [], unassignedItemCount: 0 })).toBe(false);
+    expect(isSplitBillSettled({ shares: [], unassignedItemCount: 0 })).toBe(
+      false,
+    );
   });
 });
