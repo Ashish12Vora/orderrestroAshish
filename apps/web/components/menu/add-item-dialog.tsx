@@ -56,6 +56,10 @@ export function AddItemDialog({
   const [weightPricePerKg, setWeightPricePerKg] = useState("");
   const [taxRatePercent, setTaxRatePercent] = useState("5");
   const [isVeg, setIsVeg] = useState(true);
+  const [isVegan, setIsVegan] = useState(false);
+  const [isJain, setIsJain] = useState(false);
+  const [isHalal, setIsHalal] = useState(false);
+  const [isGlutenFree, setIsGlutenFree] = useState(false);
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>([]);
   const [savingOptions, setSavingOptions] = useState(false);
   const queryClient = useQueryClient();
@@ -83,6 +87,10 @@ export function AddItemDialog({
     setWeightPricePerKg("");
     setTaxRatePercent("5");
     setIsVeg(true);
+    setIsVegan(false);
+    setIsJain(false);
+    setIsHalal(false);
+    setIsGlutenFree(false);
     setOptionDrafts([]);
     setImageUrl(undefined);
     setImagePreview(undefined);
@@ -140,10 +148,10 @@ export function AddItemDialog({
         weightPricePerKg: soldByWeight ? Number(weightPricePerKg) : undefined,
         taxRatePercent: Number(taxRatePercent),
         isVeg,
-        isVegan: false,
-        isJain: false,
-        isHalal: false,
-        isGlutenFree: false,
+        isVegan,
+        isJain,
+        isHalal,
+        isGlutenFree,
         spiceLevel: "NONE",
         allergens: [],
         isActive: true,
@@ -378,6 +386,34 @@ export function AddItemDialog({
                 {t("Vegetarian")}
               </Label>
               <Switch id="is-veg" checked={isVeg} onCheckedChange={setIsVeg} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-vegan" className="cursor-pointer font-medium">
+                {t("Vegan")}
+              </Label>
+              <Switch id="is-vegan" checked={isVegan} onCheckedChange={setIsVegan} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-jain" className="cursor-pointer font-medium">
+                {t("Jain")}
+              </Label>
+              <Switch id="is-jain" checked={isJain} onCheckedChange={setIsJain} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-halal" className="cursor-pointer font-medium">
+                {t("Halal")}
+              </Label>
+              <Switch id="is-halal" checked={isHalal} onCheckedChange={setIsHalal} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-gluten-free" className="cursor-pointer font-medium">
+                {t("Gluten-free")}
+              </Label>
+              <Switch id="is-gluten-free" checked={isGlutenFree} onCheckedChange={setIsGlutenFree} />
             </div>
 
             <ItemOptionsEditor branchId={branchId} drafts={optionDrafts} setDrafts={setOptionDrafts} />

@@ -4004,5 +4004,9 @@
   "No orders on this table yet.": "Nenhum pedido nesta mesa ainda.",
   "this table's orders": "os pedidos desta mesa",
   "Showing the latest 500 orders.": "Mostrando os 500 pedidos mais recentes.",
-  "Load more": "Carregar mais"
+  "Load more": "Carregar mais",
+  "Vegan": "Vegano",
+  "Jain": "Jain",
+  "Halal": "Halal",
+  "Gluten-free": "Sem glúten"
 }
