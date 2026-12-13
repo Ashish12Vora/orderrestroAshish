@@ -4015,5 +4015,7 @@
   "Mild": "Doux",
   "Hot": "Piquant",
   "Extra hot": "Très piquant",
-  "Cost price": "Prix de revient"
+  "Cost price": "Prix de revient",
+  "SKU": "SKU",
+  "Barcode": "Code-barres"
 }
