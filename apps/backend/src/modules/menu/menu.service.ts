@@ -40,6 +40,7 @@ export class MenuService {
   listCategories(branchId: string) {
     return this.prisma.menuCategory.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { sortOrder: 'asc' },
       include: { _count: { select: { items: true } } },
     });
@@ -74,7 +75,10 @@ export class MenuService {
   // --- Kitchen stations -----------------------------------------------------
 
   listStations(branchId: string) {
-    return this.prisma.kitchenStation.findMany({ where: { branchId } });
+    return this.prisma.kitchenStation.findMany({
+      where: { branchId },
+      take: 500,
+    });
   }
 
   createStation(branchId: string, name: string, printerName?: string) {
@@ -90,6 +94,7 @@ export class MenuService {
   listCourses(branchId: string) {
     return this.prisma.branchCourse.findMany({
       where: { branchId },
+      take: 500,
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
   }
@@ -151,6 +156,7 @@ export class MenuService {
   listItems(branchId: string, categoryId?: string) {
     return this.prisma.menuItem.findMany({
       where: { branchId, ...(categoryId ? { categoryId } : {}) },
+      take: 500,
       orderBy: { sortOrder: 'asc' },
       include: {
         category: true,
