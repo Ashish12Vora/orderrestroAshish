@@ -118,4 +118,18 @@ describe('dashboardPrefsSchema', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('keeps the tolerant contract: dirty entries reach sanitizePrefs', () => {
+    // Regression for dashboard-attention.e2e-spec.ts: the endpoint has
+    // always accepted garbage, cleaned it via sanitizePrefs, and returned
+    // 200. The boundary schema must not be stricter than that sanitizer.
+    expect(
+      dashboardPrefsSchema.safeParse({
+        topOrder: ['kpis', '<script>', { a: 1 }, 'kpis'],
+        hidden: ['tables', 'nope'],
+        trendDays: 9999,
+        extra: 'ignored',
+      }).success,
+    ).toBe(true);
+  });
 });

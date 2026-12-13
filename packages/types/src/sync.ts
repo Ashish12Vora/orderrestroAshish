@@ -62,11 +62,13 @@ export type SyncSettingsDto = z.infer<typeof syncSettingsSchema>;
 
 // Dashboard layout preferences. Deliberately permissive on values: the
 // service whitelist-sanitizes (sanitizePrefs) and never stores anything
-// else — this schema only bounds sizes at the boundary.
+// else. Entries and trendDays may therefore be any JSON value here — the
+// sanitizer discards unknown ids/values and clamps trendDays — while this
+// schema only bounds list sizes at the boundary.
 export const dashboardPrefsSchema = z.object({
-  topOrder: z.array(z.string().max(64)).max(50).optional(),
-  cardOrder: z.array(z.string().max(64)).max(50).optional(),
-  hidden: z.array(z.string().max(64)).max(50).optional(),
-  trendDays: z.number().optional(),
+  topOrder: z.array(z.unknown()).max(50).optional(),
+  cardOrder: z.array(z.unknown()).max(50).optional(),
+  hidden: z.array(z.unknown()).max(50).optional(),
+  trendDays: z.unknown().optional(),
 });
 export type DashboardPrefsDto = z.infer<typeof dashboardPrefsSchema>;
