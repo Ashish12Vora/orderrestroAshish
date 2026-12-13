@@ -1,9 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
+import { round2 } from './pricing';
 import { priceLine } from './pricing';
 import {
   assertManualDiscountAllowed,
   computeBill,
   discountPercentOf,
+  equalShareCharge,
   isSplitBillSettled,
   manualDiscountEntry,
   settlePayments,
@@ -553,5 +555,33 @@ describe('isSplitBillSettled', () => {
     expect(isSplitBillSettled({ shares: [], unassignedItemCount: 0 })).toBe(
       false,
     );
+  });
+});
+
+describe('equalShareCharge', () => {
+  it('takes one of N shares of the full balance', () => {
+    expect(equalShareCharge({ balanceDue: 31, shareCount: 2 })).toBe(15.5);
+  });
+
+  it('splits uneven amounts across first shares with rounding', () => {
+    expect(round2(10.01 / 3)).toBe(3.34);
+    expect(equalShareCharge({ balanceDue: 10.01, shareCount: 3 })).toBe(3.34);
+  });
+
+  it('gives the last share the whole remainder', () => {
+    // Two shares already recorded: the last guest pays what is left, not a
+    // fixed third (the caller passes the balance EXCLUDING what was paid).
+    expect(equalShareCharge({ balanceDue: 3.33, shareCount: 3, sharesAlreadyRecorded: 2 })).toBe(3.33);
+  });
+
+  it('never charges more than the remaining balance', () => {
+    // Two guests already paid 9 of a 13 balance: the third share (13/3 = 4.33)
+    // stays well under the 4 that is actually left, and any share could never
+    // exceed the remaining balance either way.
+    expect(equalShareCharge({ balanceDue: 4, shareCount: 3, sharesAlreadyRecorded: 2 })).toBe(4);
+  });
+
+  it('falls back to the whole balance without a share count', () => {
+    expect(equalShareCharge({ balanceDue: 12.34, shareCount: 0 })).toBe(12.34);
   });
 });

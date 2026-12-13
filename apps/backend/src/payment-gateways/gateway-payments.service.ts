@@ -11,6 +11,7 @@ import {
   type GatewayRefund,
 } from '@prisma/client';
 import { round2 } from '../modules/orders/pricing';
+import { equalShareCharge } from '../modules/orders/settlement';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrdersService } from '../modules/orders/orders.service';
 import {
@@ -122,6 +123,8 @@ export class GatewayPaymentsService {
       origin?: string;
       /** Settle only this split group's share instead of the whole bill. */
       splitGroupId?: string;
+      /** Equal "split between N guests" (no saved groups): cover ONE of N guests. */
+      equalShareCount?: number;
     },
   ) {
     const branch = await this.prisma.branch.findFirst({
@@ -167,6 +170,22 @@ export class GatewayPaymentsService {
     // guests' food to them as well.
     const bill = await this.orders.previewBill(branchId, orderId, {});
     let balance = Number(bill.balanceDue);
+    if (input.equalShareCount && !input.splitGroupId) {
+      // Equal "split between N guests": the intent covers ONE of the N guests.
+      // The amount is still server-derived: remaining balance divided by the
+      // shares still outstanding (earlier equal-share payments already
+      // collected by checkout reduce the outstanding count), so the last
+      // guest's charge takes what rounding and part-payments left over —
+      // never the full balance the way the old flow did.
+      const recorded = await this.prisma.payment.count({
+        where: { orderId, equalShareCount: { not: null } },
+      });
+      balance = equalShareCharge({
+        balanceDue: balance,
+        shareCount: input.equalShareCount,
+        sharesAlreadyRecorded: recorded,
+      });
+    }
     if (input.splitGroupId) {
       // Same figures the checkout screen shows (getOrderSplit) so the intent
       // and the group button in the POS can never disagree.
@@ -209,9 +228,11 @@ export class GatewayPaymentsService {
         status: 'CREATED',
         amountMinor,
         currency,
-        // An intent made for one guest's group must never be reused to settle
-        // the whole bill (or another group) — that would charge the wrong amount.
+        // An intent made for one guest's group (or one equal share) must never
+        // be reused to settle the whole bill (or another guest) — that would
+        // charge the wrong amount.
         splitGroupId: input.splitGroupId ?? null,
+        equalShareCount: input.equalShareCount ?? null,
         ...(cardPresent ? {} : { checkoutUrl: { not: null } }),
         createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
       },
@@ -229,6 +250,9 @@ export class GatewayPaymentsService {
         amountMinor,
         currency,
         splitGroupId: input.splitGroupId ?? null,
+        // Snapshot of the equal-share arrangement this intent belongs to; the
+        // checkout that books it re-checks the outstanding share counts.
+        equalShareCount: input.equalShareCount ?? null,
         createdById: userId,
       },
     });
@@ -467,8 +491,11 @@ export class GatewayPaymentsService {
         allowPartial: true,
         requestId: p.id,
         // Attribute the booking to the group the intent was created for; a
-        // group payment must never settle another guest's share.
+        // group payment must never settle another guest's share. An equal
+        // "split between N" intent books as one of that N's shares so the
+        // next guest's intent is priced on the shares still outstanding.
         ...(p.splitGroupId ? { splitGroupId: p.splitGroupId } : {}),
+        ...(p.equalShareCount ? { equalShareCount: p.equalShareCount } : {}),
       });
       // A table order that was waiting for this payment goes to the kitchen now, never before.
       // Isolated: a problem releasing the order must never turn a confirmed payment into "needs review".
@@ -1013,6 +1040,7 @@ export class GatewayPaymentsService {
       amountMinor: p.amountMinor,
       currency: p.currency,
       splitGroupId: p.splitGroupId,
+      equalShareCount: p.equalShareCount,
       checkoutUrl: p.checkoutUrl,
       note: p.note,
       createdAt: p.createdAt,

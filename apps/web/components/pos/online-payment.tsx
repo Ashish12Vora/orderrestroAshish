@@ -40,12 +40,15 @@ export function OnlinePayment({
   branchId,
   disabled,
   splitGroupId,
+  equalShareCount,
 }: {
   orderId: string;
   branchId: string | null;
   disabled?: boolean;
   /** Charge only this split guest's share instead of the whole bill. */
   splitGroupId?: string;
+  /** Equal "split between N guests": charge one of N outstanding shares. */
+  equalShareCount?: number;
 }) {
   const { t } = useI18n();
   const { data: active } = useActiveGateway();
@@ -80,7 +83,7 @@ export function OnlinePayment({
   const start = () => {
     setError(null);
     create.mutate(
-      { orderId, customerPhone: phone, splitGroupId },
+      { orderId, customerPhone: phone, splitGroupId, equalShareCount },
       { onSuccess: setPay, onError: (e) => setError(e instanceof ApiError ? e.message : t("pos.online.createError")) },
     );
   };

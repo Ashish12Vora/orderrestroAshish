@@ -2117,6 +2117,9 @@ export class OrdersService {
           clientRequestId: i === 0 ? (dto.requestId ?? null) : null,
           // Which guest's share this money settled (null on an unsplit bill).
           splitGroupId: dto.splitGroupId ?? null,
+          // Which equal N-share arrangement this payment belonged to (null
+          // outside the "Split between N" flow).
+          equalShareCount: dto.equalShareCount ?? null,
         }));
         if (giftCardApplied > 0) {
           paymentRows.push({
@@ -2131,6 +2134,7 @@ export class OrdersService {
             // Gift cards are only debited on the unsplit path, so this row is
             // never part of a group payment; keep it on the master.
             splitGroupId: null,
+            equalShareCount: null,
           });
         }
 

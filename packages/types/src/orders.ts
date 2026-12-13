@@ -249,6 +249,11 @@ export const checkoutSchema = z.object({
   // order only closes (and the fiscal document is only written) once every
   // group is paid.
   splitGroupId: z.string().min(1).max(64).optional(),
+  // Equal "split between N guests" payment (no saved groups): this checkout
+  // takes ONE of the N outstanding shares. Recorded on each payment row so the
+  // server can tell which shares already paid when pricing the NEXT equal-share
+  // intent and so the last share closes the order.
+  equalShareCount: z.coerce.number().int().min(1).max(50).optional(),
 });
 export type CheckoutDto = z.infer<typeof checkoutSchema>;
 

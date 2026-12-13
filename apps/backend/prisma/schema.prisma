@@ -2015,6 +2015,11 @@ model Payment {
   splitGroupId String?
   splitGroup   BillSplitGroup? @relation(fields: [splitGroupId], references: [id], onDelete: SetNull)
 
+  // Equal "split between N guests" payment (no saved groups): which N-share
+  // arrangement this payment belonged to. Informational for the outstanding
+  // share count; the order's totals still sum every payment exactly as before.
+  equalShareCount Int?
+
   @@unique([orderId, clientRequestId])
   @@index([orderId])
   @@index([splitGroupId])
@@ -3133,6 +3138,11 @@ model GatewayPayment {
   // the normal whole-order payment). Snapshot at intend time; the checkout
   // that books it is then attributed to the same group.
   splitGroupId      String?
+  // Equal "split between N guests" payment (no saved groups): this intent
+  // covers 1/N guest of the remaining bill. The server priced it as the
+  // remaining balance divided by the shares still outstanding, so the last
+  // guest's intent takes whatever rounding and earlier part-payments left.
+  equalShareCount   Int?
   status            GatewayPaymentStatus @default(CREATED)
   // Provider's id for the hosted checkout (link / session).
   providerRef       String?

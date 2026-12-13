@@ -387,3 +387,29 @@ export function isSplitBillSettled(args: {
   if (args.unassignedItemCount > 0) return false;
   return args.shares.every((s) => round2(s.balance) <= 0);
 }
+
+/**
+ * The equal "Split between N guests" helper (no saved groups): what THIS
+ * guest's card charge should take. It is the bill's remaining balance divided
+ * by how many of the N guests are still to pay, so money already collected as
+ * part-payments (or earlier equal shares) is respected and the LAST guest's
+ * charge always takes exactly what is left — rounding drift and earlier
+ * shortfalls land on the final share instead of being lost or re-charged.
+ * The result is capped at the bill's remaining balance so an intent can never
+ * exceed what the order as a whole still owes.
+ */
+export function equalShareCharge(args: {
+  /** The order's remaining unpaid balance, from the server-side bill. */
+  balanceDue: number;
+  /** Guests the bill is being split between (>= 1). */
+  shareCount: number;
+  /** Equal-share payments already recorded against this bill. */
+  sharesAlreadyRecorded?: number;
+}): number {
+  const balanceDue = round2(Math.max(args.balanceDue, 0));
+  const shareCount = Math.floor(args.shareCount);
+  if (!(shareCount > 0)) return balanceDue;
+  const recorded = Math.max(Math.floor(args.sharesAlreadyRecorded ?? 0), 0);
+  const outstandingShares = Math.max(shareCount - recorded, 1);
+  return Math.min(round2(balanceDue / outstandingShares), balanceDue);
+}

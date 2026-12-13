@@ -789,6 +789,10 @@ export function CheckoutPanel({
               orderId={order.id}
               branchId={branchId}
               splitGroupId={activeGroup?.id}
+              // Without saved groups the "Split between N" box still means
+              // pay-one-share: pass N so the intent covers 1/N of the bill
+              // instead of the whole balance (the 31-euro-instead-of-15.50 bug).
+              equalShareCount={!activeGroup && bill && !locked && split > 1 ? split : undefined}
             />
           )}
           {method === "CARD" && remainingDue > 0 && branchId && (
@@ -796,6 +800,7 @@ export function CheckoutPanel({
               orderId={order.id}
               branchId={branchId}
               splitGroupId={activeGroup?.id}
+              equalShareCount={!activeGroup && bill && !locked && split > 1 ? split : undefined}
             />
           )}
 

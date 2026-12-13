@@ -154,12 +154,15 @@ export function useCreateGatewayPayment(branchId: string) {
       customerName?: string;
       /** Charge only this split guest's share, not the whole bill. */
       splitGroupId?: string;
+      /** Equal "split between N guests": charge one of N outstanding shares. */
+      equalShareCount?: number;
     }) =>
       api.post<GatewayPaymentRow & { clientSecret?: string }>(`/orders/${v.orderId}/gateway-payments?branchId=${branchId}`, {
         customerPhone: v.customerPhone || undefined,
         customerName: v.customerName || undefined,
         origin: typeof window === "undefined" ? undefined : window.location.origin,
         splitGroupId: v.splitGroupId || undefined,
+        equalShareCount: v.equalShareCount || undefined,
       }),
   });
 }

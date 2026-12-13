@@ -320,6 +320,73 @@ describe('split bill payments', () => {
     expect(dto.payments[0].amount).toBe(50);
     expect(dto.splitGroupId).toBe('g-anna');
   });
+
+  it('creates the intent for ONE equal share, not the whole bill', async () => {
+    // The bug this guards: the "Split between 2 guests" box only pre-filled
+    // the amount; the card intent was still priced from the FULL balance, so
+    // one guest's 15.50 EUR share was charged as the table's 31.00 EUR.
+    const { svc, orders, prisma } = setup();
+    orders.previewBill.mockResolvedValue({ balanceDue: 31 });
+    prisma.payment.count = jest.fn(async () => 0);
+    prisma.gatewayPayment.findFirst.mockResolvedValue(null);
+    fake.createPayment.mockResolvedValue({
+      providerRef: 'ref-eq',
+      checkoutUrl: null,
+      clientSecret: 'cs_eq',
+    });
+
+    await svc.create('r1', 'b1', 'o1', 'u1', { equalShareCount: 2 });
+
+    const [, input] = fake.createPayment.mock.calls[0];
+    expect(input.amountMinor).toBe(1550); // 15.50 EUR, not 31.00
+    const data = prisma.gatewayPayment.create.mock.calls[0][0].data;
+    expect(data.amountMinor).toBe(1550);
+    expect(data.equalShareCount).toBe(2);
+  });
+
+  it('prices later equal shares on the shares still outstanding', async () => {
+    // One 2-guest share already paid as part of the bill: the next intent is
+    // the remaining share, and the LAST charge takes whatever rounding or
+    // earlier shortfalls left rather than a fixed half.
+    const { svc, orders, prisma } = setup();
+    // 31 EUR total, one share (15.50) already recorded: the second guest pays
+    // exactly what is left, which here is the remaining 15.50.
+    orders.previewBill.mockResolvedValue({ balanceDue: 15.5 });
+    prisma.payment.count = jest.fn(async () => 1);
+    prisma.gatewayPayment.findFirst.mockResolvedValue(null);
+    fake.createPayment.mockResolvedValue({
+      providerRef: 'ref-eq2',
+      checkoutUrl: null,
+      clientSecret: 'cs_eq2',
+    });
+
+    await svc.create('r1', 'b1', 'o1', 'u1', { equalShareCount: 2 });
+
+    const [, input] = fake.createPayment.mock.calls[0];
+    expect(input.amountMinor).toBe(1550);
+  });
+
+  it('books an equal-share payment as one of that N', async () => {
+    const { svc, orders } = setup({
+      amountMinor: 1550,
+      currency: 'EUR',
+      equalShareCount: 2,
+    });
+    orders.previewBill.mockResolvedValue({ balanceDue: 31 });
+    fake.fetchStatus.mockResolvedValue({
+      state: 'PAID',
+      paidMinor: 1550,
+      currency: 'EUR',
+      reference: 'gp1',
+      providerPaymentId: 'pi_eq',
+    });
+
+    await svc.refresh('gp1');
+
+    const dto = orders.checkout.mock.calls[0][3];
+    expect(dto.payments[0].amount).toBe(15.5);
+    expect(dto.equalShareCount).toBe(2);
+  });
 });
 
 describe('webhooks', () => {

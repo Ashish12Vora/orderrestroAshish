@@ -39,6 +39,11 @@ const createSchema = z.object({
   // server re-derives the amount from the group's balance; this only selects
   // which guest pays, it never carries an amount.
   splitGroupId: z.string().min(1).max(64).optional(),
+  // Equal "split between N guests" payment (no saved groups): this intent
+  // covers ONE of the N guests. The server prices it from the bill's
+  // remaining balance and how many shares are still outstanding; the client
+  // never carries an amount.
+  equalShareCount: z.coerce.number().int().min(1).max(50).optional(),
 });
 
 const refundSchema = z.object({
