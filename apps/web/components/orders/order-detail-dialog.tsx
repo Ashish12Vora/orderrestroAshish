@@ -2,7 +2,7 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
-import { Check, MessageCircle, Pencil, Phone, X } from "lucide-react";
+import { Check, MessageCircle, Pencil, Phone, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -51,6 +51,7 @@ export function OrderDetailDialog({
   const canCancelRole = useCanCancelOrders();
   const { data: me } = useCurrentUser();
   const canEditRole = hasPermission(me?.user, "orders.edit");
+  const canCreate = hasPermission(me?.user, "orders.create");
   const canAnswer = hasPermission(me?.user, "orders.accept");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -253,6 +254,11 @@ export function OrderDetailDialog({
                   </p>
                 )}
               </div>
+            )}
+            {canCreate && order.items.length > 0 && (
+              <Button variant="outline" className="w-full" onClick={() => { onOpenChange(false); router.push(`/pos?reorder=${order.id}`); }}>
+                <RotateCcw className="mr-1.5 h-4 w-4" /> {t("Reorder")}
+              </Button>
             )}
             {order && (
               <>
