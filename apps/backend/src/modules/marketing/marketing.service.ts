@@ -222,6 +222,9 @@ export class MarketingService {
     return this.prisma.campaign.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 campaigns: every sent campaign adds a row forever, so
+      // the branch-wide list needs the same cap as the other histories.
+      take: 500,
     });
   }
 

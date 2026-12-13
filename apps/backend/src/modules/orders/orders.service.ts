@@ -905,9 +905,13 @@ export class OrdersService {
   async listForManagement(
     branchId: string,
     filters: {
-      tab?: 'pending' | 'active' | 'history';
+      tab?: 'pending' | 'active' | 'history' | 'all';
       channel?: 'STAFF' | 'ONLINE';
       type?: string;
+      /** One table's bills (all statuses when tab is 'all'). */
+      tableId?: string;
+      /** Pagination offset for tab=all fetches (table history "load more"). */
+      skip?: number;
       /** History tab: a custom date window (YYYY-MM-DD, inclusive) instead of the last 7 days. */
       from?: string;
       to?: string;
@@ -933,24 +937,27 @@ export class OrdersService {
     const statusWhere: Prisma.OrderWhereInput =
       tab === 'pending'
         ? { status: 'OPEN', acceptance: 'PENDING' }
-        : tab === 'active'
-          ? {
-              status: { in: ['OPEN', 'BILLED'] },
-              acceptance: { not: 'PENDING' },
-            }
-          : {
-              OR: [
-                { status: { in: ['PAID', 'CANCELLED'] } },
-                { acceptance: 'REJECTED' },
-              ],
-              createdAt: window,
-            };
+        : tab === 'all'
+          ? {}
+          : tab === 'active'
+            ? {
+                status: { in: ['OPEN', 'BILLED'] },
+                acceptance: { not: 'PENDING' },
+              }
+            : {
+                OR: [
+                  { status: { in: ['PAID', 'CANCELLED'] } },
+                  { acceptance: 'REJECTED' },
+                ],
+                createdAt: window,
+              };
     return this.prisma.order.findMany({
       where: {
         branchId,
         ...statusWhere,
         ...(filters.channel ? { channel: filters.channel } : {}),
         ...(filters.type ? { type: filters.type as never } : {}),
+        ...(filters.tableId ? { tableId: filters.tableId } : {}),
         ...(tab === 'history' && q
           ? {
               OR: [
@@ -967,7 +974,8 @@ export class OrdersService {
       },
       include: { table: true, customer: true, items: true },
       orderBy: { createdAt: 'desc' },
-      take: tab === 'history' ? 500 : 200,
+      take: tab === 'history' || tab === 'all' ? 500 : 200,
+      skip: Math.max(0, Math.floor(filters.skip ?? 0) || 0),
     });
   }
 

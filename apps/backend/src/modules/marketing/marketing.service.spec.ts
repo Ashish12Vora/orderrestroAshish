@@ -36,6 +36,24 @@ describe('MarketingService.listPromotions', () => {
   });
 });
 
+describe('MarketingService.listCampaigns', () => {
+  it('caps the branch-wide list at 500 newest rows', async () => {
+    const prisma = {
+      campaign: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = new MarketingService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await svc.listCampaigns('b1');
+    expect(prisma.campaign.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 500 }),
+    );
+  });
+});
+
 describe('MarketingService.audience cap', () => {
   it('caps the audience query at 500 customers', async () => {
     const prisma = {
