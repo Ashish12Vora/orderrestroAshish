@@ -289,8 +289,9 @@ function PosPageInner() {
     diner?: DinerAssignment,
     weighing?: Weighing,
     comboSelections?: ComboSelection[],
+    kitchenNote?: string,
   ) => {
-    const key = cartLineKey(menuItemId, modifierIds, portion, courseId, weightGrams, diner?.seatNumber, diner?.allergyNote, weighing?.grossWeightGrams, weighing?.tareWeightGrams, comboSelections);
+    const key = cartLineKey(menuItemId, modifierIds, portion, courseId, weightGrams, diner?.seatNumber, diner?.allergyNote, weighing?.grossWeightGrams, weighing?.tareWeightGrams, comboSelections, kitchenNote);
     setLines((prev) => {
       // Weighed lines never merge into a quantity: each weighing is its
       // own line (the server only accepts quantity 1 for them).
@@ -300,7 +301,18 @@ function PosPageInner() {
           return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
         }
       }
-      return [...prev, { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, comboSelections, portion, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined, weightGrams, seatNumber: diner?.seatNumber, allergyNote: diner?.allergyNote, grossWeightGrams: weighing?.grossWeightGrams, tareWeightGrams: weighing?.tareWeightGrams }];
+      // Identical re-weighings get distinct suffixed keys so per-line
+      // edits (kitchen note, course, diner) do not hit every twin row.
+      let lineKey = key;
+      if (weightGrams != null) {
+        const taken = new Set(prev.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${key}#${suffix}`;
+          suffix += 1;
+        }
+      }
+      return [...prev, { key: lineKey, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, comboSelections, portion, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined, weightGrams, seatNumber: diner?.seatNumber, allergyNote: diner?.allergyNote, grossWeightGrams: weighing?.grossWeightGrams, tareWeightGrams: weighing?.tareWeightGrams, kitchenNote }];
     });
     setCartAnnouncement(translate("{name} added to cart", { name }));
   };
@@ -408,7 +420,7 @@ function PosPageInner() {
     setLines((prev) => {
       const edited = prev.find((l) => l.key === key);
       if (!edited) return prev;
-      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, seatNumber, allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections);
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, seatNumber, allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
       // Another line may already carry the edited configuration (same item
       // apart from seat/allergy). Reusing its key would make both rows share
       // increment/remove actions, so resolve the collision first.
@@ -443,18 +455,51 @@ function PosPageInner() {
     });
   };
 
+  // Same collision handling as updateLineDiner: the note is part of the
+  // line key, so editing it can land on an identical existing line.
+  const updateLineKitchenNote = (key: string, kitchenNote: string | undefined) => {
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, kitchenNote);
+      const existing = prev.find((l) => l.key !== key && l.key === targetKey);
+      if (!existing) {
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: targetKey, kitchenNote }));
+      }
+      if (edited.weightGrams != null || existing.weightGrams != null) {
+        const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(`${targetKey}#${suffix}`)) suffix += 1;
+        const uniqueKey = `${targetKey}#${suffix}`;
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: uniqueKey, kitchenNote }));
+      }
+      return prev
+        .map((l) => (l.key === existing.key ? { ...l, quantity: l.quantity + edited.quantity } : l))
+        .filter((l) => l.key !== key);
+    });
+  };
+
   const updateLineCourse = (key: string, courseId: string | undefined) => {
-    setLines((prev) =>
-      prev.map((l) => {
-        if (l.key !== key) return l;
-        return {
-          ...l,
-          key: cartLineKey(l.menuItemId, l.modifierIds, l.portion, courseId, l.weightGrams, l.seatNumber, l.allergyNote, l.grossWeightGrams, l.tareWeightGrams, l.comboSelections),
-          courseId,
-          courseName: courseId ? courseNameById.get(courseId) : undefined,
-        };
-      }),
-    );
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
+      // Another row may already hold this exact configuration (e.g. two
+      // identical weighings moving courses): reusing its key would make
+      // both rows share increment/remove/note actions, so uniquify.
+      const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+      let uniqueKey = targetKey;
+      let suffix = 2;
+      while (taken.has(uniqueKey)) {
+        uniqueKey = `${targetKey}#${suffix}`;
+        suffix += 1;
+      }
+      return prev.map((l) =>
+        l.key === key
+          ? { ...l, key: uniqueKey, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined }
+          : l,
+      );
+    });
   };
 
   const updateQuantity = (key: string, delta: number) => {
@@ -510,6 +555,7 @@ function PosPageInner() {
         ? { grossWeightGrams: l.grossWeightGrams, tareWeightGrams: l.tareWeightGrams ?? 0 }
         : {}),
       ...(l.comboSelections?.length ? { comboSelections: l.comboSelections } : {}),
+      ...(l.kitchenNote ? { kitchenNote: l.kitchenNote } : {}),
       ...(l.portion
         ? {
             portion: l.portion.kind,
@@ -847,6 +893,7 @@ function PosPageInner() {
                 courses={activeCourses}
                 onCourseChange={updateLineCourse}
                 onDinerChange={updateLineDiner}
+                onKitchenNoteChange={updateLineKitchenNote}
               />
             )}
             </div>

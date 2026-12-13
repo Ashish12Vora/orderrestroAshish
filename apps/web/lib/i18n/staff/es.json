@@ -3994,5 +3994,8 @@
   "What": "Qué",
   "Other costs": "Otros costos",
   "Cost & price": "Costo y precio",
-  "Confirm": "Confirmar"
+  "Confirm": "Confirmar",
+  "Kitchen note": "Nota de cocina",
+  "Kitchen note (optional)": "Nota de cocina (opcional)",
+  "Kitchen note for {name}": "Nota de cocina para {name}"
 }
