@@ -1979,10 +1979,19 @@ export class OrdersService {
           },
         });
         const lockedNow = locked || reread._count.payments > 0;
-        // True when the pre-transaction read saw no payments, but another
-        // partial payment fixed the bill in between (possible only for the
-        // partial path — the paid path is decided by the OPEN guard below).
-        const alreadyLockedByAnother = lockedNow && !locked;
+        // When the bill is already fixed (whichever round), the settlement
+        // balance comes from the payments stored NOW, never from the
+        // pre-transaction read the caller worked from. Second and later
+        // partial-payment rounds used to keep the stale `balance` here and
+        // could close the order PAID having collected more than the bill.
+        const storedBalance = lockedNow
+          ? round2(
+              Number(reread.totalAmount) -
+                round2(
+                  reread.payments.reduce((s, p) => s + Number(p.amount), 0),
+                ),
+            )
+          : balance;
         // A group payment always settles against the GROUP's balance, never the
         // whole bill. That balance is not known from the outer read under the
         // lock, so it is computed from the stored order figures below and
@@ -1995,23 +2004,6 @@ export class OrdersService {
             splitGroupId: dto.splitGroupId,
           });
         }
-        if (alreadyLockedByAnother && !dto.splitGroupId) {
-          // The stored bill is the source of truth; the pre-transaction
-          // computation (discounts, coupons, loyalty) is discarded. The
-          // balance comes from the payments actually stored now, not from the
-          // pre-transaction read the caller worked from.
-          const paidNow = round2(
-            reread.payments.reduce((s, p) => s + Number(p.amount), 0),
-          );
-          const storedBalance = round2(Number(reread.totalAmount) - paidNow);
-          settlement = settlePayments({
-            balance: storedBalance,
-            payments: dto.payments,
-            giftCardApplied: 0,
-            allowPartial: dto.allowPartial,
-          });
-        }
-
         // A group payment: settle the entered money against the GROUP's
         // balance. `allowPartial` is forced on — a group is naturally a part
         // of the bill, and its own full balance need not be the whole order.
@@ -2084,7 +2076,7 @@ export class OrdersService {
         // already-fixed bill settles against the stored balance instead.
         // `!dto.splitGroupId`: a group pays cash/card/UPI for its own share;
         // gift cards stay on the master/unsplit path (see the note above).
-        if (dto.giftCardCode && !alreadyLockedByAnother && !dto.splitGroupId) {
+        if (dto.giftCardCode && !lockedNow && !dto.splitGroupId) {
           const remainingAfterManual = round2(balance - manualTotal);
           if (remainingAfterManual > 0) {
             const result = await this.giftCards.debit(
@@ -2104,13 +2096,22 @@ export class OrdersService {
           }
         }
 
-        if (!alreadyLockedByAnother && !dto.splitGroupId) {
-          settlement = settlePayments({
-            balance,
-            payments: dto.payments,
-            giftCardApplied,
-            allowPartial: dto.allowPartial,
-          });
+        if (!dto.splitGroupId) {
+          settlement = lockedNow
+            ? // The bill is already fixed by an earlier payment: settle against
+              // the stored balance. A card payment above it is rejected here.
+              settlePayments({
+                balance: storedBalance,
+                payments: dto.payments,
+                giftCardApplied: 0,
+                allowPartial: dto.allowPartial,
+              })
+            : settlePayments({
+                balance,
+                payments: dto.payments,
+                giftCardApplied,
+                allowPartial: dto.allowPartial,
+              });
         }
 
         const paymentRows = settlement.payments.map((p, i) => ({

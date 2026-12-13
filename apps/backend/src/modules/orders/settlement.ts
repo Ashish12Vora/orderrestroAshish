@@ -274,10 +274,17 @@ export function assertManualDiscountAllowed(args: {
     args.discountFlat ?? 0,
   );
   if (!entry) return;
-  const percent =
-    entry.type === 'PERCENT'
-      ? entry.value
-      : discountPercentOf(args.subtotal, entry.value);
+  // Both fields are independent optional inputs: percent=5 + flat=1000 on a
+  // 500 subtotal would pass a percent-only cap check at 5% and then clamp the
+  // bill to 0.00 (computeOrderTotals adds the two). Measure the COMBINED
+  // effective percentage of the subtotal instead.
+  const percent = discountPercentOf(
+    args.subtotal,
+    round2(
+      round2((args.subtotal * (args.discountPercent ?? 0)) / 100) +
+        (args.discountFlat ?? 0),
+    ),
+  );
   if (!args.mayExceedCap && percent > args.maxPercent) {
     throw new BadRequestException(
       `Discounts above ${args.maxPercent}% need a manager - this one is ${percent}%`,

@@ -271,6 +271,19 @@ describe('refund requests', () => {
     expect(r.state).toBe('PENDING');
   });
 
+  it('Razorpay: fetches the refund status at /v1/refunds, not /api/v1/refunds', async () => {
+    const f = ok({ id: 'rfnd_1', status: 'processed' });
+    const r = await razorpayAdapter.fetchRefundStatus!(
+      { mode: 'LIVE', credentials: { keyId: 'rzp_live_a', keySecret: 's' } },
+      'rfnd_1',
+    );
+    // Regression: the URL was mistakenly built as /api/v1/refunds, a 404 that
+    // left every refund stuck in PENDING forever.
+    const [url] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.razorpay.com/v1/refunds/rfnd_1');
+    expect(r).toEqual({ providerRefundId: 'rfnd_1', state: 'DONE' });
+  });
+
   it('a failed provider refund is a definite rejection', async () => {
     ok({ id: 're_2', status: 'failed' });
     await expect(

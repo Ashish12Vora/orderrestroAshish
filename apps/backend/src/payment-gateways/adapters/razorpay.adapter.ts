@@ -175,7 +175,7 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
 
   async fetchRefundStatus(ctx, providerRefundId): Promise<RefundRemoteStatus> {
     const r = await gatewayFetch<{ id: string; status: string }>(
-      `${API}/api/v1/refunds/${encodeURIComponent(providerRefundId)}`,
+      `${API}/v1/refunds/${encodeURIComponent(providerRefundId)}`,
       { headers: { Authorization: auth(ctx) } },
     );
     return {

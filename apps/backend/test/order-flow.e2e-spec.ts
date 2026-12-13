@@ -167,7 +167,7 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
     }
 
     const floors = (await owner.get(`/tables/floors${q}`).expect(200)).body;
-    for (const n of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+    for (const n of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J']) {
       const t = await owner
         .post(`/tables${q}`, {
           floorId: floors[0].id,
@@ -835,6 +835,47 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
       const results = await Promise.all([pay(), pay()]);
       expect(results.filter((r) => r.status === 201)).toHaveLength(1);
       expect((await detail(o.id)).payments).toHaveLength(1);
+    });
+
+    it('a second partial round settles the STORED balance, not a stale one', async () => {
+      // Regression (2026-12 bug hunt): the settlement balance came from the
+      // pre-transaction read whenever the outer read already saw a payment,
+      // so two waiters completing the second round of a part-paid bill could
+      // close the order PAID having collected more than the bill.
+      const o = await newDineIn(tables.J, [
+        { menuItemId: item2Id, quantity: 2, modifierIds: [] },
+      ]);
+      // Round 1: 60 of 100, bill locks at 100.
+      const first = await cashier.post(`/orders/${o.id}/checkout${q}`, {
+        allowPartial: true,
+        amountToPay: 60,
+        payments: [{ method: 'CASH', amount: 60 }],
+      });
+      expect(first.status).toBe(201);
+      expect(first.body.settlement.balanceDue).toBe(40);
+
+      // Two devices read the bill as "40 owed" and both collect a third of
+      // it concurrently. The loser must settle against the balance stored at
+      // its turn (10 once the winner lands), not the stale 40 it read — two
+      // partial card payments used to book 120 against a 100 bill.
+      const collect = () =>
+        cashier.post(`/orders/${o.id}/checkout${q}`, {
+          allowPartial: true,
+          amountToPay: 30,
+          payments: [{ method: 'CARD', amount: 30 }],
+        });
+      const results = await Promise.all([collect(), collect()]);
+      const accepted = results.filter((r) => r.status === 201);
+      expect(accepted).toHaveLength(1);
+
+      const d = await detail(o.id);
+      expect(d.status).toBe('OPEN');
+      const booked = (d.payments as any[]).reduce(
+        (s, p) => s + Number(p.amount),
+        0,
+      );
+      // 60 + exactly one more 30: no over-collected card payment slipped in.
+      expect(booked).toBe(90);
     });
 
     it('kitchen cannot take payment; waiter can settle a bill but not discount it', async () => {

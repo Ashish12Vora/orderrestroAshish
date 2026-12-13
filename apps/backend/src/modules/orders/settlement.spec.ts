@@ -354,6 +354,27 @@ describe('assertManualDiscountAllowed', () => {
     ).toThrow(BadRequestException);
   });
 
+  it('measures percent and flat COMBINED, not the percent field alone', () => {
+    // Regression: the cap only saw discountPercent, so percent=5 + flat=1000
+    // on a 500 subtotal passed at 5% and computeOrderTotals clamped the bill
+    // to 0.00. The combined effective discount here is 205%.
+    expect(() =>
+      assertManualDiscountAllowed({
+        ...base,
+        discountPercent: 5,
+        discountFlat: 1000,
+      }),
+    ).toThrow(/above 10%/);
+    // percent 5% (25) + flat 25 = 50 on 500 = exactly 10%: at the cap, allowed.
+    expect(() =>
+      assertManualDiscountAllowed({
+        ...base,
+        discountPercent: 5,
+        discountFlat: 25,
+      }),
+    ).not.toThrow();
+  });
+
   it('lets an owner / unlimited grant go past the cap', () => {
     expect(() =>
       assertManualDiscountAllowed({

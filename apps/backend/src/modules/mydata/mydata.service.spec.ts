@@ -1423,6 +1423,47 @@ describe('MyDataService fiscal daily closing', () => {
 
     expect(prisma.myDataReceipt.create).not.toHaveBeenCalled();
   });
+
+  it('stamps the auto closing from the branch-resolved config, not the env URL', async () => {
+    // Regression: the stamp used envConfig().providerUrl directly, so a branch
+    // configured via MyDataSettings (production URL) while the env pointed at
+    // the sandbox got sandbox=true — sendPending filters on the branch-resolved
+    // flag and skipped the obligatory closing on every run forever.
+    const prisma: any = {
+      branch: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'b1', restaurant: { timezone: 'Europe/Athens' } },
+          ]),
+      },
+      myDataSettings: {
+        // DB row wins per resolveConfig: production provider URL.
+        findUnique: jest.fn().mockResolvedValue({
+          branchId: 'b1',
+          providerUrl: PROD_URL,
+        }),
+      },
+      myDataReceipt: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(3),
+        create: jest.fn(),
+      },
+    };
+    // env still points at the sandbox — this must no longer decide the stamp.
+    const svc = new MyDataService(
+      prisma,
+      config({ MYDATA_AUTO_DAILY_CLOSING: 'true' }) as never,
+      { record: jest.fn() } as never,
+    );
+
+    await svc.sendDueDailyClosings();
+
+    expect(prisma.myDataReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.myDataReceipt.create.mock.calls[0][0].data.sandbox).toBe(
+      false,
+    );
+  });
 });
 
 describe('MyDataService — regression: fiscal blockers (2026-12)', () => {

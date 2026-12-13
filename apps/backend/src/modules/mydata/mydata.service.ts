@@ -1593,6 +1593,12 @@ export class MyDataService {
         });
         if (activity === 0) continue;
 
+        // Stamp the environment from the branch-resolved config, the same way
+        // every other fiscal path does (sendPending filters with it). The env
+        // view here mismatches any DB-stored provider URL and would leave the
+        // obligatory closing PENDING forever.
+        const cfg = await this.resolveConfig(branch.id);
+
         await this.prisma.myDataReceipt.create({
           data: {
             orderId: `CLOSING-AUTO-${branch.id}-${day}`,
@@ -1606,7 +1612,7 @@ export class MyDataService {
             totalAmount: 0,
             cbReceiptMoment: new Date(`${day}T23:59:59.000Z`),
             status: 'PENDING',
-            sandbox: this.envConfig().providerUrl.includes('sandbox'),
+            sandbox: this.isSandboxFor(cfg),
             documentType: 'CLOSING',
             closingDate: dayStart,
           },
