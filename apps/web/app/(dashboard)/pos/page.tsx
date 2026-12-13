@@ -2,7 +2,7 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { ChevronLeft, MonitorSmartphone, ShoppingCart } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
@@ -74,8 +74,11 @@ function PosPageInner() {
   const floors = floorsQuery.data;
   const tables = floors?.flatMap((f) => f.tables) ?? [];
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const preselectedTableId = searchParams.get("tableId") ?? "";
   const preselectedAddToOrderId = searchParams.get("addToOrder") ?? "";
+  const preselectedReorderId = searchParams.get("reorder") ?? "";
 
   const [lines, setLines] = useState<CartLine[]>([]);
   // One persistent polite live region so desktop cashiers hear cart changes
@@ -158,6 +161,11 @@ function PosPageInner() {
   // the Orders page). Takes precedence over the dine-in table default.
   const [addTargetId, setAddTargetId] = useState<string | null>(
     preselectedAddToOrderId || null,
+  );
+  // Reorder source bill (?reorder=<id> from order detail): loaded once into
+  // a fresh cart at current prices; the source bill itself is untouched.
+  const [reorderSourceId, setReorderSourceId] = useState<string | null>(
+    preselectedReorderId || null,
   );
   const [activeCustomer, setActiveCustomer] = useState<OpenOrder["customer"]>(null);
   // True right after "Send to kitchen" so the return actions can say what just happened.
@@ -277,6 +285,153 @@ function PosPageInner() {
     }
   }
 
+  // /pos?reorder=<id> (from order detail): rebuild that bill's lines into a
+  // fresh cart at current menu prices. Items since deleted/deactivated are
+  // skipped (counted in the toast); CUSTOM portions reorder at full price.
+  const { data: reorderOrder } = useOrder(branchId, reorderSourceId);
+  const [seenReorderParam, setSeenReorderParam] = useState(preselectedReorderId);
+  if (preselectedReorderId !== seenReorderParam) {
+    setSeenReorderParam(preselectedReorderId);
+    if (preselectedReorderId) {
+      setReorderSourceId(preselectedReorderId);
+      setAddTargetId(null);
+      setActiveOrder(null);
+    }
+  }
+  const [syncedReorderId, setSyncedReorderId] = useState("");
+  if (reorderOrder && allItems && coursesData !== undefined && reorderOrder.id !== syncedReorderId) {
+    setSyncedReorderId(reorderOrder.id);
+    const byId = new Map(allItems.map((i) => [i.id, i]));
+    let skipped = 0;
+    const rebuilt: CartLine[] = [];
+    for (const item of reorderOrder.items) {
+      const mi = byId.get(item.menuItemId);
+      if (!mi || !mi.isActive) {
+        skipped++;
+        continue;
+      }
+      const validModIds = new Set(
+        mi.modifierGroups.flatMap((g) => g.modifierGroup.modifiers.map((m) => m.id)),
+      );
+      const modifierIds = item.modifiers
+        .map((m) => m.modifierId ?? m.id)
+        .filter((id) => validModIds.has(id));
+      const modifierTotal = modifierIds.reduce((sum, id) => {
+        const mod = mi.modifierGroups
+          .flatMap((g) => g.modifierGroup.modifiers)
+          .find((m) => m.id === id);
+        return sum + (mod ? Number(mod.priceAdjustment) : 0);
+      }, 0);
+      const portionKind =
+        item.portion === "HALF" || item.portion === "FULL" ? item.portion : undefined;
+      const base =
+        item.weightGrams != null
+          ? (Math.round(((Number(mi.weightPricePerKg ?? 0) * item.weightGrams) / 1000) * 100) / 100)
+          : portionKind === "HALF" && mi.halfPrice != null
+            ? Number(mi.halfPrice)
+            : Number(mi.price);
+      const courseId =
+        item.courseId && activeCourses.some((c) => c.id === item.courseId)
+          ? item.courseId
+          : (mi.defaultCourseId ?? undefined);
+      const comboSelections = item.comboComponents?.map((c) => ({
+        componentItemId: c.componentItemId,
+        quantity: c.quantity,
+      }));
+      const rawKey = cartLineKey(
+        mi.id,
+        modifierIds,
+        portionKind ? { kind: portionKind } : undefined,
+        courseId,
+        item.weightGrams ?? undefined,
+        item.seatNumber ?? undefined,
+        item.allergyNote ?? undefined,
+        item.grossWeightGrams ?? undefined,
+        item.tareWeightGrams ?? undefined,
+        comboSelections,
+        item.kitchenNote ?? undefined,
+      );
+      const dup = rebuilt.find((l) => l.key === rawKey);
+      if (dup && item.weightGrams == null) {
+        // Same configuration saved in several rounds: fold into one line.
+        dup.quantity += item.quantity;
+        continue;
+      }
+      let lineKey = rawKey;
+      if (dup) {
+        // Identical re-weighing restored twice: uniquify like addLine.
+        const taken = new Set(rebuilt.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${rawKey}#${suffix}`;
+          suffix += 1;
+        }
+      }
+      rebuilt.push({
+        key: lineKey,
+        menuItemId: mi.id,
+        name: mi.name,
+        unitPrice: toInclusivePrice(base + modifierTotal, Number(mi.taxRatePercent ?? 0), taxMode),
+        quantity: item.quantity,
+        modifierIds,
+        modifierLabel: (() => {
+          const modNames = modifierIds
+            .map(
+              (id) =>
+                mi.modifierGroups
+                  .flatMap((g) => g.modifierGroup.modifiers)
+                  .find((m) => m.id === id)?.name ?? "",
+            )
+            .filter(Boolean);
+          const picks = (item.comboComponents ?? []).map(
+            (c) => `${c.quantity}× ${c.nameSnapshot}`,
+          );
+          const label = [...modNames, ...picks].join(", ");
+          return label || undefined;
+        })(),
+        comboSelections,
+        portion: portionKind ? { kind: portionKind } : undefined,
+        courseId,
+        courseName: courseId ? courseNameById.get(courseId) : undefined,
+        weightGrams: item.weightGrams ?? undefined,
+        grossWeightGrams: item.grossWeightGrams ?? undefined,
+        tareWeightGrams: item.tareWeightGrams ?? undefined,
+        seatNumber: item.seatNumber ?? undefined,
+        allergyNote: item.allergyNote ?? undefined,
+        kitchenNote: item.kitchenNote ?? undefined,
+      });
+    }
+    setLines(rebuilt);
+    setOrderType(reorderOrder.type as PosOrderType);
+    if (reorderOrder.type === "DINE_IN") setTableIdRaw("");
+    setAddTargetId(null);
+    setActiveOrder(null);
+    setCartOpen(false);
+    const loadedCount = rebuilt.reduce((s, l) => s + l.quantity, 0);
+    const orderNumber = reorderOrder.orderNumber;
+    queueMicrotask(() => {
+      // Consume the one-shot param so a refresh/remount cannot rebuild the
+      // same reorder after the cart has been sent or reset.
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("reorder");
+      const qs = nextParams.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      toast.success(
+        translate("{count} item(s) loaded from order #{orderNumber}", {
+          count: loadedCount,
+          orderNumber,
+        }),
+      );
+      if (skipped > 0) {
+        toast.warning(
+          translate("{count} item(s) are no longer available and were skipped", {
+            count: skipped,
+          }),
+        );
+      }
+    });
+  }
+
   const addLine = (
     menuItemId: string,
     name: string,
@@ -289,8 +444,9 @@ function PosPageInner() {
     diner?: DinerAssignment,
     weighing?: Weighing,
     comboSelections?: ComboSelection[],
+    kitchenNote?: string,
   ) => {
-    const key = cartLineKey(menuItemId, modifierIds, portion, courseId, weightGrams, diner?.seatNumber, diner?.allergyNote, weighing?.grossWeightGrams, weighing?.tareWeightGrams, comboSelections);
+    const key = cartLineKey(menuItemId, modifierIds, portion, courseId, weightGrams, diner?.seatNumber, diner?.allergyNote, weighing?.grossWeightGrams, weighing?.tareWeightGrams, comboSelections, kitchenNote);
     setLines((prev) => {
       // Weighed lines never merge into a quantity: each weighing is its
       // own line (the server only accepts quantity 1 for them).
@@ -300,7 +456,18 @@ function PosPageInner() {
           return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
         }
       }
-      return [...prev, { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, comboSelections, portion, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined, weightGrams, seatNumber: diner?.seatNumber, allergyNote: diner?.allergyNote, grossWeightGrams: weighing?.grossWeightGrams, tareWeightGrams: weighing?.tareWeightGrams }];
+      // Identical re-weighings get distinct suffixed keys so per-line
+      // edits (kitchen note, course, diner) do not hit every twin row.
+      let lineKey = key;
+      if (weightGrams != null) {
+        const taken = new Set(prev.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${key}#${suffix}`;
+          suffix += 1;
+        }
+      }
+      return [...prev, { key: lineKey, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, comboSelections, portion, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined, weightGrams, seatNumber: diner?.seatNumber, allergyNote: diner?.allergyNote, grossWeightGrams: weighing?.grossWeightGrams, tareWeightGrams: weighing?.tareWeightGrams, kitchenNote }];
     });
     setCartAnnouncement(translate("{name} added to cart", { name }));
   };
@@ -408,7 +575,7 @@ function PosPageInner() {
     setLines((prev) => {
       const edited = prev.find((l) => l.key === key);
       if (!edited) return prev;
-      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, seatNumber, allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections);
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, seatNumber, allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
       // Another line may already carry the edited configuration (same item
       // apart from seat/allergy). Reusing its key would make both rows share
       // increment/remove actions, so resolve the collision first.
@@ -443,18 +610,51 @@ function PosPageInner() {
     });
   };
 
+  // Same collision handling as updateLineDiner: the note is part of the
+  // line key, so editing it can land on an identical existing line.
+  const updateLineKitchenNote = (key: string, kitchenNote: string | undefined) => {
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, kitchenNote);
+      const existing = prev.find((l) => l.key !== key && l.key === targetKey);
+      if (!existing) {
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: targetKey, kitchenNote }));
+      }
+      if (edited.weightGrams != null || existing.weightGrams != null) {
+        const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(`${targetKey}#${suffix}`)) suffix += 1;
+        const uniqueKey = `${targetKey}#${suffix}`;
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: uniqueKey, kitchenNote }));
+      }
+      return prev
+        .map((l) => (l.key === existing.key ? { ...l, quantity: l.quantity + edited.quantity } : l))
+        .filter((l) => l.key !== key);
+    });
+  };
+
   const updateLineCourse = (key: string, courseId: string | undefined) => {
-    setLines((prev) =>
-      prev.map((l) => {
-        if (l.key !== key) return l;
-        return {
-          ...l,
-          key: cartLineKey(l.menuItemId, l.modifierIds, l.portion, courseId, l.weightGrams, l.seatNumber, l.allergyNote, l.grossWeightGrams, l.tareWeightGrams, l.comboSelections),
-          courseId,
-          courseName: courseId ? courseNameById.get(courseId) : undefined,
-        };
-      }),
-    );
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
+      // Another row may already hold this exact configuration (e.g. two
+      // identical weighings moving courses): reusing its key would make
+      // both rows share increment/remove/note actions, so uniquify.
+      const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+      let uniqueKey = targetKey;
+      let suffix = 2;
+      while (taken.has(uniqueKey)) {
+        uniqueKey = `${targetKey}#${suffix}`;
+        suffix += 1;
+      }
+      return prev.map((l) =>
+        l.key === key
+          ? { ...l, key: uniqueKey, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined }
+          : l,
+      );
+    });
   };
 
   const updateQuantity = (key: string, delta: number) => {
@@ -504,12 +704,14 @@ function PosPageInner() {
       modifierIds: l.modifierIds,
       ...(l.seatNumber != null ? { seatNumber: l.seatNumber } : {}),
       ...(l.allergyNote ? { allergyNote: l.allergyNote } : {}),
+      ...(l.kitchenNote ? { kitchenNote: l.kitchenNote } : {}),
       ...(l.weightGrams != null ? { weightGrams: l.weightGrams } : {}),
       ...(l.courseId ? { courseId: l.courseId } : {}),
       ...(l.grossWeightGrams != null
         ? { grossWeightGrams: l.grossWeightGrams, tareWeightGrams: l.tareWeightGrams ?? 0 }
         : {}),
       ...(l.comboSelections?.length ? { comboSelections: l.comboSelections } : {}),
+      ...(l.kitchenNote ? { kitchenNote: l.kitchenNote } : {}),
       ...(l.portion
         ? {
             portion: l.portion.kind,
@@ -847,6 +1049,7 @@ function PosPageInner() {
                 courses={activeCourses}
                 onCourseChange={updateLineCourse}
                 onDinerChange={updateLineDiner}
+                onKitchenNoteChange={updateLineKitchenNote}
               />
             )}
             </div>

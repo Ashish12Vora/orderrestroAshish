@@ -8,7 +8,12 @@ import type {
   RefundDto,
   UpdateOrderDto,
 } from "@nodedr-restaurant/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { Customer } from "@/hooks/use-customers";
 import { api } from "@/lib/api";
 
@@ -183,8 +188,15 @@ export interface OrderDetail {
     unitPriceSnapshot: string;
     lineTotal: string;
     kitchenNote: string | null;
-    modifiers: { id: string; nameSnapshot: string; priceAdjSnapshot: string }[];
-    comboComponents?: { nameSnapshot: string; quantity: number }[];
+    portion?: string | null;
+    weightGrams?: number | null;
+    grossWeightGrams?: number | null;
+    tareWeightGrams?: number | null;
+    courseId?: string | null;
+    seatNumber?: number | null;
+    allergyNote?: string | null;
+    modifiers: { id: string; modifierId?: string; nameSnapshot: string; priceAdjSnapshot: string }[];
+    comboComponents?: { componentItemId: string; nameSnapshot: string; quantity: number }[];
   }[];
   kots: {
     id: string;
@@ -300,6 +312,23 @@ export function useOpenOrders(branchId: string | null) {
     queryFn: () => api.get<OpenOrder[]>(`/orders?branchId=${branchId}`),
     enabled: !!branchId,
     refetchInterval: 15_000,
+  });
+}
+
+export function useTableOrderHistory(
+  branchId: string | null,
+  tableId: string | null,
+) {
+  return useInfiniteQuery({
+    queryKey: ["orders", "manage", branchId, "all", "", "", "", "", "", tableId ?? ""],
+    queryFn: ({ pageParam }) =>
+      api.get<ManagedOrder[]>(
+        `/orders/manage?branchId=${branchId}&tab=all&tableId=${tableId}&skip=${pageParam}`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length >= 500 ? pages.length * 500 : undefined,
+    enabled: !!branchId && !!tableId,
   });
 }
 

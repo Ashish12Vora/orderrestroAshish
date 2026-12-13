@@ -506,6 +506,11 @@ model AuditLog {
   id        String   @id @default(cuid())
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // Denormalized scope for list queries: without it the audit list joined
+  // through `user` with no usable index (full scan + sort per page), and a
+  // deleted user's history vanished from every restaurant's view. Nullable
+  // for rows recorded before this column existed / system rows with no actor.
+  restaurantId String?
   action    String
   entity    String
   entityId  String?
@@ -513,6 +518,7 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([entity, entityId])
+  @@index([restaurantId, createdAt])
   @@map("audit_logs")
 }
 
