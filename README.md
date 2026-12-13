@@ -236,7 +236,7 @@ the text entered by staff.
 
 ### What's new in 1.52.0
 
-Per-line kitchen notes, reorder a previous bill, per-table order history, full dietary/prep/spice/cost/SKU fields in the menu dialogs, modifier and combo support in the website kit, Zod-validated sync and AI payloads, 500-row list caps and accessible icon buttons. One additive database migration (audit-log index); update straight from 1.51.0. See [CHANGELOG-1.52.0](docs/CHANGELOG-1.52.0.md).
+Per-line kitchen notes, reorder a previous bill, per-table order history, dietary/prep/spice/cost/SKU fields in the menu dialogs, modifiers and combos in the website kit, Zod-validated sync and AI payloads, 500-row caps on more lists, and accessible icon buttons. One additive database migration (audit-log index); update straight from 1.51.0. See [CHANGELOG-1.52.0](docs/CHANGELOG-1.52.0.md).
 
 ### What's new in 1.51.0
 
