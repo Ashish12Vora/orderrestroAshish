@@ -75,6 +75,7 @@ export class ReportSchedulesService {
   list(branchId: string) {
     return this.prisma.reportSchedule.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { createdAt: 'desc' },
     });
   }

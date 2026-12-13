@@ -77,6 +77,7 @@ export class DevicesService {
   list(restaurantId: string) {
     return this.prisma.posDevice.findMany({
       where: { restaurantId },
+      take: 500,
       orderBy: { lastSeenAt: 'desc' },
       include: { user: { select: { id: true, name: true } } },
     });
