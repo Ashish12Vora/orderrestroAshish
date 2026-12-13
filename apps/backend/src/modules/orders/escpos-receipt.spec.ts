@@ -389,6 +389,7 @@ describe('myDATA (Greece) block on the receipt', () => {
     authenticationCode: 'A1B2C3',
     uniqueDocumentIdentifier: 'GR-2026-42',
     receiptIdentification: 'ft2BC#685',
+    queueItemId: '11111111-2222-3333-4444-555555555555',
     queueRow: 7,
     receiptNumber: 42,
     timestamp: '2026-10-18T10:30:05Z',

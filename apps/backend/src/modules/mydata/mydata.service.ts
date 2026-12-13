@@ -206,6 +206,8 @@ export interface ReceiptMyData {
   uniqueDocumentIdentifier: string; // (012) — Μοναδικός αριθμός παραστατικού
   /** Printable receipt identification from v2 ("ft2BC#685"); '' when absent. */
   receiptIdentification: string;
+  /** Queue item UUID from v2; '' when absent — key for the Portal receipt link. */
+  queueItemId: string;
   /** Queue row the receipt was journalled at; null when absent. */
   queueRow: number | null;
   /** v0-only receipt number; always 0 on v2 responses. */
@@ -1812,6 +1814,7 @@ export class MyDataService {
           uniqueDocumentIdentifier: result.uniqueDocumentIdentifier,
           qrCodeUrl: result.qrCodeUrl,
           ftReceiptIdentification: result.receiptIdentification || null,
+          ftQueueItemID: result.queueItemId || null,
           ftQueueRow: result.queueRow,
           ftTimestamp: new Date(result.timestamp),
           // v2 carries no receipt number or hash; keep the columns for old rows.
@@ -2116,6 +2119,7 @@ export class MyDataService {
         authenticationCode: authSig?.ftSignature ?? '',
         uniqueDocumentIdentifier: udiSig?.ftSignature ?? '',
         receiptIdentification: data.ftReceiptIdentification ?? '',
+        queueItemId: data.ftQueueItemID ?? '',
         queueRow: data.ftQueueRow ?? null,
         receiptNumber: 0,
         timestamp: data.ftReceiptMoment ?? new Date().toISOString(),
@@ -2159,6 +2163,7 @@ export class MyDataService {
       authenticationCode: authSig?.ftSignature ?? '',
       uniqueDocumentIdentifier: udiSig?.ftSignature ?? '',
       receiptIdentification: data.ftReceiptIdentification ?? '',
+      queueItemId: data.ftQueueItemID ?? '',
       queueRow: data.ftQueueRow ?? null,
       receiptNumber: 0,
       timestamp: data.ftReceiptMoment ?? new Date().toISOString(),
@@ -2198,6 +2203,7 @@ export class MyDataService {
       authenticationCode: receipt.authenticationCode ?? '',
       uniqueDocumentIdentifier: receipt.uniqueDocumentIdentifier ?? '',
       receiptIdentification: receipt.ftReceiptIdentification ?? '',
+      queueItemId: receipt.ftQueueItemID ?? '',
       queueRow: receipt.ftQueueRow ?? null,
       receiptNumber: receipt.ftReceiptNumber ?? 0,
       timestamp: receipt.ftTimestamp?.toISOString() ?? '',

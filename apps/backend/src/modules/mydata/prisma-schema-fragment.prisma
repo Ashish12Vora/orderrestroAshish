@@ -37,6 +37,7 @@ model MyDataReceipt {
   // PosSystem API v2 receipt response: printable identification ("ft2BC#685")
   // and the queue row. v2 has no receipt number or hash (no ftReceiptJournal).
   ftReceiptIdentification String?
+  ftQueueItemID     String?
   ftQueueRow        Int?
   ftTimestamp       DateTime?
   ftReceiptNumber   Int?

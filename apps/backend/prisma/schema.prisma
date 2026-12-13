@@ -3988,6 +3988,9 @@ model MyDataReceipt {
   // ("ft2BC#685") and the queue row it was journalled at. v2 has no receipt
   // number/hash of its own — ftReceiptJournal does not exist in the API.
   ftReceiptIdentification String?
+  // v2: UUID of the queue item — the key for the Portal's per-receipt views
+  // and the receipts.fiskaltrust.cloud web link.
+  ftQueueItemID     String?
   ftQueueRow        Int?
   ftTimestamp       DateTime?
   // Legacy v0 fields. v2 never returns a receipt number or hash, so these stay

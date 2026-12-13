@@ -337,6 +337,7 @@ describe('MyDataService.sendPending', () => {
           },
         ],
         ftReceiptIdentification: 'ft2BC#685',
+        ftQueueItemID: 'qitem-uuid-0008',
         ftQueueRow: 7,
         ftReceiptMoment: '2026-11-24T10:01:00Z',
       }),
@@ -347,7 +348,13 @@ describe('MyDataService.sendPending', () => {
     expect(prisma.myDataReceipt.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'r1' },
-        data: expect.objectContaining({ status: 'SUBMITTED', mark: 'MARK123' }),
+        data: expect.objectContaining({
+          status: 'SUBMITTED',
+          mark: 'MARK123',
+          ftReceiptIdentification: 'ft2BC#685',
+          ftQueueItemID: 'qitem-uuid-0008',
+          ftQueueRow: 7,
+        }),
       }),
     );
   });
