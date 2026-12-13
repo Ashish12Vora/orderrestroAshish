@@ -14,6 +14,7 @@ import { agingBuckets, backupJson, buildCollection, buildExpense, buildRefund, c
 import { planTables } from './lib/tables.js';
 import { pushKey } from './lib/scanburst.js';
 import { buildChoice, defaultPicks, findByCode, lineKey, needsChoice } from './lib/options.js';
+import { reorderLines } from './lib/reorder.js';
 import { activePauseUntil, mergeMenuPauses, pausedAddition } from './lib/menu-pause.js';
 import { afterRight, afterWrong, hashPin, lockState, needsManager, pinTaken, validPin, weakPin, whoHasPin } from './lib/staff.js';
 import { KOT_NEXT, dayReport, kotDelta, markSent, minutesSince, newOrder, openOrders, saleNote, tableMap, tableTakenBy } from './lib/orders.js';
@@ -1147,6 +1148,11 @@ function setupCard() {
   if (!S.snap.local || S.setupDismissed) return '';
   const steps = setupSteps();
   if (steps[0].done && steps[1].done && steps[2].done) return '';
+  // Selling is the job: once there is a dish, the checklist shrinks to one line so the menu starts at the top.
+  if (steps[0].done && !S.setupOpen) {
+    const left = steps.filter((st) => !st.done && !st.last).length;
+    return `<div class="setup mini-setup"><button class="setup-line" id="setup-open" aria-expanded="false">Finish setup${left ? ` &middot; ${left} optional step${left > 1 ? 's' : ''} left` : ''}<span aria-hidden="true">&#9662;</span></button><button class="setup-x" id="setup-hide" aria-label="Hide this checklist">&times;</button></div>`;
+  }
   return `<section class="setup" aria-labelledby="setup-h"><div class="setup-head"><h2 id="setup-h">Get ready to sell</h2><button class="setup-x" id="setup-hide" aria-label="Hide this checklist">&times;</button></div>
     <ol>${steps
       .map((st, i) => `<li><button data-setup="${st.go}" aria-label="${esc(st.title)}${st.done ? ', done' : ''}">
@@ -1155,6 +1161,8 @@ function setupCard() {
 }
 function bindSetup() {
   document.querySelectorAll('[data-setup]').forEach((b) => (b.onclick = () => go(b.dataset.setup)));
+  const o = document.getElementById('setup-open');
+  if (o) o.onclick = () => ((S.setupOpen = true), viewSell());
   const h = document.getElementById('setup-hide');
   if (h) h.onclick = async () => ((S.setupDismissed = true), await kv.set('setupDismissed', 1), viewSell());
 }
@@ -1390,11 +1398,11 @@ function openCart() {
         ${S.type === 'DINE_IN' && tables.length ? `<label for="tb">Table</label><select id="tb"><option value="">No table</option>${tables.map((t) => `<option ${S.table === t.label ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>` : ''}
         <div style="margin-top:.6rem">${lines
           .map(
-            (l) => `<div class="row"><div class="grow"><b>${esc(l.item.name)}</b><br><small>${money(l.item.price)} each</small></div>
+            (l) => `<div class="row"><div class="grow"><b>${esc(l.item.name)}</b><br><small>${money(l.item.price)} each${l.sent ? ` &middot; ${l.sent} on a KOT` : ''}</small></div>
             <div class="qty"><button data-dec="${esc(l.key)}" aria-label="One less ${esc(l.item.name)}">&minus;</button><b>${l.qty}</b><button data-inc="${esc(l.key)}" aria-label="One more ${esc(l.item.name)}">+</button></div>
             <b style="min-width:5.5rem;text-align:right">${money(l.item.price * l.qty)}</b></div>
             ${allergenNotice(S.snap.items.find(i => i.id === l.item.id) || l.item, (l.mods || []).map(m => m.id))}
-            <div style="padding:.2rem 0 .5rem;border-bottom:1px solid var(--line)">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="chip sm" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Note'}</button>`}${l.sent ? ` <small class="mute">${l.sent} on a KOT</small>` : ''}</div>`,
+            <div class="lnote">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="notebtn" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Add note'}</button>`}</div>`,
           )
           .join('')}</div>
         <label for="dp">Discount %</label><input id="dp" type="number" inputmode="decimal" min="0" max="${esc(S.snap.restaurant.maxManualDiscountPercent)}" value="${S.discountPercent || ''}" placeholder="0">
@@ -2047,10 +2055,12 @@ async function viewSales() {
              ${dueOf(s) > 0 ? `<div class="tot big" style="color:var(--warn)"><span>Still owed</span><span>${billMoney(s, dueOf(s))}</span></div><button class="btn block mt" id="collect">Collect payment</button>` : ''}
              ${refundedTotal(s, rfs) ? `<div class="tot" style="color:var(--bad)"><span>Refunded</span><span>&minus;${billMoney(s, refundedTotal(s, rfs))}</span></div>${rfs.filter((r) => r.saleId === s.id).map((r) => `<small class="mute">${esc(transactionTime(r.at))} &middot; ${esc(METHOD_LABEL[r.method] || r.method)} &middot; ${r.lines.map((l) => `${l.qty} &times; ${esc(l.name)}`).join(', ')}${r.reason ? ` &middot; ${esc(r.reason)}` : ''}</small>`).join('<br>')}` : ''}
              ${dueOf(s) === 0 && s.status !== 'refused' && s.status !== 'dismissed' && refundableLines(s, rfs).some((l) => l.left > 0) ? '<button class="btn line block mt" id="refund">Refund…</button>' : ''}
+             ${s.status !== 'refused' && s.status !== 'dismissed' && (s.items || []).length ? '<button class="btn ghost block mt" id="again">Order again</button>' : ''}
              <div class="mt">${printActions()}</div>
            </div>`,
           (p) => {
             bindPrint(p, s, false);
+            if (p.querySelector('#again')) p.querySelector('#again').onclick = () => orderAgain(s);
             if (p.querySelector('#refund')) p.querySelector('#refund').onclick = () => refundSheet(s.id);
             if (p.querySelector('#collect')) p.querySelector('#collect').onclick = () => collectSheet(s.id);
             const back = async () => (await refreshPending(), closeSheet(), render());
@@ -2082,6 +2092,20 @@ async function viewSales() {
         );
       }),
   );
+}
+
+/** A finished sale back into a new cart, at today's menu and prices. Dishes that cannot be sold now are named, not guessed. */
+function orderAgain(sale) {
+  if (cartCount() > 0) return toast('Finish or hold the order on Sell first, then order again.', 3800);
+  const { lines, skipped } = reorderLines(sale, S.snap.items, { isPaused: (d) => !!activePauseUntil(d) });
+  if (!lines.length) return toast(skipped.length ? `None of those dishes can be sold now: ${skipped.join(', ')}.` : 'Nothing to order again.', 4200);
+  resetCart();
+  for (const l of lines) S.cart.set(l.line.key, { ...l.line, baseName: l.item.name, qty: l.qty, note: l.note });
+  closeSheet();
+  S.view = 'sell';
+  render();
+  openCart();
+  if (skipped.length) toast(`Left out (not available now): ${skipped.join(', ')}.`, 5200);
 }
 
 // -------------------------------------------------------------- money owed ---

@@ -13,8 +13,8 @@ android {
         applicationId "com.nodedr.orderrestro"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 147700
-        versionName "1.47.7"
+        versionCode 153000
+        versionName "1.53.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
