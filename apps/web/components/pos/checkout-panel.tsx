@@ -973,8 +973,12 @@ export function CheckoutPanel({
               ? partialLabel
               : plan.change > 0
                 ? t("pos.checkout.completeWithChange", { amount: formatCurrency(plan.change) })
-                : bill
-                  ? t("pos.checkout.completeWithTotal", { amount: formatCurrency(bill.totalDue) })
+                : plan.applied > 0
+                  ? // Label with the amount that will actually be charged, never
+                    // the whole bill: after a part payment `bill.totalDue` still
+                    // reads the full total, so labelling with it promised 21.39
+                    // while the click booked the remaining 10.69.
+                    t("pos.checkout.completeWithTotal", { amount: formatCurrency(plan.applied) })
                   : t("pos.checkout.complete")}
         </Button>
       </div>

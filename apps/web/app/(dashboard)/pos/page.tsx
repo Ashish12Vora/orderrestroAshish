@@ -406,6 +406,11 @@ function PosPageInner() {
             )}
             {activeOrder ? (
               <CheckoutPanel
+                // Remount per order: amount, split count and payment-method
+                // state must not leak from the previous bill. Without the key a
+                // leftover "2 guests" tagged the next bill's payment as one
+                // equal share and pre-filled a half amount.
+                key={activeOrder.id}
                 order={activeOrder}
                 branchId={branchId}
                 initialCustomer={activeCustomer}
