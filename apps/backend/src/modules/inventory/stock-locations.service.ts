@@ -29,6 +29,7 @@ export class StockLocationsService {
   list(branchId: string) {
     return this.prisma.stockLocation.findMany({
       where: { branchId },
+      take: 500,
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
   }
