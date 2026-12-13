@@ -99,6 +99,9 @@ export class MarketingService {
     const rows = await this.prisma.promotion.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 promotions: every happy-hour setup adds a row forever,
+      // so the branch-wide list needs the same cap as the other histories.
+      take: 500,
     });
     return rows.map((p) => ({
       ...p,

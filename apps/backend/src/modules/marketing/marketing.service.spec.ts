@@ -17,3 +17,21 @@ describe('MarketingService.listCoupons', () => {
     );
   });
 });
+
+describe('MarketingService.listPromotions', () => {
+  it('caps the branch-wide list at 500 newest rows', async () => {
+    const prisma = {
+      promotion: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const svc = new MarketingService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await svc.listPromotions('b1');
+    expect(prisma.promotion.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 500 }),
+    );
+  });
+});
