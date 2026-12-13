@@ -4010,5 +4010,9 @@
   "Halal": "Halal",
   "Gluten-free": "Sin gluten",
   "Prep time (minutes)": "Tiempo de preparación (minutos)",
-  "Calories": "Calorías"
+  "Calories": "Calorías",
+  "Spice level": "Nivel de picante",
+  "Mild": "Suave",
+  "Hot": "Picante",
+  "Extra hot": "Muy picante"
 }

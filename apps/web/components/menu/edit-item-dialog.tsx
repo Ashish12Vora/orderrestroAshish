@@ -30,6 +30,8 @@ import {
   useUploadItemImage,
   type MenuCategory,
   type MenuItem,
+  SPICE_LEVELS,
+  type SpiceLevel,
 } from "@/hooks/use-menu";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { StockTrackingSection, type StockTrackingHandle } from "@/components/menu/stock-tracking-section";
@@ -69,6 +71,7 @@ export function EditItemDialog({
   const [isJain, setIsJain] = useState(item.isJain);
   const [isHalal, setIsHalal] = useState(item.isHalal);
   const [isGlutenFree, setIsGlutenFree] = useState(item.isGlutenFree);
+  const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>(item.spiceLevel);
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>(() => draftsFromItem(item));
   const [savingOptions, setSavingOptions] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -166,6 +169,7 @@ export function EditItemDialog({
           isJain,
           isHalal,
           isGlutenFree,
+          spiceLevel,
           imageUrl,
         },
       },
@@ -405,6 +409,22 @@ export function EditItemDialog({
                   {(courses ?? []).filter((c) => c.isActive || c.id === defaultCourseId).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>{t("Spice level")}</Label>
+              <Select value={spiceLevel} onValueChange={(v) => setSpiceLevel((v ?? "NONE") as SpiceLevel)}>
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPICE_LEVELS.map((level) => (
+                    <SelectItem key={level.value} value={level.value}>
+                      {t(level.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
