@@ -59,6 +59,7 @@ export function AddItemDialog({
   const [taxRatePercent, setTaxRatePercent] = useState("5");
   const [prepTimeMinutes, setPrepTimeMinutes] = useState("");
   const [calories, setCalories] = useState("");
+  const [costPrice, setCostPrice] = useState("");
   const [isVeg, setIsVeg] = useState(true);
   const [isVegan, setIsVegan] = useState(false);
   const [isJain, setIsJain] = useState(false);
@@ -93,6 +94,7 @@ export function AddItemDialog({
     setTaxRatePercent("5");
     setPrepTimeMinutes("");
     setCalories("");
+    setCostPrice("");
     setIsVeg(true);
     setIsVegan(false);
     setIsJain(false);
@@ -157,6 +159,7 @@ export function AddItemDialog({
         taxRatePercent: Number(taxRatePercent),
         prepTimeMinutes: prepTimeMinutes.trim() === "" ? undefined : Number(prepTimeMinutes),
         calories: calories.trim() === "" ? undefined : Number(calories),
+        costPrice: costPrice.trim() === "" ? undefined : Number(costPrice),
         isVeg,
         isVegan,
         isJain,
@@ -342,6 +345,20 @@ export function AddItemDialog({
                   className="rounded-xl"
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="cost-price">{t("Cost price")}</Label>
+              <Input
+                id="cost-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder={t("Optional")}
+                className="rounded-xl"
+              />
             </div>
 
             <div className="flex flex-col gap-2">

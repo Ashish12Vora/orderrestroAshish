@@ -60,6 +60,7 @@ export interface MenuItem {
   weightPricePerKg: string | null;
   defaultCourseId: string | null;
   taxRatePercent: string;
+  costPrice: string | null;
   isVeg: boolean;
   isVegan: boolean;
   isJain: boolean;
