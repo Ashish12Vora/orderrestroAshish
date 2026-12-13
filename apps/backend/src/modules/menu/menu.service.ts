@@ -462,14 +462,22 @@ export class MenuService {
         where: { OR: [{ comboItemId: id }, { componentItemId: id }] },
       });
 
-      // Clear isCombo on combos that now have 0 components
-      for (const parent of parentCombos) {
-        const remaining = await tx.comboComponent.count({
-          where: { comboItemId: parent.comboItemId },
+      // Clear isCombo on combos that now have 0 components. Batched: one
+      // groupBy finds which parents still have components, one updateMany
+      // clears the flag on the rest (previously a count+update per parent).
+      const parentIds = [...new Set(parentCombos.map((p) => p.comboItemId))];
+      if (parentIds.length) {
+        const stillCombo = await tx.comboComponent.groupBy({
+          by: ['comboItemId'],
+          where: { comboItemId: { in: parentIds } },
+          _count: { _all: true },
         });
-        if (remaining === 0) {
-          await tx.menuItem.update({
-            where: { id: parent.comboItemId },
+        const emptied = parentIds.filter(
+          (pid) => !stillCombo.some((g) => g.comboItemId === pid),
+        );
+        if (emptied.length) {
+          await tx.menuItem.updateMany({
+            where: { id: { in: emptied } },
             data: { isCombo: false },
           });
         }
