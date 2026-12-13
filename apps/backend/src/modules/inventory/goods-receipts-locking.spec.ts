@@ -153,15 +153,14 @@ describe('receipt posting against concurrent inventory changes', () => {
   });
 });
 
-it('allocates a PO number from the count after acquiring the branch lock', async () => {
-  let count = 2;
+it('allocates a PO number from the highest existing number under the branch lock', async () => {
+  // Not count()+1 any more: deleting a PO would then reuse a live number.
+  // The highest PO-0003 means the next one is PO-0004 regardless of how many
+  // rows exist (here: 2 rows but a PO-0003 already issued, e.g. after a gap).
   const tx = {
-    $queryRaw: jest.fn(() => {
-      count = 3;
-      return [];
-    }),
+    $queryRaw: jest.fn(() => []),
     purchaseOrder: {
-      count: jest.fn(() => count),
+      findFirst: jest.fn(() => ({ poNumber: 'PO-0003' })),
       create: jest.fn((args: { data: { poNumber: string } }) => args.data),
     },
   };
@@ -178,4 +177,6 @@ it('allocates a PO number from the count after acquiring the branch lock', async
   });
   expect(result.poNumber).toBe('PO-0004');
   expect(tx.$queryRaw).toHaveBeenCalled();
+  // The number came from the highest existing row, not a row count.
+  expect(tx.purchaseOrder.findFirst).toHaveBeenCalled();
 });

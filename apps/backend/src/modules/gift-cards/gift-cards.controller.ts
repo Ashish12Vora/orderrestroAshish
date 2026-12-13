@@ -8,6 +8,7 @@ import {
   UsePipes,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   issueGiftCardSchema,
   type SessionUser,
@@ -37,6 +38,9 @@ export class GiftCardsController {
   }
 
   @Auth('customers.manage')
+  // A code is 6 random bytes (48 bits), so guessing is impractical but a
+  // tight per-IP budget makes brute-forcing balances pointless anyway.
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get(':code')
   async getByCode(
     @CurrentUser() user: SessionUser,

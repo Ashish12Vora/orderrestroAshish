@@ -17,6 +17,7 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -166,12 +167,17 @@ export class MyDataController {
     // Resolve the order's branchId before asserting access — the order
     // belongs to a branch, and we must check the user has access to THAT
     // branch, not treat the orderId as a branchId (which was the bug).
-    const order = await this.prisma.order.findUnique({
-      where: { id: parsed.data.orderId },
+    // Scoped by restaurant in the query itself: a foreign tenant's order then
+    // looks exactly like a missing one (no existence oracle via 403 vs 404).
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: parsed.data.orderId,
+        branch: { restaurantId: user.restaurantId },
+      },
       select: { branchId: true },
     });
     if (!order) {
-      throw new BadRequestException(`Order ${parsed.data.orderId} not found`);
+      throw new NotFoundException('Order not found');
     }
     await this.branchAccess.assertAccess(user.restaurantId, order.branchId);
 
@@ -195,13 +201,14 @@ export class MyDataController {
     if (!parsedId.success) {
       throw new BadRequestException('Invalid orderId — must be a UUID');
     }
-    // Same fix: resolve branchId from the order, then assert access.
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
+    // Same fix: resolve branchId from the order, then assert access. Scoped by
+    // restaurant so a foreign order answers like a missing one.
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branch: { restaurantId: user.restaurantId } },
       select: { branchId: true },
     });
     if (!order) {
-      throw new BadRequestException(`Order ${orderId} not found`);
+      throw new NotFoundException('Order not found');
     }
     await this.branchAccess.assertAccess(user.restaurantId, order.branchId);
 

@@ -2125,8 +2125,11 @@ export class MyDataService {
 
     if (!res.ok) {
       const text = await res.text().catch(() => '');
+      // The body can echo the request; keep lastError short and log the rest.
+      if (text)
+        this.logger.warn(`myDATA /v2/sign error body: ${text.slice(0, 500)}`);
       throw new Error(
-        `CloudCashbox POST /v2/sign failed: ${res.status} ${res.statusText} — ${text.slice(0, 500)}`,
+        `CloudCashbox POST /v2/sign failed: ${res.status} ${res.statusText}`,
       );
     }
 
@@ -2197,11 +2200,12 @@ export class MyDataService {
     }
 
     if (!mark) {
-      // The GR documentation states that sandbox queues return the raw myDATA
-      // request and response in ftStateData. That XML is the only place where
-      // we can see which field carries a rejected value (for example an issuer
-      // VAT number that the portal config does not seem to influence), so it is
-      // surfaced on failure instead of being dropped.
+      // The GR docs say sandbox queues echo the raw myDATA request/response in
+      // ftStateData. That XML is useful for debugging a rejected field, but it
+      // carries the receipt's issuer/customer data, and this error string is
+      // persisted to MyDataReceipt.lastError and logged. So: full detail only
+      // to the log, and only for a sandbox receipt (no real customer data);
+      // the persisted message stays short and payload-free.
       const stateData = (data as { ftStateData?: unknown }).ftStateData;
       const stateDataText =
         typeof stateData === 'string'
@@ -2210,15 +2214,23 @@ export class MyDataService {
             ? ''
             : JSON.stringify(stateData);
 
-      // Dump what the middleware actually booked. The echo carries the amounts,
-      // which is the only server-side proof of what the ReceiptJournal shows.
+      const ftState = exactState ?? data.ftState ?? '<none>';
+      if (this.isSandboxFor(resolved)) {
+        this.logger.warn(
+          'myDATA sandbox: response carried no MARK. ' +
+            `ftState: ${ftState}. ` +
+            `Raw ftSignatures: ${sigs.map((s) => JSON.stringify(s)).join(' | ') || '<none>'}. ` +
+            `Booked charge items: ${JSON.stringify(data.ftChargeItems ?? [])}. ` +
+            `Booked pay items: ${JSON.stringify(data.ftPayItems ?? [])}. ` +
+            `ftStateData: ${stateDataText ? stateDataText.slice(0, 6000) : '<none>'}.`,
+        );
+      }
       throw new Error(
         'CloudCashbox returned no MARK — myDATA submission may have failed. ' +
-          `Raw ftSignatures: ${sigs.map((s) => JSON.stringify(s)).join(' | ') || '<none>'}. ` +
-          `ftState: ${exactState ?? data.ftState ?? '<none>'}. ` +
-          `Booked charge items: ${JSON.stringify(data.ftChargeItems ?? [])}. ` +
-          `Booked pay items: ${JSON.stringify(data.ftPayItems ?? [])}. ` +
-          `ftStateData: ${stateDataText ? stateDataText.slice(0, 6000) : '<none>'}.`,
+          `ftState: ${ftState}. ` +
+          (this.isSandboxFor(resolved)
+            ? 'Full provider payload is in the server log (sandbox).'
+            : ''),
       );
     }
 

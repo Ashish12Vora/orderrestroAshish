@@ -10,6 +10,7 @@ import {
   UsePipes,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   goodsReceiptSchema,
   ingredientSchema,
@@ -556,6 +557,9 @@ export class InventoryController {
 
   // Pre-fill the invoice form from pasted invoice text. Nothing is saved.
   @Auth('inventory.manage')
+  // Regex-heavy parse of up to 20 KB per call; throttle so a single account
+  // cannot turn it into a CPU sink.
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('supplier-invoices/parse-text')
   @UsePipes(new ZodValidationPipe(parseInvoiceTextSchema))
   parseInvoiceText(@Body() body: unknown) {

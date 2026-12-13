@@ -161,8 +161,12 @@ export class StockLocationsService {
         ing.conversions,
         ing.name,
       );
+      // Scope by the location's branch as well: the ingredient id is already
+      // branch-checked, but a stock_level row can only belong to a location of
+      // this branch, and the explicit filter keeps that invariant at the read
+      // rather than relying on referential integrity alone.
       const all = await tx.stockLevel.findMany({
-        where: { ingredientId: ing.id },
+        where: { ingredientId: ing.id, location: { branchId } },
       });
       const level = (loc: string) =>
         all.find((l) => l.locationId === loc)?.quantity ?? Dec(0);

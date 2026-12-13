@@ -7,6 +7,7 @@ import type {
   QuotationStatus,
   SupplierQuotationDto,
 } from '@estiasipos-restaurant/types';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const NEXT_STATUS: Record<QuotationStatus, QuotationStatus[]> = {
@@ -95,25 +96,30 @@ export class SupplierQuotationsService {
       );
     }
 
-    const quotationNumber = await this.nextQuotationNumber(branchId);
-
-    return this.prisma.supplierQuotation.create({
-      data: {
-        branchId,
-        supplierId: dto.supplierId,
-        quotationNumber,
-        validUntil: dto.validUntil,
-        notes: dto.notes,
-        createdById: userId,
-        items: {
-          create: dto.items.map((i) => ({
-            ingredientId: i.ingredientId,
-            quantityQuoted: i.quantityQuoted,
-            unitPrice: i.unitPrice,
-          })),
+    // Same race as PR/PO: count()+1 with no lock let two concurrent creates
+    // pick the same QT-xxxx (P2002). Lock per branch, allocate from the
+    // highest existing number.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`qt:${branchId}`}))`;
+      const quotationNumber = await this.nextQuotationNumber(tx, branchId);
+      return tx.supplierQuotation.create({
+        data: {
+          branchId,
+          supplierId: dto.supplierId,
+          quotationNumber,
+          validUntil: dto.validUntil,
+          notes: dto.notes,
+          createdById: userId,
+          items: {
+            create: dto.items.map((i) => ({
+              ingredientId: i.ingredientId,
+              quantityQuoted: i.quantityQuoted,
+              unitPrice: i.unitPrice,
+            })),
+          },
         },
-      },
-      include: { items: true },
+        include: { items: true },
+      });
     });
   }
 
@@ -144,10 +150,16 @@ export class SupplierQuotationsService {
     });
   }
 
-  private async nextQuotationNumber(branchId: string): Promise<string> {
-    const count = await this.prisma.supplierQuotation.count({
+  private async nextQuotationNumber(
+    tx: Prisma.TransactionClient,
+    branchId: string,
+  ): Promise<string> {
+    const last = await tx.supplierQuotation.findFirst({
       where: { branchId },
+      orderBy: { quotationNumber: 'desc' },
+      select: { quotationNumber: true },
     });
-    return `QT-${String(count + 1).padStart(4, '0')}`;
+    const n = last ? Number(last.quotationNumber.replace(/\D/g, '')) : 0;
+    return `QT-${String(n + 1).padStart(4, '0')}`;
   }
 }

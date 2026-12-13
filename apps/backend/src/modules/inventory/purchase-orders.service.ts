@@ -126,9 +126,15 @@ export class PurchaseOrdersService {
     tx: Prisma.TransactionClient,
     branchId: string,
   ): Promise<string> {
-    const count = await tx.purchaseOrder.count({
+    // The branch row is already locked by the caller, so this is race-free;
+    // allocate from the highest existing number rather than the row count, so
+    // deleting a PO cannot make the next number collide with a live one.
+    const last = await tx.purchaseOrder.findFirst({
       where: { branchId },
+      orderBy: { poNumber: 'desc' },
+      select: { poNumber: true },
     });
-    return `PO-${String(count + 1).padStart(4, '0')}`;
+    const n = last ? Number(last.poNumber.replace(/\D/g, '')) : 0;
+    return `PO-${String(n + 1).padStart(4, '0')}`;
   }
 }

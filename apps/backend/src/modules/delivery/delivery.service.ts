@@ -155,8 +155,24 @@ export class DeliveryService {
       _count: { _all: true },
     });
     const byDriver = new Map(active.map((a) => [a.driverId, a._count._all]));
+    // Only an online rider with a recent fix has a meaningful position; an
+    // offline one's last coordinates are their home/last drop, which dispatch
+    // does not need and the rider did not agree to share indefinitely.
+    const STALE_MS = 10 * 60_000;
     return drivers.map((d) => ({
       ...d,
+      riderLat:
+        d.riderOnline &&
+        d.riderLocationAt &&
+        Date.now() - d.riderLocationAt.getTime() < STALE_MS
+          ? d.riderLat
+          : null,
+      riderLng:
+        d.riderOnline &&
+        d.riderLocationAt &&
+        Date.now() - d.riderLocationAt.getTime() < STALE_MS
+          ? d.riderLng
+          : null,
       activeDeliveries: byDriver.get(d.id) ?? 0,
     }));
   }

@@ -7,6 +7,7 @@ import type {
   PurchaseRequestDto,
   PurchaseRequestStatus,
 } from '@estiasipos-restaurant/types';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const NEXT_STATUS: Record<PurchaseRequestStatus, PurchaseRequestStatus[]> = {
@@ -61,23 +62,29 @@ export class PurchaseRequestsService {
       );
     }
 
-    const requestNumber = await this.nextRequestNumber(branchId);
-
-    return this.prisma.purchaseRequest.create({
-      data: {
-        branchId,
-        requestNumber,
-        notes: dto.notes,
-        requestedById: userId,
-        items: {
-          create: dto.items.map((i) => ({
-            ingredientId: i.ingredientId,
-            quantityRequested: i.quantityRequested,
-            notes: i.notes,
-          })),
+    // Numbering used count()+1 with no lock: two concurrent creates picked the
+    // same PR-xxxx and one failed with P2002 (500). Same discipline as GRN —
+    // per-branch advisory lock, then the highest existing number, so a deleted
+    // request cannot cause a collision either.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`pr:${branchId}`}))`;
+      const requestNumber = await this.nextRequestNumber(tx, branchId);
+      return tx.purchaseRequest.create({
+        data: {
+          branchId,
+          requestNumber,
+          notes: dto.notes,
+          requestedById: userId,
+          items: {
+            create: dto.items.map((i) => ({
+              ingredientId: i.ingredientId,
+              quantityRequested: i.quantityRequested,
+              notes: i.notes,
+            })),
+          },
         },
-      },
-      include: { items: true },
+        include: { items: true },
+      });
     });
   }
 
@@ -114,10 +121,16 @@ export class PurchaseRequestsService {
     });
   }
 
-  private async nextRequestNumber(branchId: string): Promise<string> {
-    const count = await this.prisma.purchaseRequest.count({
+  private async nextRequestNumber(
+    tx: Prisma.TransactionClient,
+    branchId: string,
+  ): Promise<string> {
+    const last = await tx.purchaseRequest.findFirst({
       where: { branchId },
+      orderBy: { requestNumber: 'desc' },
+      select: { requestNumber: true },
     });
-    return `PR-${String(count + 1).padStart(4, '0')}`;
+    const n = last ? Number(last.requestNumber.replace(/\D/g, '')) : 0;
+    return `PR-${String(n + 1).padStart(4, '0')}`;
   }
 }
