@@ -21,7 +21,7 @@ import {
   type VerifiedWebhook,
 } from './adapters/adapter';
 import { getAdapter } from './adapters/registry';
-import { fromMinor, toMinor } from './money';
+import { currencyExponent, fromMinor, toMinor } from './money';
 import type { RefundDto } from '@estiasipos-restaurant/types';
 import { PaymentGatewaysService } from './payment-gateways.service';
 
@@ -479,7 +479,46 @@ export class GatewayPaymentsService {
         capDue = group ? Number(group.balance) : 0;
       }
       const balanceDue = capDue;
-      const booked = Math.min(fromMinor(p.amountMinor, p.currency), balanceDue);
+      const charged = fromMinor(p.amountMinor, p.currency);
+      // The provider took more than the cap can absorb (a partial cash payment
+      // on the same group shrank the balance after this intent was priced).
+      // Capping silently would make the difference vanish from the books with
+      // nobody the wiser — flag it instead; only an exact cover is booked.
+      // Tolerance is the currency's own charging granularity: a zero-decimal
+      // currency (JPY) rounds 94.50 up to 95 whole units, half a unit over —
+      // that is rounding, not an overcharge. Any real gap is at least a cent.
+      const roundTolerance = currencyExponent(p.currency) === 0 ? 1.0 : 0.004;
+      if (charged - balanceDue > roundTolerance) {
+        this.logger.error(
+          `Payment ${p.id} charged ${charged} but only ${balanceDue} is due (split group ${p.splitGroupId ?? 'none'}); flagging for review`,
+        );
+        return this.prisma.gatewayPayment.update({
+          where: { id: p.id },
+          data: {
+            status: 'NEEDS_REVIEW',
+            note: `Provider charged ${charged} but only ${balanceDue} remained due. Check the provider dashboard and refund the difference manually.`.slice(
+              0,
+              300,
+            ),
+          },
+        });
+      }
+      const booked = Math.min(charged, balanceDue);
+      // Nothing left to book (group fully paid another way or the group
+      // vanished): a 0-value payment row would corrupt nothing but proves
+      // nothing either — flag for a person instead of booking zero.
+      if (!(booked > 0)) {
+        this.logger.error(
+          `Payment ${p.id} cannot be booked: cap ${balanceDue}, charged ${charged}; flagging for review`,
+        );
+        return this.prisma.gatewayPayment.update({
+          where: { id: p.id },
+          data: {
+            status: 'NEEDS_REVIEW',
+            note: 'Nothing remained due when the payment confirmed (group already settled or removed). Check the provider before refunding.',
+          },
+        });
+      }
       await this.orders.checkout(p.branchId, p.orderId, p.createdById, {
         payments: [
           {

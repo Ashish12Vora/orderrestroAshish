@@ -153,7 +153,9 @@ describe('confirming a payment', () => {
   });
 
   it('books no more than the bill owes when a zero-decimal currency rounds the charge up', async () => {
-    const { svc, orders } = setup({ currency: 'JPY', amountMinor: 95 });
+    // JPY rounds 94.50 up to 95 whole units. That half-unit gap is within the
+    // rounding tolerance, so the capped amount is booked and the row succeeds.
+    const { svc, orders, pay } = setup({ currency: 'JPY', amountMinor: 95 });
     orders.previewBill.mockResolvedValue({ balanceDue: 94.5 });
     fake.fetchStatus.mockResolvedValue(
       paid({ paidMinor: 95, currency: 'JPY' }),
@@ -161,6 +163,30 @@ describe('confirming a payment', () => {
     await svc.refresh('gp1');
     const dto = orders.checkout.mock.calls[0][3];
     expect(dto.payments[0].amount).toBe(94.5);
+    expect(pay.status).toBe('SUCCEEDED');
+  });
+
+  it('flags for review when the provider charged more than is due (no silent cap)', async () => {
+    // A partial cash payment shrank the group balance after this intent was
+    // priced: the provider took 60, only 50 remains. Booking 50 silently would
+    // make 20 vanish from the books — the row is flagged instead.
+    const { svc, orders, pay } = setup({
+      amountMinor: 6000,
+      currency: 'EUR',
+      splitGroupId: 'g-anna',
+    });
+    orders.previewBill.mockResolvedValue({ balanceDue: 170 });
+    orders.getOrderSplit.mockResolvedValue({
+      groups: [{ id: 'g-anna', label: 'Anna', balance: 50 }],
+      unassigned: [],
+    });
+    fake.fetchStatus.mockResolvedValue(
+      paid({ paidMinor: 6000, currency: 'EUR' }),
+    );
+    await svc.refresh('gp1');
+    expect(orders.checkout).not.toHaveBeenCalled();
+    expect(pay.status).toBe('NEEDS_REVIEW');
+    expect(pay.note).toMatch(/only 50 remained due/);
   });
 
   it('a second look at an already-settled payment never settles again', async () => {
@@ -294,9 +320,9 @@ describe('split bill payments', () => {
     expect(dto.allowPartial).toBe(true);
   });
 
-  it('caps a group booking at the group share even if the guest was over-charged', async () => {
-    const { svc, orders } = setup({
-      amountMinor: 17000, // full bill charged by the provider
+  it('flags a group over-charge for review instead of silently capping it', async () => {
+    const { svc, orders, pay } = setup({
+      amountMinor: 17000, // full bill (170) charged on a 50 group intent
       currency: 'EUR',
       splitGroupId: 'g-anna',
     });
@@ -315,10 +341,11 @@ describe('split bill payments', () => {
 
     await svc.refresh('gp1');
 
-    const dto = orders.checkout.mock.calls[0][3];
-    // Only Anna's 50 is booked; the rest is not silently credited to her.
-    expect(dto.payments[0].amount).toBe(50);
-    expect(dto.splitGroupId).toBe('g-anna');
+    // Only Anna's 50 was hers to pay; the extra 120 must surface for a person,
+    // never disappear into a capped booking.
+    expect(orders.checkout).not.toHaveBeenCalled();
+    expect(pay.status).toBe('NEEDS_REVIEW');
+    expect(pay.note).toMatch(/only 50 remained due/);
   });
 
   it('creates the intent for ONE equal share, not the whole bill', async () => {

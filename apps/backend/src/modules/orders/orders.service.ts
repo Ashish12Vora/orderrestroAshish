@@ -2461,7 +2461,6 @@ export class OrdersService {
         deliveryFee: true,
         loyaltyDiscountAmount: true,
         totalAmount: true,
-        _count: { select: { payments: true } },
         items: { select: { lineTotal: true, splitGroupId: true } },
         payments: { select: { amount: true, splitGroupId: true } },
         splitGroups: { select: { id: true, label: true } },
@@ -2473,27 +2472,34 @@ export class OrdersService {
       );
     }
 
-    // This group's slice of the subtotal; the same slice of the total due is
-    // what the group owes.
-    let groupLineSum = 0;
+    // This helper used to re-derive the group's share with a raw pro-rata
+    // formula of its own. That drifted from splitBillShares (which hands the
+    // rounding remainder to the last group), so the screen could show 10.69
+    // while the checkout charged against 10.68. One formula only: build the
+    // same share list getOrderSplit shows and take this group's balance from
+    // it. Also only THIS group's own payments reduce its balance — one
+    // guest's payment never shortens another's share.
+    const lineSumByGroup = new Map<string, number>();
     for (const item of order.items) {
-      if (item.splitGroupId === args.splitGroupId) {
-        groupLineSum += Number(item.lineTotal);
-      }
+      if (!item.splitGroupId) continue;
+      lineSumByGroup.set(
+        item.splitGroupId,
+        (lineSumByGroup.get(item.splitGroupId) ?? 0) + Number(item.lineTotal),
+      );
     }
-    // Only THIS group's own payments reduce its balance — one guest's payment
-    // never shortens another's share.
-    const ownPaid = round2(
-      order.payments
-        .filter((p) => p.splitGroupId === args.splitGroupId)
-        .reduce((sum, p) => sum + Number(p.amount), 0),
-    );
+    const paidByGroup: Record<string, number> = {};
+    for (const p of order.payments) {
+      if (!p.splitGroupId) continue;
+      paidByGroup[p.splitGroupId] = round2(
+        (paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount),
+      );
+    }
 
     // The order's total from stored figures: once the first payment fixed the
     // bill, totalAmount is authoritative; before that, derive it exactly as
     // computeBill would (subtotal - discount - loyalty + tip + delivery).
     const totalDue =
-      order._count.payments > 0
+      order.payments.length > 0
         ? Number(order.totalAmount)
         : round2(
             Number(order.subtotal) -
@@ -2503,10 +2509,20 @@ export class OrdersService {
           Number(order.tipAmount) +
           Number(order.deliveryFee);
 
-    const subtotal = Number(order.subtotal);
-    const share =
-      subtotal > 0 ? round2((totalDue * groupLineSum) / subtotal) : 0;
-    return round2(Math.max(round2(share - ownPaid), 0));
+    const shares = splitBillShares({
+      groups: order.splitGroups.map((g) => ({
+        id: g.id,
+        label: g.label,
+        lineSum: lineSumByGroup.get(g.id) ?? 0,
+      })),
+      subtotal: Number(order.subtotal),
+      discountAmount: Number(order.discountAmount),
+      tipAmount: Number(order.tipAmount),
+      totalDue,
+      amountPaidByGroup: paidByGroup,
+    });
+    const own = shares.find((sh) => sh.id === args.splitGroupId);
+    return round2(Math.max(own?.balance ?? 0, 0));
   }
 
   /**
@@ -2552,14 +2568,21 @@ export class OrdersService {
         (paidByGroup[p.splitGroupId] ?? 0) + Number(p.amount),
       );
     }
+    // Use the stored total once payments fixed the bill — the same rule
+    // getOrderSplit and splitGroupBalanceTx follow. Recomputing the total from
+    // the raw fields here meant the closing check could disagree with the
+    // amounts actually charged (locked figures win), leaving the order open
+    // forever or closing it with a group still owed.
     const totalDue =
-      round2(
-        Number(order.subtotal) -
-          Number(order.discountAmount) -
-          Number(order.loyaltyDiscountAmount),
-      ) +
-      Number(order.tipAmount) +
-      Number(order.deliveryFee);
+      order.payments.length > 0
+        ? Number(order.totalAmount)
+        : round2(
+            Number(order.subtotal) -
+              Number(order.discountAmount) -
+              Number(order.loyaltyDiscountAmount),
+          ) +
+          Number(order.tipAmount) +
+          Number(order.deliveryFee);
     const shares = splitBillShares({
       groups: order.splitGroups.map((g) => ({
         id: g.id,
