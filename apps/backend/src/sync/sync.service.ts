@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertSyncUrl, assertSyncUrlResolves } from './sync-url';
 
 export interface SyncChange {
   seq?: string;
@@ -258,8 +259,13 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       const onConflict = sets.length
         ? `ON CONFLICT (${pkCols}) DO UPDATE SET ${sets.join(', ')}`
         : `ON CONFLICT (${pkCols}) DO NOTHING`;
+      // Credential columns are never peer-writable: sync_clean_row (SQL, see
+      // the sync migration) strips passwordHash/pinHash/token secrets, so a
+      // pushed row cannot forge credentials and jsonb_populate_record leaves
+      // the columns at their defaults (NULL).
       await tx.$executeRawUnsafe(
-        `INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, $1::jsonb) ${onConflict}`,
+        `INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, sync_prepare_row($1, $2::jsonb)) ${onConflict}`,
+        c.tbl,
         JSON.stringify(c.row),
       );
     }
@@ -281,7 +287,13 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
         origin: string;
       }[]
     >(
-      `SELECT seq::text, tbl, pk, "pkKey", op, row, ts, origin FROM sync_changes
+      // Defense in depth: the trigger already scrubs credential columns when
+      // capturing, but a row restored from an older backup would carry them.
+      // Strip again on the way out so pull() can never serve password/key
+      // material regardless of how the log row came to exist.
+      `SELECT seq::text, tbl, sync_clean_row(tbl, pk) AS pk, "pkKey", op,
+              CASE WHEN row IS NULL THEN NULL ELSE sync_clean_row(tbl, row) END AS row,
+              ts, origin FROM sync_changes
         WHERE seq > $1 ORDER BY seq LIMIT $2`,
       since,
       limit,
@@ -310,18 +322,22 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   ): Promise<T> {
     if (!s.serverUrl || !s.apiKey)
       throw new Error('Server address and sync key are required');
-    const res = await fetch(
-      `${s.serverUrl.replace(/\/+$/, '')}/api/v1/sync-peer/${path}`,
-      {
-        ...init,
-        headers: {
-          'content-type': 'application/json',
-          'x-sync-key': s.apiKey,
-          ...init.headers,
-        },
-        signal: AbortSignal.timeout(60_000),
+    // SSRF guards on every client->server call: the string rules reject
+    // internal literals; the resolve check catches DNS names pointing at
+    // private addresses (encoded literals like https://2130706433 arrive as
+    // IP literals and are refused by the string rules). The stored URL is
+    // re-checked every call in case it was tampered with after saving.
+    const base = assertSyncUrl(s.serverUrl.replace(/\/+$/, ''));
+    await assertSyncUrlResolves(base);
+    const res = await fetch(`${base}/api/v1/sync-peer/${path}`, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        'x-sync-key': s.apiKey,
+        ...init.headers,
       },
-    );
+      signal: AbortSignal.timeout(60_000),
+    });
     if (res.status === 401 || res.status === 403)
       throw new Error('Server rejected the sync key');
     if (!res.ok) throw new Error(`Server answered HTTP ${res.status}`);

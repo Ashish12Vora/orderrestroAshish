@@ -414,6 +414,9 @@ function ProductionDetails({ branchId, id, onClose, onEdit }: { branchId: string
   const act = useProductionAction(branchId);
   const removeDraft = useDeleteProductionDraft(branchId);
   const canRecord = hasPermission(me?.user, "production.record");
+  // Stored batch cost is a manager figure; the server nulls it without this
+  // permission, so the row is hidden rather than shown as "Not costed".
+  const canSeeCost = hasPermission(me?.user, "production.report");
   const [dialog, setDialog] = useState<"post" | "void" | "delete" | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -436,7 +439,7 @@ function ProductionDetails({ branchId, id, onClose, onEdit }: { branchId: string
             {done && <p role="status" className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">{done}</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs text-muted-foreground">{t("inv.c.jlMadeAt")}</dt><dd>{fmtDate(e.producedAt)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t("inv.c.jlBatchCost")}</dt><dd className="tabular-nums">{money(e.totalCost) ?? t("inv.c.jlNotCosted")}</dd></div>
+              {canSeeCost && <div><dt className="text-xs text-muted-foreground">{t("inv.c.jlBatchCost")}</dt><dd className="tabular-nums">{money(e.totalCost) ?? t("inv.c.jlNotCosted")}</dd></div>}
               {(e.shift || e.location) && <div><dt className="text-xs text-muted-foreground">{t("inv.c.jlShiftPlace")}</dt><dd>{[e.shift, e.location].filter(Boolean).join(" · ")}</dd></div>}
               {e.batchRef && <div><dt className="text-xs text-muted-foreground">{t("inv.c.jlBatchRef")}</dt><dd>{e.batchRef}</dd></div>}
               {e.notes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">{t("inv.c.jlNarration")}</dt><dd>{e.notes}</dd></div>}
