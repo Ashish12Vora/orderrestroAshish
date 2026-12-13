@@ -19,6 +19,9 @@ export type LiveMenuItem = {
   availableFrom?: string | null;
   availableTo?: string | null;
   imageUrl: string | null;
+  comboMinSelect?: number | null;
+  comboMaxSelect?: number | null;
+  comboComponents?: { componentItemId: string; componentItem: { name: string; isVeg: boolean } }[] | null;
   modifierGroups?: {
     id: string;
     name: string;
