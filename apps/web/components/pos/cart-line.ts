@@ -22,6 +22,8 @@ export interface CartLine {
   // Per-diner assignment (#203): seat + staff allergy note for this line.
   seatNumber?: number;
   allergyNote?: string;
+  // Per-line kitchen note (schema max 200 server-side); printed on the KOT.
+  kitchenNote?: string;
   grossWeightGrams?: number;
   tareWeightGrams?: number;
 }
@@ -60,7 +62,7 @@ export function cartLineName(line: CartLine, t: (key: string) => string = (key) 
   return `${name} (${label})`;
 }
 
-export function cartLineKey(menuItemId: string, modifierIds: string[], portion?: Portion, courseId?: string, weightGrams?: number, seatNumber?: number, allergyNote?: string, grossWeightGrams?: number, tareWeightGrams?: number, comboSelections?: ComboSelection[]): string {
+export function cartLineKey(menuItemId: string, modifierIds: string[], portion?: Portion, courseId?: string, weightGrams?: number, seatNumber?: number, allergyNote?: string, grossWeightGrams?: number, tareWeightGrams?: number, comboSelections?: ComboSelection[], kitchenNote?: string): string {
   const p = portion ? `${portion.kind}:${portion.customLabel ?? ""}:${portion.customPrice ?? ""}` : "";
   const w = weightGrams != null ? `w:${weightGrams}` : "";
   const g = grossWeightGrams != null ? `g:${grossWeightGrams}:${tareWeightGrams ?? 0}` : "";
@@ -70,5 +72,6 @@ export function cartLineKey(menuItemId: string, modifierIds: string[], portion?:
         .map((s) => `${s.componentItemId}x${s.quantity}`)
         .join(",")}`
     : "";
-  return `${menuItemId}::${[...modifierIds].sort().join(",")}::${p}::${courseId ?? ""}::${w}::${seatNumber ?? ""}::${allergyNote ?? ""}::${g}::${c}`;
+  const kn = kitchenNote ? `::kn:${kitchenNote}` : "";
+  return `${menuItemId}::${[...modifierIds].sort().join(",")}::${p}::${courseId ?? ""}::${w}::${seatNumber ?? ""}::${allergyNote ?? ""}::${g}::${c}${kn}`;
 }
