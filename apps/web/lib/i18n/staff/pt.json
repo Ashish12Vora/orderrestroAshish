@@ -4000,5 +4000,9 @@
   "Kitchen note for {name}": "Nota da cozinha para {name}",
   "Reorder": "Repetir pedido",
   "{count} item(s) loaded from order #{orderNumber}": "{count} item(ns) carregados do pedido #{orderNumber}",
-  "{count} item(s) are no longer available and were skipped": "{count} item(ns) não estão mais disponíveis e foram ignorados"
+  "{count} item(s) are no longer available and were skipped": "{count} item(ns) não estão mais disponíveis e foram ignorados",
+  "No orders on this table yet.": "Nenhum pedido nesta mesa ainda.",
+  "this table's orders": "os pedidos desta mesa",
+  "Showing the latest 500 orders.": "Mostrando os 500 pedidos mais recentes.",
+  "Load more": "Carregar mais"
 }
