@@ -55,6 +55,7 @@ export class UsersService {
   list(restaurantId: string) {
     return this.prisma.user.findMany({
       where: { restaurantId },
+      take: 500,
       select: SELECT,
       orderBy: { createdAt: 'asc' },
     });
@@ -63,6 +64,7 @@ export class UsersService {
   listRoles(restaurantId: string) {
     return this.prisma.role.findMany({
       where: { restaurantId },
+      take: 500,
       orderBy: { label: 'asc' },
     });
   }
@@ -293,6 +295,7 @@ export class UsersService {
   listDepartments(restaurantId: string) {
     return this.prisma.department.findMany({
       where: { restaurantId },
+      take: 500,
       orderBy: { name: 'asc' },
       include: { _count: { select: { users: true } } },
     });
