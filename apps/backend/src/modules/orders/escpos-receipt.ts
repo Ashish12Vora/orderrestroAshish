@@ -271,6 +271,15 @@ export function buildReceiptEscPosJob({
         { align: 'center' },
       );
     }
+    // fiskaltrust requires the receipt identification ("ft2BC#685") on the
+    // printed copy — it is what identifies this receipt within the merchant's
+    // cash register. v2 returns that instead of a numeric receipt number.
+    if (order.mydata.receiptIdentification) {
+      w.text(
+        `${greek ? 'Αρ. Απόδειξης' : 'Receipt no.'}: ${order.mydata.receiptIdentification}`,
+        { align: 'center' },
+      );
+    }
     w.text(`MARK: ${order.mydata.mark}`, { align: 'center', bold: true });
     if (order.mydata.qrCodeUrl) w.qr(order.mydata.qrCodeUrl);
     if (order.mydata.authenticationCode) {

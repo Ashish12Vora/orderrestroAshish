@@ -336,11 +336,9 @@ describe('MyDataService.sendPending', () => {
             ftSignatureFormat: 2,
           },
         ],
-        ftReceiptJournal: {
-          ftReceiptNumber: 7,
-          ftReceiptMoment: '2026-11-24T10:01:00Z',
-          ftReceiptHash: 'hash',
-        },
+        ftReceiptIdentification: 'ft2BC#685',
+        ftQueueRow: 7,
+        ftReceiptMoment: '2026-11-24T10:01:00Z',
       }),
     });
 
@@ -436,7 +434,7 @@ describe('MyDataService.sendPending', () => {
     ]);
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ ftSignatures: [], ftReceiptJournal: {} }),
+      json: async () => ({ ftSignatures: [], ftQueueRow: 1 }),
     });
 
     await svc.sendPending();
@@ -497,6 +495,8 @@ describe('MyDataService.getReceiptData', () => {
       uid: 'UID',
       authenticationCode: 'AUTH',
       uniqueDocumentIdentifier: 'UDI',
+      ftReceiptIdentification: 'ft2BC#685',
+      ftQueueRow: 7,
       ftReceiptNumber: 7,
       ftTimestamp: new Date('2026-11-24T10:00:00Z'),
       ftHash: 'hash',
@@ -529,6 +529,8 @@ describe('MyDataService.getReceiptData', () => {
       uid: '',
       authenticationCode: '',
       uniqueDocumentIdentifier: '',
+      ftReceiptIdentification: null,
+      ftQueueRow: null,
       ftReceiptNumber: 0,
       ftTimestamp: null,
       ftHash: '',
@@ -717,11 +719,9 @@ describe('MyDataService — BigInt transport', () => {
             ftSignatureFormat: 2,
           },
         ],
-        ftReceiptJournal: {
-          ftReceiptNumber: 1,
-          ftReceiptMoment: '2026-11-24T10:00:01Z',
-          ftReceiptHash: 'h',
-        },
+        ftReceiptIdentification: 'ft2BC#1',
+        ftQueueRow: 1,
+        ftReceiptMoment: '2026-11-24T10:00:01Z',
       }),
     });
     global.fetch = fetchMock;
@@ -763,11 +763,9 @@ describe('MyDataService — BigInt transport', () => {
             ftSignatureFormat: 2,
           },
         ],
-        ftReceiptJournal: {
-          ftReceiptNumber: 1,
-          ftReceiptMoment: 'x',
-          ftReceiptHash: 'h',
-        },
+        ftReceiptIdentification: 'ft2BC#1',
+        ftQueueRow: 1,
+        ftReceiptMoment: '2026-11-24T10:00:00Z',
       }),
     });
     global.fetch = fetchMock;
@@ -1328,11 +1326,9 @@ describe('MyDataService fiscal daily closing', () => {
       text: async () =>
         JSON.stringify({
           ftSignatures: [],
-          ftReceiptJournal: {
-            ftReceiptNumber: 42,
-            ftReceiptMoment: '2026-12-04T23:59:59Z',
-            ftReceiptHash: 'hash-close',
-          },
+          ftReceiptIdentification: 'ft2BC#42',
+          ftQueueRow: 42,
+          ftReceiptMoment: '2026-12-04T23:59:59Z',
           ftState: '5211964425855070208',
         }),
     });
@@ -1344,7 +1340,8 @@ describe('MyDataService fiscal daily closing', () => {
         where: { id: 'r-close' },
         data: expect.objectContaining({
           status: 'SUBMITTED',
-          ftReceiptNumber: 42,
+          ftReceiptIdentification: 'ft2BC#42',
+          ftQueueRow: 42,
           mark: '',
         }),
       }),
@@ -1371,8 +1368,7 @@ describe('MyDataService fiscal daily closing', () => {
     ]);
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      text: async () =>
-        JSON.stringify({ ftSignatures: [], ftReceiptJournal: null }),
+      text: async () => JSON.stringify({ ftSignatures: [], ftQueueRow: null }),
     });
 
     await svc.sendPending();

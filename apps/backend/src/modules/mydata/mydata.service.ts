@@ -162,15 +162,13 @@ interface FtCustomer {
 interface FtPosResponse {
   ftCashBoxID: string;
   ftQueueID: string;
-  ftQueueItemID: number;
+  // v2: ID is a UUID string, not the v0 integer of ftReceiptJournal.
+  ftQueueItemID: string;
   ftQueueRow: number;
-  ftReceiptJournal: {
-    ftReceiptNumber: number;
-    ftReceiptMoment: string;
-    ftReceiptCase: number;
-    ftReceiptIdentification: string;
-    ftReceiptHash: string;
-  };
+  /** Printable receipt identification, e.g. "ft2BC#685". */
+  ftReceiptIdentification?: string;
+  /** UTC moment the middleware processed the receipt. */
+  ftReceiptMoment?: string;
   ftSignatures: FtSignature[];
   // v2 returns the state as a uint64. Declared as a string here because the
   // digits must not pass through a JS number: 0x4752200000000000 (READY) is
@@ -206,9 +204,15 @@ export interface ReceiptMyData {
   uid: string; // invoiceUid (013) — myDATA hash
   authenticationCode: string; // (015) — verification code
   uniqueDocumentIdentifier: string; // (012) — Μοναδικός αριθμός παραστατικού
-  receiptNumber: number; // ftReceiptNumber
+  /** Printable receipt identification from v2 ("ft2BC#685"); '' when absent. */
+  receiptIdentification: string;
+  /** Queue row the receipt was journalled at; null when absent. */
+  queueRow: number | null;
+  /** v0-only receipt number; always 0 on v2 responses. */
+  receiptNumber: number;
   timestamp: string; // ftReceiptMoment
-  hash: string; // ftReceiptHash
+  /** v0-only hash; always '' on v2 responses (v2 has no receipt hash). */
+  hash: string;
   transmissionFailure: boolean; // (016) — connection loss flag
   providerFooter: string | null; // (011) — provider legal name (Route 1 only)
   sandbox: boolean;
@@ -1807,9 +1811,12 @@ export class MyDataService {
           authenticationCode: result.authenticationCode,
           uniqueDocumentIdentifier: result.uniqueDocumentIdentifier,
           qrCodeUrl: result.qrCodeUrl,
-          ftReceiptNumber: result.receiptNumber,
+          ftReceiptIdentification: result.receiptIdentification || null,
+          ftQueueRow: result.queueRow,
           ftTimestamp: new Date(result.timestamp),
-          ftHash: result.hash,
+          // v2 carries no receipt number or hash; keep the columns for old rows.
+          ftReceiptNumber: result.receiptNumber || null,
+          ftHash: result.hash || null,
           transmissionFailure: result.transmissionFailure,
           providerFooter: result.providerFooter,
           submittedAt: new Date(),
@@ -2099,7 +2106,7 @@ export class MyDataService {
     // a MARK-less but successful response as the expected outcome here.
     if (!mark && this.isClosingCase(receipt.receiptCase)) {
       this.logger.log(
-        `Closing receipt ${receipt.orderNumber} journaled (ftReceiptNumber ${data.ftReceiptJournal?.ftReceiptNumber ?? '?'}); ` +
+        `Closing receipt ${receipt.orderNumber} journaled (${data.ftReceiptIdentification ?? `row ${data.ftQueueRow ?? '?'}`}); ` +
           'Greece creates no myDATA document for a closing.',
       );
       return {
@@ -2108,10 +2115,11 @@ export class MyDataService {
         uid: uidSig?.ftSignature ?? '',
         authenticationCode: authSig?.ftSignature ?? '',
         uniqueDocumentIdentifier: udiSig?.ftSignature ?? '',
-        receiptNumber: data.ftReceiptJournal?.ftReceiptNumber ?? 0,
-        timestamp:
-          data.ftReceiptJournal?.ftReceiptMoment ?? new Date().toISOString(),
-        hash: data.ftReceiptJournal?.ftReceiptHash ?? '',
+        receiptIdentification: data.ftReceiptIdentification ?? '',
+        queueRow: data.ftQueueRow ?? null,
+        receiptNumber: 0,
+        timestamp: data.ftReceiptMoment ?? new Date().toISOString(),
+        hash: '',
         transmissionFailure: !!failureSig,
         providerFooter: providerSig?.ftSignatureCaption ?? null,
         sandbox: resolved.providerUrl.includes('sandbox'),
@@ -2150,10 +2158,11 @@ export class MyDataService {
       uid: uidSig?.ftSignature ?? '',
       authenticationCode: authSig?.ftSignature ?? '',
       uniqueDocumentIdentifier: udiSig?.ftSignature ?? '',
-      receiptNumber: data.ftReceiptJournal?.ftReceiptNumber ?? 0,
-      timestamp:
-        data.ftReceiptJournal?.ftReceiptMoment ?? new Date().toISOString(),
-      hash: data.ftReceiptJournal?.ftReceiptHash ?? '',
+      receiptIdentification: data.ftReceiptIdentification ?? '',
+      queueRow: data.ftQueueRow ?? null,
+      receiptNumber: 0,
+      timestamp: data.ftReceiptMoment ?? new Date().toISOString(),
+      hash: '',
       transmissionFailure: !!failureSig,
       providerFooter: providerSig?.ftSignatureCaption ?? null,
       sandbox: resolved.providerUrl.includes('sandbox'),
@@ -2188,6 +2197,8 @@ export class MyDataService {
       uid: receipt.uid ?? '',
       authenticationCode: receipt.authenticationCode ?? '',
       uniqueDocumentIdentifier: receipt.uniqueDocumentIdentifier ?? '',
+      receiptIdentification: receipt.ftReceiptIdentification ?? '',
+      queueRow: receipt.ftQueueRow ?? null,
       receiptNumber: receipt.ftReceiptNumber ?? 0,
       timestamp: receipt.ftTimestamp?.toISOString() ?? '',
       hash: receipt.ftHash ?? '',

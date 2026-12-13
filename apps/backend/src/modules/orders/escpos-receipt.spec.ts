@@ -388,6 +388,8 @@ describe('myDATA (Greece) block on the receipt', () => {
     uid: 'ABCDEF1234567890',
     authenticationCode: 'A1B2C3',
     uniqueDocumentIdentifier: 'GR-2026-42',
+    receiptIdentification: 'ft2BC#685',
+    queueRow: 7,
     receiptNumber: 42,
     timestamp: '2026-10-18T10:30:05Z',
     hash: 'hash',

@@ -281,7 +281,7 @@ export function buildReceiptHtml({
     }
     ${
       order.mydata?.mark && !order.isProvisional
-        ? `<hr class="rule"><div class="vf"><strong>ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ</strong>${order.mydata.uniqueDocumentIdentifier ? `<div>Μοναδικός Αρ.: ${esc(order.mydata.uniqueDocumentIdentifier)}</div>` : ''}<div><strong>MARK: ${esc(order.mydata.mark)}</strong></div>${order.mydata.qrCodeUrl ? qrSvg(order.mydata.qrCodeUrl, '35mm') : ''}${order.mydata.authenticationCode ? `<div>Auth: ${esc(order.mydata.authenticationCode)}</div>` : ''}${order.mydata.transmissionFailure ? `<div><strong>Απώλεια Διασύνδεσης Οντότητας - Παρόχου</strong></div>` : ''}${order.mydata.providerFooter ? `<div>${esc(order.mydata.providerFooter)}</div>` : ''}${order.mydata.sandbox ? `<div><strong>** TEST (Sandbox) **</strong></div>` : ''}</div>`
+        ? `<hr class="rule"><div class="vf"><strong>ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ</strong>${order.mydata.uniqueDocumentIdentifier ? `<div>Μοναδικός Αρ.: ${esc(order.mydata.uniqueDocumentIdentifier)}</div>` : ''}${order.mydata.receiptIdentification ? `<div>Αρ. Απόδειξης: ${esc(order.mydata.receiptIdentification)}</div>` : ''}<div><strong>MARK: ${esc(order.mydata.mark)}</strong></div>${order.mydata.qrCodeUrl ? qrSvg(order.mydata.qrCodeUrl, '35mm') : ''}${order.mydata.authenticationCode ? `<div>Auth: ${esc(order.mydata.authenticationCode)}</div>` : ''}${order.mydata.transmissionFailure ? `<div><strong>Απώλεια Διασύνδεσης Οντότητας - Παρόχου</strong></div>` : ''}${order.mydata.providerFooter ? `<div>${esc(order.mydata.providerFooter)}</div>` : ''}${order.mydata.sandbox ? `<div><strong>** TEST (Sandbox) **</strong></div>` : ''}</div>`
         : ''
     }
     ${

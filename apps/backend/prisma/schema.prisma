@@ -3984,8 +3984,15 @@ model MyDataReceipt {
   authenticationCode String?                // Verification code
   uniqueDocumentIdentifier String?          // Μοναδικός αριθμός παραστατικού
   qrCodeUrl         String?                 // PosReceipt signature (001) — QR code URL
-  ftReceiptNumber   Int?
+  // PosSystem API v2 receipt response: the printable receipt identification
+  // ("ft2BC#685") and the queue row it was journalled at. v2 has no receipt
+  // number/hash of its own — ftReceiptJournal does not exist in the API.
+  ftReceiptIdentification String?
+  ftQueueRow        Int?
   ftTimestamp       DateTime?
+  // Legacy v0 fields. v2 never returns a receipt number or hash, so these stay
+  // empty on new rows; kept so old rows remain readable.
+  ftReceiptNumber   Int?
   ftHash            String?
   transmissionFailure Boolean @default(false) // (016) — connection loss flag
   providerFooter    String?                 // (011) — provider legal name (Route 1 only)
