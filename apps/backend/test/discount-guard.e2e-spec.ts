@@ -265,7 +265,9 @@ run('Discount guardrails and payment recording (e2e)', () => {
       payments: [{ method: 'CARD', amount: 10.69 }],
     });
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/does not match the payment being recorded/i);
+    expect(res.body.message).toMatch(
+      /does not match the payment being recorded/i,
+    );
     expect(await prisma.payment.count({ where: { orderId: o.id } })).toBe(0);
   });
 
@@ -316,21 +318,25 @@ run('Discount guardrails and payment recording (e2e)', () => {
     ).body as { id: string };
     expect(order.id).toBeTruthy();
 
-    const detail = (await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200))
-      .body;
-    const itemIds = detail.items.map((i: { id: string }) => i.id);
+    const detail = (
+      await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200)
+    ).body as { items: { id: string }[] };
+    const itemIds = detail.items.map((i) => i.id);
     expect(itemIds).toHaveLength(2);
 
-    const saved = await owner
-      .put(`/api/v1/orders/${order.id}/split${q}`)
-      .send({
-        groups: [
-          { label: 'Anna', itemIds: [itemIds[0]] },
-          { label: 'Ben', itemIds: [itemIds[1]] },
-        ],
-      })
-      .expect(200);
-    const anna = saved.body.groups.find((g: { label: string }) => g.label === 'Anna');
+    const saved = (
+      await owner
+        .put(`/api/v1/orders/${order.id}/split${q}`)
+        .send({
+          groups: [
+            { label: 'Anna', itemIds: [itemIds[0]] },
+            { label: 'Ben', itemIds: [itemIds[1]] },
+          ],
+        })
+        .expect(200)
+    ).body as { groups: { id: string; label: string; balance: number }[] };
+    const anna = saved.groups.find((g) => g.label === 'Anna');
+    if (!anna) throw new Error('split group Anna was not saved');
 
     // No allowPartial and no amountToPay: exactly what the split panel sends.
     const res = await checkout(cashier, order.id, {
@@ -372,20 +378,24 @@ run('Discount guardrails and payment recording (e2e)', () => {
       })
     ).body as { id: string };
 
-    const detail = (await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200))
-      .body;
-    const itemIds = detail.items.map((i: { id: string }) => i.id);
+    const detail = (
+      await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200)
+    ).body as { items: { id: string }[] };
+    const itemIds = detail.items.map((i) => i.id);
 
-    const saved = await owner
-      .put(`/api/v1/orders/${order.id}/split${q}`)
-      .send({
-        groups: [
-          { label: 'Anna', itemIds: [itemIds[0]] },
-          { label: 'Ben', itemIds: [itemIds[1]] },
-        ],
-      })
-      .expect(200);
-    const anna = saved.body.groups.find((g: { label: string }) => g.label === 'Anna');
+    const saved = (
+      await owner
+        .put(`/api/v1/orders/${order.id}/split${q}`)
+        .send({
+          groups: [
+            { label: 'Anna', itemIds: [itemIds[0]] },
+            { label: 'Ben', itemIds: [itemIds[1]] },
+          ],
+        })
+        .expect(200)
+    ).body as { groups: { id: string; label: string; balance: number }[] };
+    const anna = saved.groups.find((g) => g.label === 'Anna');
+    if (!anna) throw new Error('split group Anna was not saved');
 
     // Pay Anna's share in full.
     await checkout(cashier, order.id, {
