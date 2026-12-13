@@ -5,11 +5,17 @@ import {
   Get,
   Put,
   Query,
+  UsePipes,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { SessionUser } from '@nodedr-restaurant/types';
+import {
+  dashboardPrefsSchema,
+  type DashboardPrefsDto,
+  type SessionUser,
+} from '@nodedr-restaurant/types';
 import { Auth } from '../../common/decorators/auth.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { TREND_DAYS } from './dashboard-prefs';
 import { DashboardService } from './dashboard.service';
@@ -58,7 +64,11 @@ export class DashboardController {
 
   @Auth('dashboard.sales.view')
   @Put('preferences')
-  setPreferences(@CurrentUser() user: SessionUser, @Body() body: unknown) {
+  @UsePipes(new ZodValidationPipe(dashboardPrefsSchema))
+  setPreferences(
+    @CurrentUser() user: SessionUser,
+    @Body() body: DashboardPrefsDto,
+  ) {
     return this.dashboardService.setPreferences(user.id, body);
   }
 }

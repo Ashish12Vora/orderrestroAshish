@@ -22,7 +22,7 @@ export interface CartLine {
   // Per-diner assignment (#203): seat + staff allergy note for this line.
   seatNumber?: number;
   allergyNote?: string;
-  // Per-line kitchen note; printed on the KOT.
+  // Per-line kitchen note (schema max 200 server-side); printed on the KOT.
   kitchenNote?: string;
   grossWeightGrams?: number;
   tareWeightGrams?: number;
