@@ -3,6 +3,7 @@
 // Prisma fake, so what is asserted is what actually gets written to / read
 // from the order row — not what a mocked OrdersService was told.
 import {
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
@@ -25,7 +26,9 @@ const KEY: IntegrationKeyContext = {
   scopes: ['orders:write', 'orders:read', 'orders:read_customer', 'menu:read'],
 };
 
-function build(opts: { zones?: boolean; pausedUntil?: Date } = {}) {
+function build(
+  opts: { zones?: boolean; pausedUntil?: Date; orderingPaused?: boolean } = {},
+) {
   const orders: any[] = [];
   const menuItem = {
     id: 'm1',
@@ -99,6 +102,7 @@ function build(opts: { zones?: boolean; pausedUntil?: Date } = {}) {
       ),
       findUnique: jest.fn(async () => ({
         autoConfirmOrders: false,
+        customerOrderingPaused: opts.orderingPaused ?? false,
         restaurant: { currency: 'BRL', timezone: 'America/Sao_Paulo' },
         taxMode: 'INCLUSIVE',
       })),
@@ -501,5 +505,21 @@ describe('Integration API order flow', () => {
       guestName: 'Jane Doe',
       guestPhone: '+919876543210',
     });
+  });
+});
+
+describe('IntegrationsService.createOrder customer-ordering pause', () => {
+  it('refuses website orders while the branch pause is on, creating nothing', async () => {
+    const { service, orders } = build({ orderingPaused: true });
+    await expect(
+      service.createOrder(KEY, BRANCH, body()),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(orders).toHaveLength(0);
+  });
+
+  it('still takes website orders when the pause is off', async () => {
+    const { service, orders } = build({ orderingPaused: false });
+    await service.createOrder(KEY, BRANCH, body());
+    expect(orders).toHaveLength(1);
   });
 });

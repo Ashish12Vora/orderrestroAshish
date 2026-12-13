@@ -1,6 +1,7 @@
 import { AllergensService } from '../modules/allergens/allergens.service';
 import { projectMenuAllergens } from '../modules/allergens/allergen-projection';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -204,6 +205,20 @@ export class IntegrationsService {
     idempotencyKey?: string,
   ) {
     await this.assertBranch(ctx, branchId);
+
+    // The Settings → Pause customer ordering emergency stop applies to
+    // website orders too, same as the QR and kiosk channels; staff POS
+    // ordering is unaffected. Checked before the idempotency replay so a
+    // paused branch never takes a new order, even a retried one.
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { customerOrderingPaused: true },
+    });
+    if (branch?.customerOrderingPaused) {
+      throw new BadRequestException(
+        'Online ordering is temporarily paused. Please order at the counter.',
+      );
+    }
 
     // Scoped to the key so two websites can never collide on (or probe) each
     // other's idempotency keys.
