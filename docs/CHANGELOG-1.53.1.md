@@ -1,4 +1,4 @@
-# OrderRestro 1.53.0 (Android phone app)
+# OrderRestro 1.53.1 (Android phone app)
 
 Phone app only. No server, database or configuration change. Update the app from Play; servers on 1.52.0 keep working.
 
@@ -8,7 +8,7 @@ Phone app only. No server, database or configuration change. Update the app from
 ## Screens and buttons
 - **Menu first.** After the first dish is added, the "Get ready to sell" checklist shrinks to one line (tap to expand), so dishes start at the top of the Sell screen instead of below four setup cards.
 - **Cart.** The kitchen-note button sits directly under each dish and is a text link, not a full row per dish, so more lines fit before scrolling. Dishes already sent to the kitchen show "on a KOT" next to the price.
-- **Messages no longer cover buttons.** The brief message ("Sale saved", "Order held") now appears at the top, below the header, instead of over Print, Charge and the bottom bar.
+- **Messages no longer cover buttons.** The brief message ("Sale saved", "Order held") now appears at the top, below the header and never blocks a tap, instead of over Print, Charge and the bottom bar.
 - Print / Save PDF buttons keep their labels on one line on small phones.
 - Animations are turned off when the phone's "reduce motion" setting is on.
 
