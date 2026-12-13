@@ -158,9 +158,15 @@ function build(started = false, withKot = false) {
       }),
     },
     kotItem: {
-      findFirst: jest.fn(async () => (started ? { id: 'k1' } : null)),
-      findMany: jest.fn(async ({ where }: any) =>
-        withKot && where?.orderItemId === 'a'
+      // Batched reads (transfer preload): the started-guard query carries a
+      // distinct select; the ticket-items query filters by orderItemId.in.
+      findMany: jest.fn(async ({ where, select }: any) => {
+        if (select?.orderItemId) {
+          return started && where?.orderItemId?.in?.includes('a')
+            ? [{ orderItemId: 'a' }]
+            : [];
+        }
+        return withKot && where?.orderItemId?.in?.includes('a')
           ? [
               {
                 id: 'ki1',
@@ -175,8 +181,8 @@ function build(started = false, withKot = false) {
                 },
               },
             ]
-          : [],
-      ),
+          : [];
+      }),
       update: jest.fn(async () => ({})),
       create: jest.fn(async () => ({})),
     },

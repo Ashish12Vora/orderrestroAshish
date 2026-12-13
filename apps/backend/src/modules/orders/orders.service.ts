@@ -1815,6 +1815,38 @@ export class OrdersService {
           'Leave at least one item on the original bill',
         );
 
+      // Batch the per-line kitchen reads: the started-line guard and the
+      // ticket items for every wanted line load in two queries here instead
+      // of two per line inside the loop below. (Inside the lock, so the
+      // snapshot cannot go stale before the writes.)
+      const wantedIds = [...want.keys()];
+      const startedRows = await tx.kotItem.findMany({
+        where: {
+          orderItemId: { in: wantedIds },
+          OR: [
+            { status: { in: ['PREPARING', 'READY', 'SERVED'] } },
+            { kot: { status: { in: ['PREPARING', 'READY', 'SERVED'] } } },
+          ],
+        },
+        select: { orderItemId: true },
+        distinct: ['orderItemId'],
+      });
+      if (startedRows.length) {
+        throw new ConflictException(
+          'The kitchen has already started this item - it can no longer be changed here',
+        );
+      }
+      const allKotItems = await tx.kotItem.findMany({
+        where: { orderItemId: { in: wantedIds } },
+        include: { kot: true },
+      });
+      const kotItemsByItem = new Map<string, typeof allKotItems>();
+      for (const ki of allKotItems) {
+        const list = kotItemsByItem.get(ki.orderItemId) ?? [];
+        list.push(ki);
+        kotItemsByItem.set(ki.orderItemId, list);
+      }
+
       // Destination ticket per (course, station), found or created once:
       // transferred lines' pending ticket items move onto it so the
       // kitchen sees them under the destination bill.
@@ -1865,11 +1897,7 @@ export class OrdersService {
       for (const [id, q] of want) {
         const item = freshById.get(id);
         if (!item) throw new BadRequestException('A line is not on this bill');
-        await this.assertLineNotStarted(tx, id);
-        const kotItems = await tx.kotItem.findMany({
-          where: { orderItemId: id },
-          include: { kot: true },
-        });
+        const kotItems = kotItemsByItem.get(id) ?? [];
         if (q === item.quantity) {
           await tx.orderItem.update({
             where: { id },
