@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { business } from "@/lib/business";
 import { OrderrestroError, orderingConfigured, orderrestro } from "@/lib/orderrestro-server";
+import { rateLimited } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   if (text.length > 4_000) return NextResponse.json({ error: "That booking is too large." }, { status: 413 });
   const parsed = Body.safeParse((() => { try { return JSON.parse(text); } catch { return null; } })());
   if (!parsed.success) return NextResponse.json({ error: "Please check your details, date and time." }, { status: 400 });
+  if (rateLimited(request)) return NextResponse.json({ error: "Please wait a minute and try again." }, { status: 429 });
   const r = parsed.data;
   try {
     const booked = await orderrestro<{ id?: string; status?: string }>("/reservations", {

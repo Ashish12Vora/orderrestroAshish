@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { OrderrestroError, orderCookie, orderingConfigured, orderrestro } from '../../lib/orderrestro.mjs';
+import { rateLimited } from '../../lib/rate-limit.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const recent = [];
 const reply = (status, message) => NextResponse.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
 const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -28,10 +28,8 @@ export async function POST(request) {
     || !items.every((i) => typeof i?.menuItemId === 'string' && i.menuItemId.length < 64 && Number.isInteger(i.quantity) && i.quantity >= 1 && i.quantity <= 20)) {
     return reply(400, 'Please add your name, a valid mobile number and at least one item.');
   }
-  const now = Date.now();
-  while (recent.length && recent[0] < now - 60_000) recent.shift();
-  if (recent.length >= 20) return reply(429, 'Please wait a minute and try again.');
-  recent.push(now);
+  // Per-visitor limit: one busy client must not block ordering for everyone else.
+  if (rateLimited(request)) return reply(429, 'Please wait a minute and try again.');
 
   try {
     // No prices are sent: OrderRestro prices the order from its own menu.

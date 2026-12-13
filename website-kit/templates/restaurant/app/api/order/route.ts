@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { business } from "@/lib/business";
 import { OrderrestroError, orderCookie, orderingConfigured, orderrestro } from "@/lib/orderrestro-server";
+import { rateLimited } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,6 @@ const Body = z.object({
 
 const whatsapp = (text: string) => `${business.whatsappHref.split("?")[0]}?text=${encodeURIComponent(text)}`;
 const phoneDigits = business.phoneHref.replace(/\D/g, "");
-const recent: number[] = [];
 
 /** Place an order. No prices are sent: OrderRestro prices it from its own menu, tax and delivery zone. */
 export async function POST(request: Request) {
@@ -35,10 +35,8 @@ export async function POST(request: Request) {
   const o = parsed.data;
   if (o.type === "DELIVERY" && (!o.address || !o.pincode)) return NextResponse.json({ error: "Please add your delivery address and pin code." }, { status: 400 });
 
-  const now = Date.now();
-  while (recent.length && recent[0] < now - 60_000) recent.shift();
-  if (recent.length >= 20) return NextResponse.json({ error: "Please wait a minute and try again." }, { status: 429 });
-  recent.push(now);
+  // Per-visitor limit: one busy client must not block ordering for everyone else.
+  if (rateLimited(request)) return NextResponse.json({ error: "Please wait a minute and try again." }, { status: 429 });
 
   try {
     const placed = await orderrestro<{ id: string; status: string; type: string }>("/orders", {
