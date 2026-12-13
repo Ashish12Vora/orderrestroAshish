@@ -202,6 +202,7 @@ run('Discount guardrails and payment recording (e2e)', () => {
     const o = await newOrder();
     const res = await checkout(cashier, o.id, {
       allowPartial: true,
+      amountToPay: 300,
       payments: [{ method: 'CASH', amount: 300 }],
     });
     expect(res.status).toBe(201);

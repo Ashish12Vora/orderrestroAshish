@@ -144,6 +144,16 @@ export class StandaloneBooksService {
       {
         payments: dto.payments,
         allowPartial: true,
+        // Offline sales know the tendered amount; state it so a short tender is
+        // only booked when the queue explicitly marked it as pay-later.
+        ...(dto.payments.reduce((sum, p) => sum + Number(p.amount), 0) > 0
+          ? {
+              amountToPay: dto.payments.reduce(
+                (sum, p) => sum + Number(p.amount),
+                0,
+              ),
+            }
+          : {}),
         requestId: dto.idempotencyKey,
         ...(first && value > 0
           ? {

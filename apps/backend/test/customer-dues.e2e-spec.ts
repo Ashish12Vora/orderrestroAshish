@@ -108,6 +108,7 @@ run('Customer credit, part payments and dues (e2e)', () => {
     const res = await pay(o.id, {
       customerId: anna,
       allowPartial: true,
+      amountToPay: 500,
       requestId: `r1-${tag}`,
       payments: [{ method: 'UPI', amount: 500 }],
     }).expect(201);
@@ -134,6 +135,7 @@ run('Customer credit, part payments and dues (e2e)', () => {
     const body = {
       customerId: anna,
       allowPartial: true,
+      amountToPay: 200,
       requestId: `retry-${tag}`,
       payments: [{ method: 'CASH', amount: 200 }],
     };
@@ -177,6 +179,7 @@ run('Customer credit, part payments and dues (e2e)', () => {
     await pay(o.id, {
       customerId: anna,
       allowPartial: true,
+      amountToPay: 500,
       payments: [{ method: 'CASH', amount: 500 }],
     }).expect(201);
     const before = await dues();

@@ -241,6 +241,10 @@ export const checkoutSchema = z.object({
   // (the rest stays as an outstanding balance). Without it, a short payment
   // is rejected, as before.
   allowPartial: z.boolean().optional(),
+  // The amount the POS shows the cashier it is about to charge. When present
+  // the server requires it to equal the recorded payments, so a screen that
+  // promises €21.39 can never silently book €10.69 as a part payment.
+  amountToPay: z.coerce.number().positive().optional(),
   // One per checkout attempt; a repeat of the same key is answered with the
   // original result instead of charging again.
   requestId: z.string().min(8).max(64).optional(),

@@ -224,6 +224,33 @@ export function settlePayments(args: {
 }
 
 /**
+ * The POS tells the server which amount it showed the cashier as "the amount
+ * to pay". The recorded payments must add up to exactly that, otherwise the
+ * screen promised one sum and the till booked another — the way a
+ * "Complete payment · €21.39" button silently booked €10.69 as a part payment.
+ *
+ * Deliberately compares the money being taken, not the bill balance: that is
+ * independent of discounts, gift cards, split groups and prior part payments,
+ * all of which legitimately make balance and payment differ.
+ */
+export function assertEnteredAmountMatches(
+  amountShown: number | undefined,
+  payments: PaymentLineInput[],
+): void {
+  if (amountShown === undefined) return;
+  const entered = round2(
+    payments.reduce((sum, p) => sum + Number(p.amount), 0),
+  );
+  const shown = round2(amountShown);
+  if (Math.abs(shown - entered) >= 0.01) {
+    throw new BadRequestException(
+      `The amount on screen (${shown.toFixed(2)}) does not match the payment being recorded (${entered.toFixed(2)}). ` +
+        'If this really is a part payment, type the amount explicitly before completing.',
+    );
+  }
+}
+
+/**
  * Discount guardrails for a manual (cashier-entered) discount.
  *
  * The cap is a share of the bill subtotal, so a flat amount is compared by its

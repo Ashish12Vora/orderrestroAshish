@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { round2 } from './pricing';
 import { priceLine } from './pricing';
 import {
+  assertEnteredAmountMatches,
   assertManualDiscountAllowed,
   computeBill,
   discountPercentOf,
@@ -555,6 +556,41 @@ describe('isSplitBillSettled', () => {
     expect(isSplitBillSettled({ shares: [], unassignedItemCount: 0 })).toBe(
       false,
     );
+  });
+});
+
+describe('assertEnteredAmountMatches (screen must equal the till)', () => {
+  it('accepts a checkout with no stated amount (old clients)', () => {
+    expect(() =>
+      assertEnteredAmountMatches(undefined, [{ method: 'CASH', amount: 100 }]),
+    ).not.toThrow();
+  });
+
+  it('accepts a payment that adds up to the amount shown', () => {
+    expect(() =>
+      assertEnteredAmountMatches(21.39, [
+        { method: 'CASH', amount: 10 },
+        { method: 'CARD', amount: 11.39 },
+      ]),
+    ).not.toThrow();
+  });
+
+  it('rejects the 21.39-shown / 10.69-booked case', () => {
+    expect(() =>
+      assertEnteredAmountMatches(21.39, [{ method: 'CARD', amount: 10.69 }]),
+    ).toThrow(/does not match the payment being recorded/);
+  });
+
+  it('tolerates sub-cent float noise only', () => {
+    expect(() =>
+      assertEnteredAmountMatches(0.3, [{ method: 'CASH', amount: 0.1 }]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertEnteredAmountMatches(0.3, [
+        { method: 'CASH', amount: 0.1 },
+        { method: 'CASH', amount: 0.2 },
+      ]),
+    ).not.toThrow();
   });
 });
 

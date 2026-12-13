@@ -704,6 +704,7 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
       const res = await cashier.post(`/orders/${order.id}/checkout${q}`, {
         discountPercent: 10,
         allowPartial: true,
+        amountToPay: 100,
         requestId,
         payments: [{ method: 'CASH', amount: 100 }],
       });
@@ -731,6 +732,7 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
       const replay = await cashier.post(`/orders/${order.id}/checkout${q}`, {
         discountPercent: 10,
         allowPartial: true,
+        amountToPay: 100,
         requestId,
         payments: [{ method: 'CASH', amount: 100 }],
       });
@@ -988,6 +990,7 @@ run('Order flow: accept, kitchen, bill, payment, roles (e2e)', () => {
             splitGroupId: 'not-a-real-group',
             payments: [{ method: 'CASH', amount: 10 }],
             allowPartial: true,
+            amountToPay: 10,
           })
         ).status,
       ).toBe(400);

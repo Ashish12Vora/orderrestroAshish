@@ -493,6 +493,7 @@ export class GatewayPaymentsService {
           },
         ],
         allowPartial: true,
+        amountToPay: booked,
         requestId: p.id,
         // Attribute the booking to the group the intent was created for; a
         // group payment must never settle another guest's share. An equal

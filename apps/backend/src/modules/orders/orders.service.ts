@@ -38,6 +38,7 @@ import {
 } from './pricing';
 import {
   computeBill,
+  assertEnteredAmountMatches,
   assertManualDiscountAllowed,
   discountPercentOf,
   isSplitBillSettled,
@@ -1944,6 +1945,11 @@ export class OrdersService {
         mayExceedCap: mayExceedDiscountCap,
       });
     }
+
+    // The POS must charge what it showed. A screen that says "€21.39" and a
+    // payment of €10.69 is either a part payment the cashier typed, or a bug —
+    // and a bug must never be booked silently as a part payment.
+    assertEnteredAmountMatches(dto.amountToPay, dto.payments);
 
     let stockSkipped: { menuItemId: string; name: string; reason: string }[] =
       [];

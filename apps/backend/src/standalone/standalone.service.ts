@@ -625,6 +625,17 @@ export class StandaloneService {
                   : undefined,
               ...(customerId ? { customerId } : {}),
               allowPartial: sale.payLater || undefined,
+              // The offline queue recorded what was actually tendered; state it
+              // so the screen/till consistency check compares like for like.
+              ...(sale.payments.reduce((sum, p) => sum + Number(p.amount), 0) >
+              0
+                ? {
+                    amountToPay: sale.payments.reduce(
+                      (sum, p) => sum + Number(p.amount),
+                      0,
+                    ),
+                  }
+                : {}),
               requestId: sale.id,
             },
             mayExceedDiscountCap(user),

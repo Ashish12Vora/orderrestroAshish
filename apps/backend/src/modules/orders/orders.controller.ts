@@ -514,6 +514,14 @@ export class OrdersController {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const dto = body as CheckoutDto;
     assertMayAdjust(user, dto);
+    // A part payment is only accepted when the cashier stated the amount
+    // explicitly. Without it the screen and the till can disagree and a short
+    // payment gets booked as if it were intentional.
+    if (dto.allowPartial && dto.amountToPay === undefined) {
+      throw new BadRequestException(
+        'A part payment needs the amount that is being collected',
+      );
+    }
     // `bills.print` (required above) only covers settling a bill at its
     // already-priced total — discounting it further is a distinct,
     // separately-grantable permission (see packages/types/src/permissions.ts;

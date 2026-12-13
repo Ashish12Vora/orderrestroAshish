@@ -110,7 +110,11 @@ run('Dashboard attention figures (e2e)', () => {
 
     await owner
       .post(`/api/v1/orders/${order.id}/checkout${q}`)
-      .send({ allowPartial: true, payments: [{ method: 'CASH', amount: 300 }] })
+      .send({
+        allowPartial: true,
+        amountToPay: 300,
+        payments: [{ method: 'CASH', amount: 300 }],
+      })
       .expect(201);
     const mid = await summary(owner);
     expect(mid.pendingPayments.count).toBe(before.pendingPayments.count + 1);

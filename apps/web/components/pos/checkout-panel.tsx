@@ -295,6 +295,10 @@ export function CheckoutPanel({
         : {}),
       giftCardCode: !splitGroupId && giftCardBalance !== null ? giftCardCode : undefined,
       payments,
+      // Tell the server which amount the button/cashier is charging. The
+      // server refuses a mismatch, so the screen can never promise one sum and
+      // book another (the "€21.39 shown, €10.69 booked" bug).
+      ...(plan.applied > 0 ? { amountToPay: plan.applied } : {}),
       allowPartial: plan.partial || !!splitGroupId || undefined,
       ...(splitGroupId ? { splitGroupId } : {}),
       // Record which equal N-share arrangement a cash/UPI part-payment
