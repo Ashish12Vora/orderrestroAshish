@@ -53,3 +53,29 @@ describe('MarketingService.listCampaigns', () => {
     );
   });
 });
+
+describe('MarketingService.audience cap', () => {
+  it('caps the audience query at 500 customers', async () => {
+    const prisma = {
+      campaign: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'c1',
+          channel: 'EMAIL',
+          segment: 'ALL',
+        }),
+      },
+      customer: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const time = { tzForBranch: jest.fn().mockResolvedValue('UTC') };
+    const svc = new MarketingService(
+      prisma as never,
+      time as never,
+      {} as never,
+      {} as never,
+    );
+    await svc.audience('b1', 'c1');
+    expect(prisma.customer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 500 }),
+    );
+  });
+});
