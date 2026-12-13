@@ -22,7 +22,7 @@ When VERI\*FACTU is switched on for a branch (**Settings → VERI\*FACTU**):
 ## Setting up a branch
 
 1. Branch settings: country **Spain**, tax regime **Spain – IVA**, a 9-character **NIF/CIF**; restaurant currency **EUR** and a legal name. Menu items must use real IVA rates (0, 2, 4, 5, 7.5, 10 or 21). Anything else is refused rather than guessed.
-2. The server operator sets `VERIFACTU_PRODUCER_ID` (the software producer's identifier, at most 20 characters), and optionally `VERIFACTU_PRODUCER_NAME`, `VERIFACTU_PRODUCER_COUNTRY` (default `IN`), `VERIFACTU_PRODUCER_ID_TYPE` (default `04`), `VERIFACTU_SYSTEM_ID` (2 characters, default `OR`) and `VERIFACTU_KEY` (encryption key for certificates; defaults to the app secret, so keep that stable).
+2. The server operator sets `VERIFACTU_PRODUCER_ID` (the software producer's identifier, at most 20 characters), and optionally `VERIFACTU_PRODUCER_NAME`, `VERIFACTU_PRODUCER_COUNTRY` (default `IN`), `VERIFACTU_PRODUCER_ID_TYPE` (default `04`), `VERIFACTU_SYSTEM_ID` (2 characters, default `OR`) and `VERIFACTU_KEY` (encryption key for certificates). It falls back to the app secret so existing installs keep working, but set a dedicated key in production: with the fallback, rotating the app secret makes every stored certificate unreadable. `VERIFACTU_KEY_FILE` reads the key from a file instead of the environment.
 3. Settings → VERI\*FACTU: choose **Test**, pick an invoice series, switch it on, upload the certificate.
 4. Run sales in **Test** and confirm AEAT accepts them in its pre-production portal before switching to **Production** (a new chain).
 

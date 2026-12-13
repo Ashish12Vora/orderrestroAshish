@@ -193,10 +193,16 @@ export class OperationsController {
     res.setHeader('Content-Type', f.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Always a download, never rendered inline: an uploaded file must not run
-    // as a page on the app's origin.
+    // as a page on the app's origin. filename* carries the real (possibly
+    // non-ASCII) name safely; the plain filename= is an ASCII-only fallback,
+    // with quotes/backslashes stripped so it cannot inject a header.
+    const asciiFallback =
+      f.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'file';
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(f.fileName)}"`,
+      `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(
+        f.fileName,
+      )}`,
     );
     res.send(Buffer.from(f.data));
   }

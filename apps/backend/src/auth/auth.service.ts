@@ -107,7 +107,7 @@ export class AuthService {
     }
     const scrambled = await bcrypt.hash(
       `${userId}:${Date.now()}:${Math.random()}`,
-      10,
+      BCRYPT_ROUNDS,
     );
     await this.prisma.$transaction([
       this.prisma.deviceToken.deleteMany({ where: { userId } }),
@@ -341,22 +341,23 @@ export class AuthService {
       include: permissionInclude,
     });
 
-    if (!user || !user.isActive || !user.pinHash) {
-      throw new UnauthorizedException('PIN login not available for this user');
-    }
-    // A 4-8 digit PIN must not be a way around the second factor.
-    if (user.twoFactorEnabled) {
-      throw new UnauthorizedException(
-        'PIN login is off for accounts with two-factor authentication — sign in with your password',
-      );
+    // One message for every failure. Distinct "not available" vs "incorrect"
+    // text let an unauthenticated caller enumerate valid staff userIds. An
+    // unknown/two-factor account also pays a real bcrypt compare against the
+    // dummy hash so its timing matches a wrong PIN on a live account.
+    const reject = () => new UnauthorizedException('Incorrect PIN');
+    if (!user || !user.isActive || !user.pinHash || user.twoFactorEnabled) {
+      await this.spendDummyChecks(dto.pin, 0);
+      throw reject();
     }
 
     const valid = await bcrypt.compare(dto.pin, user.pinHash);
-    if (!valid) {
-      throw new UnauthorizedException('Incorrect PIN');
-    }
+    if (!valid) throw reject();
 
-    return this.issueSession(user);
+    // Bind the session to the device like password login, so a PIN login on a
+    // phone that was later revoked (did removed from the device list) is
+    // refused by JwtStrategy instead of outliving the revocation.
+    return this.issueSession(user, dto.deviceId);
   }
 
   /**

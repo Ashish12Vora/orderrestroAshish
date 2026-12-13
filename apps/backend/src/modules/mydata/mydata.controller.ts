@@ -149,7 +149,7 @@ export class MyDataController {
     if (branchId) {
       await this.branchAccess.assertAccess(user.restaurantId, branchId);
     }
-    return this.service.stats(branchId);
+    return this.service.stats(user.restaurantId, branchId);
   }
 
   @Auth('settings.manage')

@@ -94,6 +94,14 @@ export class PurchaseRequestsService {
         `Cannot move purchase request from ${request.status} to ${status}`,
       );
     }
+    // Segregation of duties: the person who raised the request must not be the
+    // one who approves it, or an inventory.manage holder can authorise any
+    // spend themselves without a second pair of eyes.
+    if (status === 'APPROVED' && request.requestedById === userId) {
+      throw new BadRequestException(
+        'A purchase request must be approved by someone other than its requester',
+      );
+    }
     return this.prisma.purchaseRequest.update({
       where: { id },
       data: {

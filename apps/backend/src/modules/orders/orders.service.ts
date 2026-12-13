@@ -1037,6 +1037,16 @@ export class OrdersService {
           'This order was just paid or changed - refresh and check it',
         );
       }
+      // The status CAS above passes for a PARTIAL payment (the order stays
+      // OPEN), so the payment check made before the transaction can go stale.
+      // Re-read it here and roll back if money landed in between — otherwise
+      // payment rows survive on a CANCELLED order.
+      const paid = await tx.payment.count({ where: { orderId } });
+      if (paid > 0) {
+        throw new ConflictException(
+          'A payment was just recorded on this order - refund it instead of cancelling',
+        );
+      }
       await tx.kot.updateMany({
         where: {
           orderId,
@@ -1136,6 +1146,19 @@ export class OrdersService {
 
   // Once a part-payment is on a bill its figures are fixed (see resolveBill),
   // so lines can no longer be added, changed or removed under it.
+  /** Same rule as assertNoPayments, re-checked inside a transaction. */
+  private async assertNoPaymentsTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const n = await tx.payment.count({ where: { orderId } });
+    if (n > 0) {
+      throw new ConflictException(
+        'A payment is already on this bill - its items can no longer change',
+      );
+    }
+  }
+
   private assertNoPayments(order: { payments: unknown[] }) {
     if (order.payments.length > 0) {
       throw new ConflictException(
@@ -1270,6 +1293,9 @@ export class OrdersService {
     if (dto.quantity === item.quantity) return this.getOrder(branchId, orderId);
 
     await this.prisma.$transaction(async (tx) => {
+      // A part-payment can land between editableOrder() and here; the bill's
+      // figures are frozen once money is on it, so re-check under the tx.
+      await this.assertNoPaymentsTx(tx, orderId);
       await this.assertLineNotStarted(tx, itemId);
       const unit = Number(item.lineTotal) / item.quantity;
       await tx.orderItem.update({
@@ -1317,6 +1343,7 @@ export class OrdersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await this.assertNoPaymentsTx(tx, orderId);
       await this.assertLineNotStarted(tx, itemId);
       await tx.orderItem.delete({ where: { id: itemId } });
       // A ticket left with nothing on it is cancelled, not left dangling.
@@ -3062,6 +3089,20 @@ export class OrdersService {
     this.assertNoPayments(source);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // The OPEN check above ran outside the transaction; a concurrent checkout
+      // could have paid one of them since. Re-assert with a CAS-style update so
+      // items never move into/out of a bill that is no longer editable.
+      for (const oid of [targetOrderId, sourceOrderId]) {
+        const stillOpen = await tx.order.updateMany({
+          where: { id: oid, status: 'OPEN' },
+          data: { updatedAt: new Date() },
+        });
+        if (stillOpen.count === 0) {
+          throw new ConflictException(
+            'One of these orders was just paid or changed - refresh and try again',
+          );
+        }
+      }
       await tx.orderItem.updateMany({
         where: { orderId: sourceOrderId },
         data: { orderId: targetOrderId },

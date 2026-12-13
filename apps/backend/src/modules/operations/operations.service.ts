@@ -13,6 +13,60 @@ import { BranchTimeService } from '../../common/services/branch-time.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Rejects an upload whose bytes do not match its declared type. Only the
+ * "dangerous to serve" cases are strict: a browser-renderable type (text/html,
+ * svg) can never pass, because the declared MIME is what the download endpoint
+ * echoes back. Office documents and text are lenient about their exact subtype
+ * (a .docx and a .xlsx are both zip files).
+ */
+export function assertAttachmentSignature(buf: Buffer, declared: string): void {
+  const starts = (...sig: number[]) => sig.every((b, i) => buf[i] === b);
+  const isZip = starts(0x50, 0x4b, 0x03, 0x04); // docx/xlsx (OOXML)
+  const isPdf = starts(0x25, 0x50, 0x44, 0x46); // %PDF
+  const isPng = starts(0x89, 0x50, 0x4e, 0x47);
+  const isJpeg = starts(0xff, 0xd8, 0xff);
+  const isGif = starts(0x47, 0x49, 0x46);
+  const isWebp =
+    starts(0x52, 0x49, 0x46, 0x46) &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50;
+  // Legacy .doc/.xls are OLE2 compound files.
+  const isOle = starts(0xd0, 0xcf, 0x11, 0xe0);
+
+  const ok =
+    declared === 'application/pdf'
+      ? isPdf
+      : declared === 'image/png'
+        ? isPng
+        : declared === 'image/jpeg'
+          ? isJpeg
+          : declared === 'image/webp'
+            ? isWebp
+            : declared === 'image/gif'
+              ? isGif
+              : declared === 'application/msword' ||
+                  declared === 'application/vnd.ms-excel'
+                ? isOle
+                : declared ===
+                      'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+                    declared ===
+                      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                  ? isZip
+                  : // text/plain, text/csv: must not start with an HTML/SVG
+                    // payload that a browser would render.
+                    !/^\s*<(!doctype|html|svg|script|\?xml)/i.test(
+                      buf.subarray(0, 256).toString('utf8'),
+                    );
+  if (!ok) {
+    throw new BadRequestException(
+      'The file content does not match its type. Attach a real PDF, image, text, Word or Excel file.',
+    );
+  }
+}
 const ATTACHMENT_TYPES = new Set([
   'application/pdf',
   'image/png',
@@ -190,6 +244,12 @@ export class OperationsService {
       throw new BadRequestException(
         'Attach a PDF, image, text, Word or Excel file',
       );
+    // The multipart Content-Type is attacker-controlled. Sniff the actual bytes
+    // so a .doc/.pdf slot cannot be filled with an HTML page (which is then
+    // served back with that declared type). Office/OOXML are zip containers,
+    // text/csv are plain text, and pdf/png/jpeg/webp/gif have fixed signatures.
+    assertAttachmentSignature(file.buffer, file.mimetype);
+
     const count = await this.prisma.documentFile.count({
       where: { documentId: id },
     });

@@ -62,6 +62,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { GREEK_VAT_RATES as SHARED_GREEK_VAT_RATES } from '@estiasipos-restaurant/types';
 import { AuditService } from '../../audit/audit.service';
+import { encryptionKeyMaterial } from '../../common/crypto/key-material';
 import { PrismaService } from '../../prisma/prisma.service';
 import { addDaysToDate, localDate, localMinuteAndDay } from '../../common/time';
 
@@ -434,9 +435,7 @@ export class MyDataService {
   // certificate: VERIFACTU_KEY/…-derived key, key derived per purpose) ─────────
 
   private get cryptoKey(): Buffer {
-    const material =
-      this.config.get<string>('MYDATA_KEY') ??
-      this.config.getOrThrow<string>('JWT_SECRET');
+    const material = encryptionKeyMaterial(this.config, 'MYDATA_KEY');
     return createHash('sha256').update(`mydata:${material}`).digest();
   }
 
@@ -525,7 +524,20 @@ export class MyDataService {
     const s = await this.settingsRow(branchId);
 
     const providerUrl = (() => {
-      if (s?.providerUrl) return this.normalizeProviderUrl(s.providerUrl);
+      if (s?.providerUrl) {
+        try {
+          return this.normalizeProviderUrl(
+            this.validateProviderUrl(s.providerUrl),
+          );
+        } catch (err) {
+          // Rows written before the allowlist existed (or by a hand-edited
+          // DB) must not receive the token. Fall back to the operator's env
+          // URL instead of failing the checkout transaction.
+          this.logger.error(
+            `myDATA: stored provider URL rejected${branchId ? ` (branch ${branchId})` : ''}: ${String(err)}`,
+          );
+        }
+      }
       const url =
         this.config.get<string>('MYDATA_PROVIDER_URL') ??
         'https://pos-api-sandbox.fiskaltrust.cloud';
@@ -564,6 +576,57 @@ export class MyDataService {
       : this.config.get<string>('MYDATA_VAT_NUMBER')?.trim() || '';
 
     return { s, providerUrl, cashboxId, accessToken, queueId, vatNumber };
+  }
+
+  /** Hosts a stored provider URL may point at. Env-extensible for self-hosted middleware. */
+  private allowedProviderHosts(): string[] {
+    const extra = (
+      this.config.get<string>('MYDATA_ALLOWED_PROVIDER_HOSTS') ?? ''
+    )
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    return [
+      'pos-api.fiskaltrust.cloud',
+      'pos-api-sandbox.fiskaltrust.cloud',
+      ...extra,
+    ];
+  }
+
+  /**
+   * A stored provider URL decides where the CashBox access token is sent.
+   * Without a host allowlist any `settings.manage` holder could point the
+   * branch at their own host and exfiltrate the token through "Test
+   * connection" — the https:// check alone does not stop that.
+   */
+  private validateProviderUrl(raw: string): string {
+    let u: URL;
+    try {
+      u = new URL(raw);
+    } catch {
+      throw new BadRequestException('The provider URL is not a valid URL.');
+    }
+    if (u.protocol !== 'https:') {
+      throw new BadRequestException(
+        'The provider URL must be an https:// URL (e.g. https://pos-api.fiskaltrust.cloud).',
+      );
+    }
+    if (u.username || u.password) {
+      throw new BadRequestException(
+        'The provider URL must not contain credentials.',
+      );
+    }
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const allowed = this.allowedProviderHosts().some((a) =>
+      a.startsWith('*.') ? host.endsWith(a.slice(1)) : host === a,
+    );
+    if (!allowed) {
+      throw new BadRequestException(
+        `The provider host "${host}" is not allowed. Allowed: ${this.allowedProviderHosts().join(', ')}. ` +
+          'Add a host to MYDATA_ALLOWED_PROVIDER_HOSTS for self-hosted middleware.',
+      );
+    }
+    return raw;
   }
 
   /** Shared URL cleanup (moved from the legacy getter, no behavior change). */
@@ -726,12 +789,9 @@ export class MyDataService {
     if (!token) {
       throw new BadRequestException('Enter the CashBox access token.');
     }
-    const providerUrl = dto.providerUrl?.trim() || null;
-    if (providerUrl && !/^https:\/\//.test(providerUrl)) {
-      throw new BadRequestException(
-        'The provider URL must be an https:// URL (e.g. https://pos-api.fiskaltrust.cloud).',
-      );
-    }
+    const providerUrl = dto.providerUrl?.trim()
+      ? this.validateProviderUrl(dto.providerUrl.trim())
+      : null;
     const vatNumber = dto.vatNumber?.trim() || null;
     const queueId = dto.queueId?.trim() || null;
 
@@ -2277,7 +2337,12 @@ export class MyDataService {
 
     const cancelRes = await fetch(`${cfg.providerUrl}/v2/sign`, {
       method: 'POST',
-      headers: this.authHeadersFor(cfg, randomUUID()),
+      // Stable per receipt, like submitReceipt: a retried cancel after a lost
+      // response must return the stored result, not void the document twice.
+      headers: this.authHeadersFor(
+        cfg,
+        MyDataService.operationIdFor(`${original.id}:cancel`),
+      ),
       // Same Int64 unquoting as submitReceipt: ftReceiptCase must arrive as a
       // raw JSON number, so the @n: placeholder is stripped of its quotes.
       body: JSON.stringify(cancelBody).replace(/"@n:(\d+)"/g, '$1'),
@@ -2372,8 +2437,17 @@ export class MyDataService {
   /**
    * Statistik für das Admin-Dashboard.
    */
-  async stats(branchId?: string) {
-    const where = branchId ? { branchId } : {};
+  async stats(restaurantId: string, branchId?: string) {
+    // Every count is scoped to the caller's restaurant. Without this a
+    // reports.access user from one tenant saw the fiscal totals of all
+    // restaurants on the instance (branchId is nullable, and `{}` matches
+    // every row). MyDataReceipt has no restaurantId column, so the branch
+    // list of the restaurant is the tenant boundary.
+    const branches = await this.prisma.branch.findMany({
+      where: { restaurantId, ...(branchId ? { id: branchId } : {}) },
+      select: { id: true },
+    });
+    const where = { branchId: { in: branches.map((b) => b.id) } };
     const [total, submitted, pending, failed, cancelled] = await Promise.all([
       this.prisma.myDataReceipt.count({ where }),
       this.prisma.myDataReceipt.count({

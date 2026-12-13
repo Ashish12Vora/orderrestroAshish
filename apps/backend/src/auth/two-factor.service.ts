@@ -193,7 +193,9 @@ export class TwoFactorService {
 
     const codes = Array.from({ length: RECOVERY_CODES }, generateRecoveryCode);
     const hashes = await Promise.all(
-      codes.map((c) => bcrypt.hash(c.replace(/-/g, ''), 10)),
+      // Same cost as password hashes (auth.service BCRYPT_ROUNDS=12): a
+      // recovery code is a login credential and must not be cheaper to attack.
+      codes.map((c) => bcrypt.hash(c.replace(/-/g, ''), 12)),
     );
     await this.prisma.user.update({
       where: { id: userId },

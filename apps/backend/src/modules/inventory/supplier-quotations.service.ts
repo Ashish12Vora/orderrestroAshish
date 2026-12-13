@@ -117,12 +117,25 @@ export class SupplierQuotationsService {
     });
   }
 
-  async updateStatus(branchId: string, id: string, status: QuotationStatus) {
+  async updateStatus(
+    branchId: string,
+    id: string,
+    status: QuotationStatus,
+    actorId?: string,
+  ) {
     const quotation = await this.getQuotation(branchId, id);
     const allowed = NEXT_STATUS[quotation.status];
     if (!allowed.includes(status)) {
       throw new BadRequestException(
         `Cannot move quotation from ${quotation.status} to ${status}`,
+      );
+    }
+    // Segregation of duties: whoever entered a quotation cannot be the one who
+    // accepts it, so a single inventory.manage user cannot steer purchasing to
+    // a supplier they chose themselves.
+    if (status === 'ACCEPTED' && actorId && quotation.createdById === actorId) {
+      throw new BadRequestException(
+        'A quotation must be accepted by someone other than its creator',
       );
     }
     return this.prisma.supplierQuotation.update({

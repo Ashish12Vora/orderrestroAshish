@@ -21,6 +21,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { encryptionKeyMaterial } from '../../common/crypto/key-material';
 import {
   inspectCertificate,
   sendToAeat,
@@ -104,9 +105,7 @@ export class VerifactuService {
 
   // ---- certificate encryption (AES-256-GCM, key derived from VERIFACTU_KEY or the app secret) ----
   private get key(): Buffer {
-    const material =
-      this.config.get<string>('VERIFACTU_KEY') ??
-      this.config.getOrThrow<string>('JWT_SECRET');
+    const material = encryptionKeyMaterial(this.config, 'VERIFACTU_KEY');
     return createHash('sha256').update(`verifactu:${material}`).digest();
   }
   private seal(plain: Buffer, aad: string): Buffer {
@@ -272,7 +271,14 @@ export class VerifactuService {
     try {
       info = inspectCertificate(file, password);
     } catch (e) {
-      throw new BadRequestException((e as Error).message);
+      // forge/PKCS#12 errors can describe ASN.1 structure and byte offsets;
+      // return one generic line to the UI and keep the detail in the log.
+      this.logger.warn(
+        `VERIFACTU: certificate could not be read: ${(e as Error).message}`,
+      );
+      throw new BadRequestException(
+        'The certificate could not be read — check that the file is a valid .p12/.pfx and the password is correct.',
+      );
     }
     if (info.expiresAt.getTime() < Date.now())
       throw new BadRequestException('This certificate has expired.');
@@ -566,7 +572,9 @@ export class VerifactuService {
         where: { branchId },
         orderBy: { seq: 'desc' },
         take: Math.min(Math.max(take, 1), 200),
-        skip,
+        // Clamp like take: a negative skip makes Prisma throw, which surfaced
+        // as a 500 instead of an empty page.
+        skip: Math.max(skip, 0),
         select: {
           id: true,
           seq: true,
@@ -837,7 +845,10 @@ export class VerifactuService {
           errorCode,
           errorText,
           csv: resp.csv || null,
-          responseXml: resp.raw,
+          // Bound what is stored: an AEAT SOAP response can carry megabytes of
+          // envelope, and exportXml re-emits every stored blob. 64 KiB keeps
+          // the diagnostic body without letting one response bloat the table.
+          responseXml: resp.raw ? resp.raw.slice(0, 65_536) : null,
           submittedAt: new Date(),
           attempts: { increment: 1 },
         },

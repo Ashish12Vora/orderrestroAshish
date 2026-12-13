@@ -14,7 +14,12 @@ import { PrismaService } from '../prisma/prisma.service';
 // backfilled — their OWNER silently loses access to the new nav tab/feature
 // until someone creates a brand-new account, which is exactly the bug
 // report this fixes: "Kitchen tab broken, but a new account worked".
-const ALWAYS_FULL_ACCESS_ROLES = ['OWNER', 'ADMINISTRATOR'] as const;
+// OWNER only. ADMINISTRATOR is intentionally NOT here: it may be an
+// organisation's chosen role for separation of duties, and force-backfilling
+// every permission onto it on each restart silently overturned a deliberate
+// removal. New permissions are still granted at creation time via
+// GRANT_WHEN_CREATED, so an admin who wants them gets them once.
+const ALWAYS_FULL_ACCESS_ROLES = ['OWNER'] as const;
 
 // A permission that is new in a release can also be granted to the role that
 // should have it by default, but only at the moment it is first created - so an

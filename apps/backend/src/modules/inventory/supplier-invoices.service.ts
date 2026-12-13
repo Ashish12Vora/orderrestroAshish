@@ -97,6 +97,10 @@ export class SupplierInvoicesService {
     dto: SupplierPaymentDto,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // Serialize payments on one invoice: the balance is a read-modify-write,
+      // so without this lock two concurrent payments each read the old
+      // amountPaid and one overwrites the other (money lost, status wrong).
+      await tx.$queryRaw`SELECT id FROM supplier_invoices WHERE id = ${invoiceId} FOR UPDATE`;
       const invoice = await tx.supplierInvoice.findFirst({
         where: { id: invoiceId, branchId },
       });

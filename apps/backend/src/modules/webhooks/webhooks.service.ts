@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import { openSecret, sealSecret } from '../../auth/totp';
+import { encryptionKeyMaterial } from '../../common/crypto/key-material';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   netOptionsFromEnv,
@@ -43,10 +44,7 @@ export class WebhooksService {
   ) {}
 
   private get keyMaterial() {
-    return (
-      this.config.get<string>('WEBHOOK_KEY') ??
-      this.config.getOrThrow<string>('JWT_SECRET')
-    );
+    return encryptionKeyMaterial(this.config, 'WEBHOOK_KEY');
   }
 
   // --- Emitting ------------------------------------------------------------

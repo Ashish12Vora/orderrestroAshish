@@ -219,9 +219,14 @@ export class AiService {
       }));
 
       // In KitchenOS and modern Gemini endpoints, 'gemini-flash-latest' or 'gemini-3.8-flash' is active
+      // The name is interpolated into the request URL path, so it must be a
+      // model identifier and nothing else (no '/', '..', '?' or ':').
+      const requested = selectedModel?.trim();
       const modelToUse =
-        selectedModel && selectedModel !== 'gemini-1.5-flash'
-          ? selectedModel
+        requested &&
+        requested !== 'gemini-1.5-flash' &&
+        /^[a-z0-9][a-z0-9.-]{0,63}$/i.test(requested)
+          ? requested
           : 'gemini-flash-latest';
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent`;

@@ -393,7 +393,7 @@ export class UsersService {
    */
   async setPermissionOverrides(
     restaurantId: string,
-    actor: { id: string; permissions: string[] },
+    actor: SessionUser,
     targetId: string,
     dto: SetPermissionOverridesDto,
   ) {
@@ -402,9 +402,18 @@ export class UsersService {
         'You cannot change your own permission overrides',
       );
     }
+    // Ceiling on the TARGET, not just on the keys being granted: without it a
+    // user who holds users.manage + roles.manage but is less privileged than
+    // the target could wipe a live DENY override off a more powerful
+    // (non-OWNER) account and so elevate it. userCeilingSubject folds in the
+    // target's still-active GRANT overrides, so a grant cannot hide access
+    // the ceiling would otherwise see.
     const target = await this.prisma.user.findFirst({
       where: { id: targetId, restaurantId },
-      include: { role: true },
+      include: {
+        role: { include: { permissions: { include: { permission: true } } } },
+        permissionOverrides: { include: { permission: true } },
+      },
     });
     if (!target) throw new NotFoundException('Staff account not found');
     if (target.role.name === 'OWNER') {
@@ -412,6 +421,7 @@ export class UsersService {
         'The owner role cannot have permission overrides',
       );
     }
+    assertMayManageRole(actor, userCeilingSubject(target));
 
     const keys = dto.overrides.map((o) => o.permissionKey);
     if (new Set(keys).size !== keys.length) {

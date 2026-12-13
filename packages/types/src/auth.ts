@@ -23,6 +23,9 @@ export type RegisterDto = z.infer<typeof registerSchema>;
 export const pinLoginSchema = z.object({
   userId: z.string(),
   pin: z.string().min(4).max(8),
+  // Binds the session to one device, exactly like password login. Optional so
+  // fixed terminals keep working.
+  deviceId: z.string().max(128).optional(),
 });
 export type PinLoginDto = z.infer<typeof pinLoginSchema>;
 

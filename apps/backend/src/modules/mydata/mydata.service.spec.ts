@@ -12,6 +12,9 @@
 //
 // Network is stubbed via global.fetch. No real CloudCashbox call is made.
 
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import { MyDataService } from './mydata.service';
 
@@ -68,6 +71,10 @@ function build(over: Record<string, string | undefined> = {}) {
     // receipt carries no VATRate (see the VATRate resolution comment there).
     orderItem: {
       findMany: jest.fn().mockResolvedValue([]),
+    },
+    // stats() resolves the restaurant's branches as its tenant boundary.
+    branch: {
+      findMany: jest.fn().mockResolvedValue([{ id: 'b1' }]),
     },
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
@@ -912,6 +919,56 @@ describe('MyDataService — settings (GET/PUT, test connection)', () => {
     expect(opened).toBe('brand-new-secret');
   });
 
+  it('keeps stored tokens readable when JWT_SECRET rotates (dedicated key)', async () => {
+    // The finding: fiscal ciphertext was keyed off JWT_SECRET when MYDATA_KEY
+    // was unset, so a JWT rotation made every stored token undecryptable.
+    // With a dedicated key (file here) the ciphertext must survive.
+    const dir = mkdtempSync(join(tmpdir(), 'mydata-key-'));
+    const keyFile = join(dir, 'mydata.key');
+    writeFileSync(keyFile, 'dedicated-mydata-key-32-chars-long\n');
+
+    const envFor = (jwt: string) =>
+      ({
+        get: (k: string) =>
+          ({
+            MYDATA_KEY_FILE: keyFile,
+            JWT_SECRET: jwt,
+            MYDATA_ENABLED: 'true',
+            MYDATA_PROVIDER_URL: SANDBOX_URL,
+            MYDATA_API_KEY: 'test-api-key',
+            MYDATA_VAT_NUMBER: 'EL123456789',
+          })[k],
+        getOrThrow: (k: string) => {
+          throw new Error(`missing ${k}`);
+        },
+      }) as never;
+
+    const prisma = {
+      myDataSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+    } as never;
+    const audit = { record: jest.fn() } as never;
+
+    const before = new MyDataService(
+      prisma,
+      envFor('jwt-secret-before'),
+      audit,
+    );
+    const sealed = (
+      before as never as { sealToken: (t: string) => Uint8Array }
+    ).sealToken('stored-access-token');
+
+    // New process, same dedicated key, DIFFERENT JWT_SECRET.
+    const after = new MyDataService(
+      prisma,
+      envFor('jwt-secret-after-rotation'),
+      audit,
+    );
+    const opened = (
+      after as never as { openToken: (b: Uint8Array) => string }
+    ).openToken(sealed);
+    expect(opened).toBe('stored-access-token');
+  });
+
   it('rejects a save without a token or with a non-https provider URL', async () => {
     const { svc, prisma } = buildSettings(SETTINGS_ROW);
     await expect(
@@ -930,6 +987,81 @@ describe('MyDataService — settings (GET/PUT, test connection)', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.myDataSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('refuses a provider URL outside the host allowlist (token exfil path)', async () => {
+    const { svc, prisma } = buildSettings(SETTINGS_ROW);
+    await expect(
+      svc.saveSettings('r1', 'u', 'b1', {
+        enabled: true,
+        cashboxId: 'cb',
+        accessToken: 'tok',
+        providerUrl: 'https://attacker.example.com',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.myDataSettings.upsert).not.toHaveBeenCalled();
+
+    // URL-embedded credentials are refused too, they would end up in logs.
+    await expect(
+      svc.saveSettings('r1', 'u', 'b1', {
+        enabled: true,
+        cashboxId: 'cb',
+        accessToken: 'tok',
+        providerUrl: 'https://user:pw@pos-api.fiskaltrust.cloud',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('accepts an operator-allowlisted host from MYDATA_ALLOWED_PROVIDER_HOSTS', async () => {
+    const prisma = {
+      branch: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 'b1', restaurantId: 'r1' }),
+      },
+      myDataSettings: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({ ...SETTINGS_ROW }),
+      },
+    } as any;
+    const audit = { record: jest.fn().mockResolvedValue(undefined) };
+    const svc = new MyDataService(
+      prisma,
+      config({
+        MYDATA_ALLOWED_PROVIDER_HOSTS: 'middleware.customer.lan,*.corp.example',
+      }) as never,
+      audit as never,
+    );
+    await expect(
+      svc.saveSettings('r1', 'u', 'b1', {
+        enabled: true,
+        cashboxId: 'cb',
+        accessToken: 'tok',
+        providerUrl: 'https://pos.corp.example',
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it('never sends the stored token to a DB provider URL that fails the allowlist', async () => {
+    // A row written before the allowlist existed (or edited by hand).
+    const { svc } = buildSettings({
+      ...SETTINGS_ROW,
+      providerUrl: 'https://evil.example.com',
+    });
+    const originalFetch = global.fetch;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue({ status: 200, ok: true, text: async () => '{}' });
+    global.fetch = fetchMock;
+    try {
+      await svc.testConnection('r1', 'b1');
+      // The probe must go to the env URL, never the rejected DB host.
+      const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+      expect(urls.every((u) => !u.includes('evil.example.com'))).toBe(true);
+      expect(urls[0]).toBe(`${SANDBOX_URL}/v2/echo`);
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   it('testConnection uses the DB config and reports reachability', async () => {
@@ -1013,24 +1145,51 @@ describe('MyDataService.stats', () => {
       .mockResolvedValueOnce(1) // failed
       .mockResolvedValueOnce(1); // cancelled
 
-    await expect(svc.stats('b1')).resolves.toEqual({
+    await expect(svc.stats('r1', 'b1')).resolves.toEqual({
       total: 10,
       submitted: 6,
       pending: 2,
       failed: 1,
       cancelled: 1,
     });
-    // every count is scoped to the branch, not the whole server
+    // the branch is resolved through the caller's restaurant, not trusted
+    expect(prisma.branch.findMany).toHaveBeenCalledWith({
+      where: { restaurantId: 'r1', id: 'b1' },
+      select: { id: true },
+    });
+    // every count is scoped to that branch
     for (const call of prisma.myDataReceipt.count.mock.calls) {
-      expect(call[0].where.branchId).toBe('b1');
+      expect(call[0].where.branchId).toEqual({ in: ['b1'] });
     }
   });
 
-  it('counts across all branches when no branch is given', async () => {
+  it('counts only the caller restaurant branches when no branch is given', async () => {
     const { svc, prisma } = build();
+    prisma.branch.findMany.mockResolvedValue([{ id: 'b1' }, { id: 'b2' }]);
     prisma.myDataReceipt.count.mockResolvedValue(0);
-    await svc.stats();
-    expect(prisma.myDataReceipt.count.mock.calls[0][0].where).toEqual({});
+
+    await svc.stats('r1');
+
+    expect(prisma.branch.findMany).toHaveBeenCalledWith({
+      where: { restaurantId: 'r1' },
+      select: { id: true },
+    });
+    // tenant boundary: the branch list, never an empty filter
+    expect(prisma.myDataReceipt.count.mock.calls[0][0].where).toEqual({
+      branchId: { in: ['b1', 'b2'] },
+    });
+  });
+
+  it('never widens to all rows when the restaurant has no branches', async () => {
+    const { svc, prisma } = build();
+    prisma.branch.findMany.mockResolvedValue([]);
+    prisma.myDataReceipt.count.mockResolvedValue(0);
+
+    await svc.stats('r1');
+
+    expect(prisma.myDataReceipt.count.mock.calls[0][0].where).toEqual({
+      branchId: { in: [] },
+    });
   });
 });
 
@@ -1393,12 +1552,14 @@ describe('MyDataService fiscal daily closing', () => {
 
   it('the automatic backstop stays off unless explicitly enabled', async () => {
     const { svc, prisma } = build();
-    // The build() stub has no branch delegate: reaching it would throw.
     await svc.sendDueDailyClosings();
-    expect((prisma as unknown as { branch?: unknown }).branch).toBeUndefined();
+    // Without MYDATA_AUTO_DAILY_CLOSING=true the branch scan must not run.
+    expect(prisma.branch.findMany).not.toHaveBeenCalled();
   });
 
   it('the automatic backstop skips a branch that already has a closing', async () => {
+    // 10:00 Europe/Athens — past the 03:00 cutoff, so the branch is processed.
+    jest.useFakeTimers({ now: new Date('2026-12-05T08:00:00Z') });
     const prisma: any = {
       branch: {
         findMany: jest
@@ -1419,9 +1580,12 @@ describe('MyDataService fiscal daily closing', () => {
       { record: jest.fn() } as never,
     );
 
-    await svc.sendDueDailyClosings();
-
-    expect(prisma.myDataReceipt.create).not.toHaveBeenCalled();
+    try {
+      await svc.sendDueDailyClosings();
+      expect(prisma.myDataReceipt.create).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('stamps the auto closing from the branch-resolved config, not the env URL', async () => {
@@ -1429,6 +1593,8 @@ describe('MyDataService fiscal daily closing', () => {
     // configured via MyDataSettings (production URL) while the env pointed at
     // the sandbox got sandbox=true — sendPending filters on the branch-resolved
     // flag and skipped the obligatory closing on every run forever.
+    // 10:00 Europe/Athens — past the 03:00 cutoff.
+    jest.useFakeTimers({ now: new Date('2026-12-05T08:00:00Z') });
     const prisma: any = {
       branch: {
         findMany: jest
@@ -1457,12 +1623,15 @@ describe('MyDataService fiscal daily closing', () => {
       { record: jest.fn() } as never,
     );
 
-    await svc.sendDueDailyClosings();
-
-    expect(prisma.myDataReceipt.create).toHaveBeenCalledTimes(1);
-    expect(prisma.myDataReceipt.create.mock.calls[0][0].data.sandbox).toBe(
-      false,
-    );
+    try {
+      await svc.sendDueDailyClosings();
+      expect(prisma.myDataReceipt.create).toHaveBeenCalledTimes(1);
+      expect(prisma.myDataReceipt.create.mock.calls[0][0].data.sandbox).toBe(
+        false,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

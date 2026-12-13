@@ -47,6 +47,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromExtractors([cookieExtractor]),
       ignoreExpiration: false,
       secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
+      // Pin the symmetric algorithm. Without this the verifier follows the
+      // token header, which leaves the door open to algorithm-confusion bugs
+      // if the key material is ever shared with an asymmetric setup.
+      algorithms: ['HS256'],
     });
   }
 

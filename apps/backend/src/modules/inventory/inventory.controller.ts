@@ -24,6 +24,9 @@ import {
   supplierQuotationSchema,
   supplierSchema,
   wasteLogSchema,
+  purchaseOrderStatusSchema,
+  purchaseRequestStatusSchema,
+  quotationStatusSchema,
   type PurchaseOrderStatus,
   type PurchaseRequestStatus,
   type QuotationStatus,
@@ -47,6 +50,13 @@ import { WasteService } from './waste.service';
 const parseInvoiceTextSchema = z.object({
   text: z.string().trim().min(1).max(MAX_INVOICE_TEXT),
 });
+
+// Wraps a status enum in a body object schema, so an unknown status string
+// is a clean 400 from the pipe instead of `allowed.includes(undefined)` ->
+// TypeError -> 500 in the service.
+function statusBody<T extends string>(schema: z.ZodType<T>) {
+  return z.object({ status: schema });
+}
 
 @ApiTags('inventory')
 @Controller('v1/inventory')
@@ -335,6 +345,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('purchase-orders/:id/status')
+  @UsePipes(new ZodValidationPipe(statusBody(purchaseOrderStatusSchema)))
   async updatePurchaseOrderStatus(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -450,6 +461,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('purchase-requests/:id/status')
+  @UsePipes(new ZodValidationPipe(statusBody(purchaseRequestStatusSchema)))
   async updatePurchaseRequestStatus(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -524,6 +536,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('quotations/:id/status')
+  @UsePipes(new ZodValidationPipe(statusBody(quotationStatusSchema)))
   async updateQuotationStatus(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -535,6 +548,7 @@ export class InventoryController {
       branchId,
       id,
       body.status,
+      user.id,
     );
   }
 
