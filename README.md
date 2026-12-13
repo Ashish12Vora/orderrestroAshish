@@ -60,15 +60,16 @@ Pick the one that fits. The server (back office, tills, kitchen display) runs on
 | --- | --- |
 | **Android phone / tablet** | [Get it on Google Play](https://play.google.com/store/apps/details?id=com.nodedr.orderrestro&pcampaignid=web_share) (package `com.nodedr.orderrestro`) |
 | **Ubuntu / Debian server** (amd64, arm64) | `curl -fsSL https://orderrestro.nodedr.com/install-linux.sh \| sudo bash`, then open `http://<server>:1995` |
-| **Any Linux / macOS / WSL2 with Docker** | `git clone https://github.com/Raktim94/nodedr-restaurant-pos.git && cd nodedr-restaurant-pos && ./install.sh` |
-| **CasaOS / ZimaOS** | App Store, then **Install a customized app**, and paste `https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/casaos/docker-compose.yml` ([steps](casaos/README.md)) |
+| **Any Linux / macOS / WSL2 with Docker** | `git clone https://github.com/Raktim94/orderrestro.git && cd orderrestro && ./install.sh` |
+| **Docker, no clone** | `curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh \| bash`, or pull the pinned images `ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.52.0` and `ghcr.io/raktim94/nodedr-restaurant-pos-web:1.52.0` (amd64, arm64) |
+| **CasaOS / ZimaOS** | App Store, then **Install a customized app**, and paste `https://raw.githubusercontent.com/Raktim94/orderrestro/master/casaos/docker-compose.yml` ([steps](casaos/README.md)) |
 | **TrueNAS** | Apps > Discover Apps > search `OrderRestro` (community train) |
 | **Runtipi / Umbrel / Portainer** | Add the community store or template URL from [orderrestro-app-stores](https://github.com/Raktim94/orderrestro-app-stores) |
 | **CapRover** | Third-party store `https://raktim94.github.io/one-click-apps` (needs 1.48.1 or newer) |
 | **Dokploy** | Template `orderrestro` once [Dokploy/templates#1523](https://github.com/Dokploy/templates/pull/1523) is merged |
 | **Cosmos Cloud / Easypanel** | Templates submitted: [cosmos-servapps-official#355](https://github.com/azukaar/cosmos-servapps-official/pull/355), [easypanel-io/templates#1767](https://github.com/easypanel-io/templates/pull/1767) (available once merged) |
 | **Windows 10/11** | [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NRG9BVFCMN5), or run `winget install --id 9NRG9BVFCMN5 --source msstore` in PowerShell ([build notes](windows/msix/README.md)) |
-| **Downloads and checksums** | [Latest release](https://github.com/Raktim94/nodedr-restaurant-pos/releases/latest) (`.deb` for amd64 and arm64, with `.sha256` files) |
+| **Downloads and checksums** | [Latest release](https://github.com/Raktim94/orderrestro/releases/latest) (`.deb` for amd64 and arm64, with `.sha256` files) |
 
 After the server is up, open it in a browser and create your restaurant at `/signup`. First-run setup asks for a setup token that only the server operator can read; see [docs/FIRST-RUN-SETUP.md](docs/FIRST-RUN-SETUP.md). Details, Docker setup and manual install are in [Quick start](#quick-start).
 
@@ -453,7 +454,7 @@ curl -fsSL https://orderrestro.nodedr.com/install-linux.sh | sudo bash
 
 Installs the `nodedr-orderrestro` .deb (runs in Docker; installs Docker if
 missing). OrderRestro opens on port 1995. Direct downloads and checksums are on
-the [releases page](https://github.com/Raktim94/nodedr-restaurant-pos/releases/latest).
+the [releases page](https://github.com/Raktim94/orderrestro/releases/latest).
 
 ### Installing Docker
 
@@ -495,7 +496,7 @@ already bundled, which is all this project requires.
 ### One-click install
 
 ```bash
-git clone https://github.com/Raktim94/nodedr-restaurant-pos.git && cd nodedr-restaurant-pos && ./install.sh
+git clone https://github.com/Raktim94/orderrestro.git && cd orderrestro && ./install.sh
 ```
 
 [`install.sh`](install.sh) generates a `.env` with random secrets (only if
@@ -518,8 +519,8 @@ If you'd rather run each step yourself (e.g. to set your own secrets instead
 of generated ones):
 
 ```bash
-git clone https://github.com/Raktim94/nodedr-restaurant-pos.git
-cd nodedr-restaurant-pos
+git clone https://github.com/Raktim94/orderrestro.git
+cd orderrestro
 cp .env.example .env        # edit JWT_SECRET / POSTGRES_PASSWORD for anything beyond local dev
 docker compose up -d --build
 docker exec nodedr-restaurant-backend npx ts-node prisma/seed.ts   # optional: demo data + login; upsert-based, safe to re-run
@@ -543,6 +544,10 @@ Full setup detail, coding conventions, and the PR process are in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### Updating
+
+**Ubuntu / Debian package:** run the same `curl -fsSL https://orderrestro.nodedr.com/install-linux.sh | sudo bash` command again.
+
+**Pre-built images (CasaOS, Portainer, your own compose file):** set both image tags to the new version (currently `1.52.0`) and recreate the containers.
 
 **Docker install (one-click or manual):**
 
