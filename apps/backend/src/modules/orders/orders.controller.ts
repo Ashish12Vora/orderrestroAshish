@@ -517,7 +517,15 @@ export class OrdersController {
     // A part payment is only accepted when the cashier stated the amount
     // explicitly. Without it the screen and the till can disagree and a short
     // payment gets booked as if it were intentional.
-    if (dto.allowPartial && dto.amountToPay === undefined) {
+    //
+    // Only when money is actually being recorded: a split-group checkout with
+    // an empty payment list (the POS lets a cashier tap an already-paid group)
+    // books nothing, so it has no amount to declare and must stay a no-op.
+    if (
+      dto.allowPartial &&
+      dto.amountToPay === undefined &&
+      (dto.payments?.length ?? 0) > 0
+    ) {
       throw new BadRequestException(
         'A part payment needs the amount that is being collected',
       );

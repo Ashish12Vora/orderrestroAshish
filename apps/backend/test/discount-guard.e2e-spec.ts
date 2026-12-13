@@ -241,4 +241,173 @@ run('Discount guardrails and payment recording (e2e)', () => {
       Number(p.changeGiven),
     ]).toEqual([350, 400, 50]);
   });
+
+  // The screen/till guard from 6a797ef. These are the two ways a client can
+  // still get it wrong, and both must be refused before anything is stored.
+  it('refuses a part payment that does not state the amount collected', async () => {
+    const o = await newOrder();
+    const res = await checkout(cashier, o.id, {
+      allowPartial: true,
+      // amountToPay deliberately omitted: the old POS build did exactly this.
+      payments: [{ method: 'CASH', amount: 100 }],
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/part payment needs the amount/i);
+    expect(await prisma.payment.count({ where: { orderId: o.id } })).toBe(0);
+  });
+
+  it('refuses when the stated amount and the payment disagree', async () => {
+    const o = await newOrder();
+    const res = await checkout(cashier, o.id, {
+      allowPartial: true,
+      // The "€21.39 shown, €10.69 booked" case: same shape, different numbers.
+      amountToPay: 21.39,
+      payments: [{ method: 'CARD', amount: 10.69 }],
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/does not match the payment being recorded/i);
+    expect(await prisma.payment.count({ where: { orderId: o.id } })).toBe(0);
+  });
+
+  it('still accepts a stated part payment that matches', async () => {
+    const o = await newOrder();
+    const res = await checkout(cashier, o.id, {
+      allowPartial: true,
+      amountToPay: 100,
+      payments: [{ method: 'CASH', amount: 100 }],
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.settlement).toMatchObject({
+      amountDue: 350,
+      amountPaid: 100,
+      balanceDue: 250,
+      fullyPaid: false,
+    });
+  });
+
+  // A split-group payment is naturally a part of the bill, so the server forces
+  // allowPartial on internally. A client that sends splitGroupId but no
+  // allowPartial/amountToPay must therefore still be accepted — otherwise the
+  // guard would break "Split between guests".
+  it('does not demand an amount for a split-group payment', async () => {
+    const second = (
+      await owner
+        .post(`/api/v1/menu/items${q}`)
+        .send({
+          categoryId: (
+            await owner.get(`/api/v1/menu/categories${q}`).expect(200)
+          ).body[0].id,
+          name: `Thali-B-${tag}`,
+          price: 350,
+          taxRatePercent: 0,
+        })
+        .expect(201)
+    ).body.id;
+
+    const order = (
+      await owner.post(`/api/v1/orders${q}`).send({
+        type: 'TAKEAWAY',
+        guestName: 'Split table',
+        items: [
+          { menuItemId, quantity: 1, modifierIds: [] },
+          { menuItemId: second, quantity: 1, modifierIds: [] },
+        ],
+      })
+    ).body as { id: string };
+    expect(order.id).toBeTruthy();
+
+    const detail = (await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200))
+      .body;
+    const itemIds = detail.items.map((i: { id: string }) => i.id);
+    expect(itemIds).toHaveLength(2);
+
+    const saved = await owner
+      .put(`/api/v1/orders/${order.id}/split${q}`)
+      .send({
+        groups: [
+          { label: 'Anna', itemIds: [itemIds[0]] },
+          { label: 'Ben', itemIds: [itemIds[1]] },
+        ],
+      })
+      .expect(200);
+    const anna = saved.body.groups.find((g: { label: string }) => g.label === 'Anna');
+
+    // No allowPartial and no amountToPay: exactly what the split panel sends.
+    const res = await checkout(cashier, order.id, {
+      splitGroupId: anna.id,
+      payments: [{ method: 'CARD', amount: 350 }],
+      requestId: randomUUID(),
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('OPEN');
+    expect(res.body.settlement.splitBalanceAfter).toBe(0);
+  });
+
+  // Tapping an already-paid group sends splitGroupId with an empty payment
+  // list (the panel keeps paid groups visible). Nothing is booked, so there is
+  // no amount to declare — this must stay a harmless no-op, not a 400.
+  it('treats an empty split-group checkout as a no-op, not a part payment', async () => {
+    const third = (
+      await owner
+        .post(`/api/v1/menu/items${q}`)
+        .send({
+          categoryId: (
+            await owner.get(`/api/v1/menu/categories${q}`).expect(200)
+          ).body[0].id,
+          name: `Thali-C-${tag}`,
+          price: 120,
+          taxRatePercent: 0,
+        })
+        .expect(201)
+    ).body.id;
+
+    const order = (
+      await owner.post(`/api/v1/orders${q}`).send({
+        type: 'TAKEAWAY',
+        guestName: 'Tap paid group',
+        items: [
+          { menuItemId, quantity: 1, modifierIds: [] },
+          { menuItemId: third, quantity: 1, modifierIds: [] },
+        ],
+      })
+    ).body as { id: string };
+
+    const detail = (await owner.get(`/api/v1/orders/${order.id}${q}`).expect(200))
+      .body;
+    const itemIds = detail.items.map((i: { id: string }) => i.id);
+
+    const saved = await owner
+      .put(`/api/v1/orders/${order.id}/split${q}`)
+      .send({
+        groups: [
+          { label: 'Anna', itemIds: [itemIds[0]] },
+          { label: 'Ben', itemIds: [itemIds[1]] },
+        ],
+      })
+      .expect(200);
+    const anna = saved.body.groups.find((g: { label: string }) => g.label === 'Anna');
+
+    // Pay Anna's share in full.
+    await checkout(cashier, order.id, {
+      splitGroupId: anna.id,
+      payments: [{ method: 'CARD', amount: Number(anna.balance) }],
+      requestId: randomUUID(),
+    }).expect(201);
+
+    const before = await prisma.payment.count({
+      where: { orderId: order.id },
+    });
+
+    // Now tap her again: empty payments, no amountToPay, allowPartial implied.
+    const again = await checkout(cashier, order.id, {
+      splitGroupId: anna.id,
+      allowPartial: true,
+      payments: [],
+      requestId: randomUUID(),
+    });
+    expect(again.status).toBeLessThan(400);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(
+      before,
+    );
+  });
 });
