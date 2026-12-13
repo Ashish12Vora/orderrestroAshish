@@ -175,7 +175,12 @@ function ComboRowsEditor({
             {t("No components yet — this item sells as a regular menu item. Add components to make it a combo.")}
           </p>
         )}
-        {rows.map((row, index) => (
+        {rows.map((row, index) => {
+          const rowName =
+            candidates.find((x) => x.id === row.componentItemId)?.name ??
+            existing.find((x) => x.componentItemId === row.componentItemId)?.componentItem.name ??
+            "";
+          return (
           <div key={index} className="flex items-center gap-2">
             <Select
               value={row.componentItemId}
@@ -209,6 +214,7 @@ function ComboRowsEditor({
                   variant="outline"
                   size="icon"
                   className="h-8 w-8"
+                  aria-label={t("One fewer {name}", { name: rowName })}
                   onClick={() => updateRow(index, { quantity: Math.max(1, row.quantity - 1) })}
                 >
                   <Minus className="h-3 w-3" />
@@ -218,6 +224,7 @@ function ComboRowsEditor({
                   variant="outline"
                   size="icon"
                   className="h-8 w-8"
+                  aria-label={t("Add one {name}", { name: rowName })}
                   onClick={() => updateRow(index, { quantity: row.quantity + 1 })}
                 >
                   <Plus className="h-3 w-3" />
@@ -228,12 +235,14 @@ function ComboRowsEditor({
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-muted-foreground hover:text-destructive"
+              aria-label={t("Remove {name}", { name: rowName })}
               onClick={() => removeRow(index)}
             >
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
-        ))}
+          );
+        })}
         <Button
           variant="outline"
           size="sm"
