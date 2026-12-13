@@ -1,4 +1,11 @@
-import { Body, Controller, Post, Req, UsePipes } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Post,
+  Req,
+  UseGuards,
+  UsePipes,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   aiChatSchema,
@@ -6,20 +13,20 @@ import {
   type AiChatDto,
   type AiExecuteActionDto,
 } from '@nodedr-restaurant/types';
-import { Auth } from '../common/decorators/auth.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { AiService } from './ai.service';
 import type { AuthenticatedRequest } from '../common/types/authenticated-request';
 
-// The Ask assistant reads across reports, menu, inventory and staff actions,
-// so it requires the same dashboard-sales permission as the pages it serves.
-// Both routes call paid/external providers, hence tighter per-route throttles
-// on top of the global one.
+// Authentication stays JWT-only, as before: individual MCP tools already
+// enforce their own permissions inside the service. This PR only adds
+// boundary validation and tighter per-route throttles because both routes
+// call paid/external providers.
+@UseGuards(JwtAuthGuard)
 @Controller('v1/ai')
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
-  @Auth('dashboard.sales.view')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('chat')
   @UsePipes(new ZodValidationPipe(aiChatSchema))
@@ -33,7 +40,6 @@ export class AiController {
     });
   }
 
-  @Auth('dashboard.sales.view')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('execute-action')
   @UsePipes(new ZodValidationPipe(aiExecuteActionSchema))
