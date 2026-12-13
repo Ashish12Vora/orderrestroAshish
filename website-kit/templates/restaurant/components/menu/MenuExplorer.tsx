@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { menuCategories as staticMenuCategories } from "@/lib/menu";
-import { fetchLiveMenu, submitOrder, type LiveMenuCategory, type OrderResult } from "@/lib/orderRestro";
+import { fetchLiveMenu, submitOrder, type LiveMenuCategory, type LiveMenuItem, type OrderResult } from "@/lib/orderRestro";
+import { ModifierSheet, type ModifierGroup } from "./ModifierSheet";
 import { business, money } from "@/lib/business";
 import { badgeLabel, categoryImage, dishMeta, normDish, type DishBadge } from "@/lib/dishes";
 import CTAButton from "../CTAButton";
@@ -23,10 +24,11 @@ type DisplayItem = {
     complete: boolean;
     results: { code: string; name: string; state: string }[];
   } | null;
+  modifierGroups?: LiveMenuItem["modifierGroups"];
   badges: DishBadge[];
   rating: number | null;
   // Set when the POS lists the same dish as separate "Half" and "Full" items.
-  portions?: { label: "Half" | "Full"; id: string; price: number | null }[];
+  portions?: { label: "Half" | "Full"; id: string; price: number | null; modifierGroups?: LiveMenuItem["modifierGroups"] }[];
 };
 type DisplayCategory = { slug: string; name: string; items: DisplayItem[] };
 
@@ -113,13 +115,14 @@ function groupPortions(items: LiveMenuCategory["items"]): DisplayItem[] {
         allergenInformation: g.full.allergenInformation,
         ...decorate(g.base, g.full.imageUrl ?? g.half.imageUrl, g.full.description ?? g.half.description),
         portions: [
-          { label: "Half", id: g.half.id, price: g.half.price },
-          { label: "Full", id: g.full.id, price: g.full.price },
+          { label: "Half", id: g.half.id, price: g.half.price, modifierGroups: g.half.modifierGroups },
+          { label: "Full", id: g.full.id, price: g.full.price, modifierGroups: g.full.modifierGroups },
         ],
+        modifierGroups: g.full.modifierGroups,
       });
       continue;
     }
-    out.push({ id: i.id, name: i.name, price: i.price, isVeg: i.isVeg, isVegan: i.isVegan, spiceLevel: i.spiceLevel, allergens: i.allergens, allergenInformation: i.allergenInformation, ...decorate(i.name, i.imageUrl, i.description) });
+    out.push({ id: i.id, name: i.name, price: i.price, isVeg: i.isVeg, isVegan: i.isVegan, spiceLevel: i.spiceLevel, allergens: i.allergens, allergenInformation: i.allergenInformation, modifierGroups: i.modifierGroups, ...decorate(i.name, i.imageUrl, i.description) });
   }
   return out;
 }
@@ -156,6 +159,8 @@ export default function MenuExplorer() {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [diet, setDiet] = useState<Diet>("all");
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartMods, setCartMods] = useState<Record<string, string[]>>({});
+  const [sheet, setSheet] = useState<{ itemId: string; name: string; basePrice: number | null; groups: ModifierGroup[] } | null>(null);
   const [portionSel, setPortionSel] = useState<Record<string, number>>({});
   const [step, setStep] = useState<Step>("browse");
   const [orderType, setOrderType] = useState<"DELIVERY" | "TAKEAWAY">(business.orderTypes[0]);
@@ -257,7 +262,30 @@ export default function MenuExplorer() {
   }, [query, activeCategory, categories, diet]);
 
   const cartEntries = Object.entries(cart).filter(([, qty]) => qty > 0);
-  const total = cartEntries.reduce((sum, [id, qty]) => sum + (itemsById.get(id)?.price ?? 0) * qty, 0);
+  const baseIdOf = (lineKey: string) => lineKey.split(":")[0];
+  const lineUnitPrice = (lineKey: string) => {
+    const base = itemsById.get(baseIdOf(lineKey));
+    let price = base?.price ?? 0;
+    for (const modId of cartMods[lineKey] ?? []) {
+      for (const g of base?.modifierGroups ?? []) {
+        const m = g.modifiers.find((x) => x.id === modId);
+        if (m) price += Number(m.priceAdjustment) || 0;
+      }
+    }
+    return price;
+  };
+  const modifierNamesOf = (lineKey: string): string[] => {
+    const base = itemsById.get(baseIdOf(lineKey));
+    const names: string[] = [];
+    for (const modId of cartMods[lineKey] ?? []) {
+      for (const g of base?.modifierGroups ?? []) {
+        const m = g.modifiers.find((x) => x.id === modId);
+        if (m) names.push(m.name);
+      }
+    }
+    return names;
+  };
+  const total = cartEntries.reduce((sum, [id, qty]) => sum + lineUnitPrice(id) * qty, 0);
   const itemCount = cartEntries.reduce((sum, [, qty]) => sum + qty, 0);
 
   // Checkout/confirmation replace the menu and shorten the page, which leaves the
@@ -323,7 +351,7 @@ export default function MenuExplorer() {
       name: String(data.get("name") || ""),
       phone: String(data.get("phone") || ""),
       type: orderType,
-      items: cartEntries.map(([menuItemId, quantity]) => ({ menuItemId, quantity })),
+      items: cartEntries.map(([lineKey, quantity]) => ({ menuItemId: baseIdOf(lineKey), quantity, ...(cartMods[lineKey]?.length ? { modifierIds: cartMods[lineKey] } : {}) })),
       notes: String(data.get("notes") || "") || undefined,
       ...(orderType === "DELIVERY" ? { address, pincode } : {}),
       ...(geo ? { lat: Math.round(geo.lat * 1e6) / 1e6, lng: Math.round(geo.lng * 1e6) / 1e6 } : {}),
@@ -353,6 +381,7 @@ export default function MenuExplorer() {
           type="button"
           onClick={() => {
             setCart({});
+            setCartMods({});
             setResult(null);
             setAddress("");
             setPincode("");
@@ -419,14 +448,16 @@ export default function MenuExplorer() {
         <div className="flex flex-col gap-3 border-b border-charcoal/10 pb-4">
           <ul className="flex flex-col gap-1.5 text-[14px] text-charcoal">
             {cartEntries.map(([id, qty]) => {
-              const it = itemsById.get(id);
+              const it = itemsById.get(baseIdOf(id));
               if (!it) return null;
+              const modNames = modifierNamesOf(id);
               return (
                 <li key={id} className="flex justify-between gap-4">
                   <span>
                     {qty} × {it.name}
+                    {modNames.length ? <span className="text-muted"> ({modNames.join(", ")})</span> : null}
                   </span>
-                  <span className="tabular-nums text-muted">{money((it.price ?? 0) * qty)}</span>
+                  <span className="tabular-nums text-muted">{money(lineUnitPrice(id) * qty)}</span>
                 </li>
               );
             })}
@@ -712,6 +743,7 @@ export default function MenuExplorer() {
                   const activePrice = portions ? portions[sel].price : item.price;
                   const activeName = portions ? `${item.name} (${portions[sel].label})` : item.name;
                   const qty = activeId ? cart[activeId] ?? 0 : 0;
+                  const activeGroups = portions ? portions[sel].modifierGroups : item.modifierGroups;
                   const allergenInfo = item.allergenInformation;
                   const allergenNames = allergenInfo?.enabled
                     ? allergenInfo.results.filter((r) => r.state === "PRESENT" || r.state === "MAY_CONTAIN").map((r) => r.name)
@@ -796,7 +828,13 @@ export default function MenuExplorer() {
                               <button
                                 type="button"
                                 aria-label={`Add ${activeName} to order`}
-                                onClick={() => setQty(activeId as string, 1)}
+                                onClick={() => {
+                                  if (activeGroups?.length) {
+                                    setSheet({ itemId: activeId as string, name: activeName, basePrice: activePrice, groups: activeGroups });
+                                  } else {
+                                    setQty(activeId as string, 1);
+                                  }
+                                }}
                                 className="rounded-lg border border-orange bg-orange/5 px-5 py-1.5 text-[13px] font-bold uppercase tracking-[0.08em] text-orange transition-colors hover:bg-orange hover:text-white"
                               >
                                 Add +
@@ -864,6 +902,21 @@ export default function MenuExplorer() {
             </button>
           </div>
         </div>
+      )}
+      {sheet && (
+        <ModifierSheet
+          name={sheet.name}
+          basePrice={sheet.basePrice}
+          groups={sheet.groups}
+          onClose={() => setSheet(null)}
+          onConfirm={(modifierIds) => {
+            const sorted = [...modifierIds].sort();
+            const key = sorted.length ? `${sheet.itemId}:${sorted.join("+")}` : sheet.itemId;
+            setCartMods((prev) => ({ ...prev, [key]: sorted }));
+            setQty(key, (cart[key] ?? 0) + 1);
+            setSheet(null);
+          }}
+        />
       )}
     </div>
   );

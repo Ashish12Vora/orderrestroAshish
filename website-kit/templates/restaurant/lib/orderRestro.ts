@@ -85,7 +85,7 @@ export type OrderInput = {
   name: string;
   phone: string;
   type: "DELIVERY" | "TAKEAWAY";
-  items: { menuItemId: string; quantity: number }[];
+  items: { menuItemId: string; quantity: number; modifierIds?: string[]; kitchenNote?: string }[];
   notes?: string;
   address?: string;
   pincode?: string;
