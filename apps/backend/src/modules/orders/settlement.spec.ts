@@ -571,14 +571,26 @@ describe('equalShareCharge', () => {
   it('gives the last share the whole remainder', () => {
     // Two shares already recorded: the last guest pays what is left, not a
     // fixed third (the caller passes the balance EXCLUDING what was paid).
-    expect(equalShareCharge({ balanceDue: 3.33, shareCount: 3, sharesAlreadyRecorded: 2 })).toBe(3.33);
+    expect(
+      equalShareCharge({
+        balanceDue: 3.33,
+        shareCount: 3,
+        sharesAlreadyRecorded: 2,
+      }),
+    ).toBe(3.33);
   });
 
   it('never charges more than the remaining balance', () => {
     // Two guests already paid 9 of a 13 balance: the third share (13/3 = 4.33)
     // stays well under the 4 that is actually left, and any share could never
     // exceed the remaining balance either way.
-    expect(equalShareCharge({ balanceDue: 4, shareCount: 3, sharesAlreadyRecorded: 2 })).toBe(4);
+    expect(
+      equalShareCharge({
+        balanceDue: 4,
+        shareCount: 3,
+        sharesAlreadyRecorded: 2,
+      }),
+    ).toBe(4);
   });
 
   it('falls back to the whole balance without a share count', () => {
