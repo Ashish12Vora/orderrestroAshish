@@ -55,6 +55,8 @@ export interface MenuItem {
   isJain: boolean;
   isHalal: boolean;
   isGlutenFree: boolean;
+  prepTimeMinutes: number | null;
+  calories: number | null;
   isActive: boolean;
   pausedUntil?: string | null;
   isCombo: boolean;
