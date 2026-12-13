@@ -51,6 +51,7 @@ export class DeliveryService {
   listZones(branchId: string) {
     return this.prisma.deliveryZone.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { name: 'asc' },
     });
   }
@@ -144,6 +145,7 @@ export class DeliveryService {
         branches: { some: { branchId } },
         role: { name: 'DELIVERY_STAFF' },
       },
+      take: 500,
       select: {
         id: true,
         name: true,
