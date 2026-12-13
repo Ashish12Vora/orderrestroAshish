@@ -23,7 +23,7 @@ services:
       - nodedr-restaurant-pos
 
   backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.51.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.52.0
     container_name: nodedr-restaurant-pos-backend
     hostname: nodedr-restaurant-pos-backend
     restart: unless-stopped
@@ -85,7 +85,7 @@ services:
             en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
 
   web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.51.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.52.0
     container_name: nodedr-restaurant-pos-web
     hostname: nodedr-restaurant-pos-web
     restart: unless-stopped
@@ -185,10 +185,11 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1995"
-  version: "1.51.0"
-  update_at: "2026-12-12"
+  version: "1.52.0"
+  update_at: "2026-12-13"
   release_notes:
     en_US: |-
+      1.52.0: Per-line kitchen notes, reorder a bill, table order history, richer menu fields, website-kit modifiers and combos, validated payloads, 500-row list caps. One additive migration (audit-log index).
       1.51.0: Five more payment gateways (Midtrans, Xendit, Square, KOMOJU, YooKassa) and a list of providers not integrated yet. No database changes.
       1.50.0: Payment gateways by country (Razorpay, Cashfree, Stripe, Mercado Pago, OpenPix, Mollie, Moyasar, iyzico), Pix, SEPA and QRIS payment QR codes, idempotent reservations and a refreshed interface. Two additive database migrations.
       1.49.0: Phone-first customer lookup, duplicate customer merge, service charge, moving items between open bills, choice combos, and a simple counter mode. Five database migrations, one of which backfills customer phone keys.

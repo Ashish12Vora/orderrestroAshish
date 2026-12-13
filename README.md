@@ -234,6 +234,10 @@ and on the guest QR ordering page. Staff can switch languages from the top bar w
 The browser remembers the choice. Restaurant records, including customer and dish names, keep
 the text entered by staff.
 
+### What's new in 1.52.0
+
+Per-line kitchen notes, reorder a previous bill, per-table order history, full dietary/prep/spice/cost/SKU fields in the menu dialogs, modifier and combo support in the website kit, Zod-validated sync and AI payloads, 500-row list caps and accessible icon buttons. One additive database migration (audit-log index); update straight from 1.51.0. See [CHANGELOG-1.52.0](docs/CHANGELOG-1.52.0.md).
+
 ### What's new in 1.51.0
 
 Five more payment gateways: Midtrans and Xendit (Indonesia), Square, KOMOJU (Japan) and YooKassa (Russia, off by default), plus a list of catalogued providers that are not integrated yet. No database migrations; update straight from 1.50.0. See [CHANGELOG-1.51.0](docs/CHANGELOG-1.51.0.md).
