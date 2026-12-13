@@ -19,11 +19,14 @@ export async function POST(request) {
   let body;
   try { body = JSON.parse(text); } catch { return reply(400, 'Please check your order.'); }
 
+  // Lengths are validated, not silently truncated: an over-long field is a
+  // client error the visitor should fix, not a mangled order.
   const key = clean(body?.idempotencyKey, 64);
-  const name = clean(body?.customerName, 80);
-  const phone = clean(body?.customerPhone, 20);
-  const notes = clean(body?.notes, 300);
+  const name = typeof body?.customerName === 'string' ? body.customerName.trim() : '';
+  const phone = typeof body?.customerPhone === 'string' ? body.customerPhone.trim() : '';
+  const notes = typeof body?.notes === 'string' ? body.notes.trim() : '';
   const items = Array.isArray(body?.items) ? body.items.slice(0, 50) : [];
+  if (name.length > 80 || phone.length > 20 || notes.length > 300) return reply(400, 'Please keep your name, mobile number and note shorter.');
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key) || !name || !/^\+?[0-9 ()-]{6,20}$/.test(phone) || !items.length
     || !items.every((i) => typeof i?.menuItemId === 'string' && i.menuItemId.length < 64 && Number.isInteger(i.quantity) && i.quantity >= 1 && i.quantity <= 20)) {
     return reply(400, 'Please add your name, a valid mobile number and at least one item.');

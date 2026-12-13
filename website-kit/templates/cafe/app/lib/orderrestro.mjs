@@ -30,7 +30,11 @@ const sign = (id) => {
   if (!secret) throw new Error('ORDER_COOKIE_SECRET is not set');
   return createHmac('sha256', secret).update(id).digest('base64url');
 };
-export const orderCookie = (id) => ({ name: `ord_${id}`, value: sign(id), httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api/order', maxAge: 60 * 60 * 24 });
+// A `Secure` cookie is silently dropped by browsers on plain `http://`
+// origins, including the default LAN setup this template ships with
+// (Docker over HTTP). Default to false; opt in with COOKIE_SECURE=true
+// once the site is actually served over HTTPS.
+export const orderCookie = (id) => ({ name: `ord_${id}`, value: sign(id), httpOnly: true, secure: process.env.COOKIE_SECURE === 'true', sameSite: 'lax', path: '/api/order', maxAge: 60 * 60 * 24 });
 export function hasOrderAccess(request, id) {
   const jar = request.headers.get('cookie') || '';
   const got = jar.split(/;\s*/).find((c) => c.startsWith(`ord_${id}=`))?.slice(`ord_${id}=`.length) || '';

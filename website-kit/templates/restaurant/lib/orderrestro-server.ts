@@ -51,7 +51,10 @@ export async function orderrestro<T>(
   return res.json() as Promise<T>;
 }
 
-/* A visitor may read an order's status only if this site placed it for them: an HMAC-signed, HttpOnly cookie. */
+/* A visitor may read an order's status only if this site placed it for them: an HMAC-signed, HttpOnly cookie.
+   A `Secure` cookie is silently dropped by browsers on plain `http://` origins, including the default LAN
+   setup this template ships with (Docker over HTTP). Default to false; opt in with COOKIE_SECURE=true once
+   the site is actually served over HTTPS. */
 const sign = (id: string) => {
   const secret = process.env.ORDER_COOKIE_SECRET;
   if (!secret) throw new Error("ORDER_COOKIE_SECRET is not set");
@@ -62,7 +65,7 @@ export const orderCookie = (id: string) => ({
   name: `ord_${id}`,
   value: sign(id),
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: process.env.COOKIE_SECURE === "true",
   sameSite: "lax" as const,
   path: "/api/order",
   maxAge: 60 * 60 * 24,
