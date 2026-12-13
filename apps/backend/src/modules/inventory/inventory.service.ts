@@ -29,6 +29,7 @@ export class InventoryService {
   listIngredients(branchId: string) {
     return this.prisma.ingredient.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { name: 'asc' },
     });
   }
@@ -89,6 +90,7 @@ export class InventoryService {
   listSuppliers(branchId: string) {
     return this.prisma.supplier.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { name: 'asc' },
     });
   }
