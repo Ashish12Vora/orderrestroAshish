@@ -15,7 +15,7 @@ partially built, the note says what's missing.
 | Product/category grid | Shipped | Category tabs + search |
 | Product search | Shipped | |
 | Barcode scanning | Shipped | Keyboard-wedge scanner in POS (`lib/pos-scan.ts`): fast-burst code + Enter adds the matching menu item |
-| SKU support | Shipped | `sku` on MenuItem; POS search/scan matches SKU (and stock-ingredient SKU) |
+| SKU support | Partial | Field on MenuItem (API/import/POS scan); dashboard inputs pending |
 | Variants/sizes | Planned | No variant model on MenuItem |
 | Add-ons/modifiers | Shipped | Modifier groups + modifiers, min/max, defaults |
 | Combo/bundle products | Shipped | `ComboComponent`, combo builder UI; customer-choice combos with per-component quantities between a min/max total, snapshotted per line |
@@ -106,9 +106,9 @@ partially built, the note says what's missing.
 | Product descriptions | Shipped | |
 | Ingredients | Shipped | |
 | Allergens | Shipped | `allergens String[]` on MenuItem |
-| Dietary tags (Veg/Vegan/Jain/Gluten-free) | Partial | isVeg/isVegan/spiceLevel exist; no Jain/gluten-free flags |
+| Dietary tags (Veg/Vegan/Jain/Gluten-free) | Partial | isVeg/isVegan/isJain/isHalal/isGlutenFree + spiceLevel in schema/API/import; dashboard switches pending |
 | Spicy level | Shipped | |
-| Preparation time | Planned | |
+| Preparation time | Partial | prepTimeMinutes in schema/API/import; dashboard inputs pending |
 | Printer routing / Kitchen station routing | Shipped | `KitchenStation`, KOT split by station |
 | Time-based menu (breakfast/lunch/etc.) | Planned | `availableFrom`/`availableTo` is a daily window only, no named menu sets |
 | Seasonal / holiday menu | Planned | |
@@ -306,9 +306,9 @@ partially built, the note says what's missing.
 | Feature | Status | Note |
 |---|---|---|
 | Daily sales, today's revenue/orders | Shipped | Dashboard `GET /dashboard/summary`, `/trends` |
-| Sales by hour/day/category/product/employee/payment method | Planned | Only aggregate summary + trend exist, not these breakdowns |
-| Restaurant KPIs (AOV, covers, table turnover, food cost %, etc.) | Planned | |
-| Full reports catalog, exports (CSV/PDF/Excel), scheduled email | Planned | Explicitly Phase 7, not started |
+| Sales by hour/day/category/product/employee/payment method | Shipped | Reports catalog: peak-hours, sales-daily, sales-by-category, sales-by-item, staff-sales, payment-methods |
+| Restaurant KPIs (AOV, covers, table turnover, food cost %, etc.) | Partial | Table-turnover and food-cost reports shipped; broader KPI set partial |
+| Full reports catalog, exports (CSV/PDF/Excel), scheduled email | Shipped | Reports catalog with CSV/XLSX/PDF export and scheduled email delivery |
 | Sales forecasting / AI recommendations / anomaly detection | Planned | |
 
 ## 📈 Owner Dashboard
@@ -394,7 +394,7 @@ partially built, the note says what's missing.
 
 | Feature | Status | Note |
 |---|---|---|
-| Ledger, P&L, reconciliation | Partial | Accounting module (ledger service + calc + controller); report depth varies |
+| Ledger, P&L, reconciliation | Shipped | Accounting module: ledger journal, P&L, GST report, reconciliation, petty cash |
 
 ## 🇮🇳 India-Specific Features
 
@@ -427,13 +427,13 @@ partially built, the note says what's missing.
 
 ## Summary
 
-Rough counts across all categories (line-item granularity, not
-category granularity), re-audited 2026-12-10 against the codebase:
-**153 Shipped, ~29 Partial, ~87 Planned**
-out of ~270 line items in the pasted taxonomy.
+Rough counts across all 29 categories (line-item granularity, not
+category granularity), re-audited 2026-12-12 against the codebase:
+**155 Shipped, 31 Partial, 83 Planned**
+out of 269 line items in the pasted taxonomy.
 
 **Closest to complete (of the 10 core modules):**
-1. **Tables / Floor Plan** — full status lifecycle, reservations, waitlist, QR tokens, shape-aware icons; missing mainly the drag-to-reposition designer UI and table-level analytics (turnover, revenue/seat).
+1. **Tables / Floor Plan** — full status lifecycle, reservations, waitlist, QR tokens, shape-aware icons; missing mainly the drag-to-reposition designer UI and revenue-per-seat analytics (turnover reporting exists).
 2. **Purchasing** — core PO/GRN/supplier flow plus the full procurement-depth layer (quotations with price comparison, purchase requests, vendor invoices with payment tracking, supplier performance) shipped 2026-08-14; missing purchase returns, price-variance, and automatic reorder suggestions.
 3. **Kitchen / KDS** — status columns, timers, priority, stations, performance widget, sound alerts all real; missing per-station column view, expediter screen.
 4. **POS / Billing** — correct India tax model, discounts, tips, refunds, combos, merge, split bills and split payments (multiple tenders at checkout), and now direct-USB thermal printing alongside browser print; missing item-level discounts/notes, hold/draft orders, digital/WhatsApp receipts.
