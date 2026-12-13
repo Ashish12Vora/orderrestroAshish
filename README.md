@@ -34,6 +34,10 @@ Developed by [Raktim Ranjit](https://raktimranjit.com/)
 </p>
 
 <p align="center">
+  <a href="https://trendshift.io/repositories/320800?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-320800" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/320800" alt="Raktim94/orderrestro | Trendshift" width="250" height="55"/></a>
+</p>
+
+<p align="center">
   <img src="docs/assets/hero-animated.svg" alt="Nodedr OrderRestro: animated overview with an illustrative sample screen" width="100%">
 </p>
 
