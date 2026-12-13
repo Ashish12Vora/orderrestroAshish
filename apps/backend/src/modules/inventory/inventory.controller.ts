@@ -14,6 +14,7 @@ import { Throttle } from '@nestjs/throttler';
 import {
   goodsReceiptSchema,
   ingredientSchema,
+  ingredientUpdateSchema,
   purchaseOrderSchema,
   purchaseRequestSchema,
   setRecipeSchema,
@@ -24,6 +25,7 @@ import {
   supplierPaymentSchema,
   supplierQuotationSchema,
   supplierSchema,
+  supplierUpdateSchema,
   wasteLogSchema,
   purchaseOrderStatusSchema,
   purchaseRequestStatusSchema,
@@ -121,6 +123,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('ingredients/:id')
+  @UsePipes(new ZodValidationPipe(ingredientUpdateSchema))
   async updateIngredient(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -283,6 +286,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('suppliers/:id')
+  @UsePipes(new ZodValidationPipe(supplierUpdateSchema))
   async updateSupplier(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

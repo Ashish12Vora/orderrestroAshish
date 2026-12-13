@@ -19,37 +19,74 @@ export const unitConversionSchema = z.object({
   per: z.coerce.number().positive().max(1e9),
 });
 
+// The editable ingredient fields, WITHOUT defaults. Create and update both
+// build on this: create adds the defaults a new row needs, update only
+// validates what the caller actually sent. A shared schema with defaults
+// would silently reset fields to 0/[] on a PATCH that omits them.
+const ingredientFields = {
+  name: z.string().trim().min(1),
+  sku: z.string().trim().optional(),
+  unit: ingredientUnitSchema,
+  reorderLevel: z.coerce.number().nonnegative(),
+  isActive: z.boolean(),
+  // PURCHASED = raw material, PREPARED = finished product made in the kitchen.
+  kind: z.enum(["PURCHASED", "PREPARED"]),
+  category: z.string().trim().max(60).nullable().optional(),
+  storageLocation: z.string().trim().max(80).nullable().optional(),
+  purchaseUnit: ingredientUnitSchema.nullable().optional(),
+  conversions: z.array(unitConversionSchema).max(8),
+  // A waste entry larger than this (in the stock unit) waits for a manager. null = never.
+  wasteApprovalQty: z.coerce.number().positive().nullable().optional(),
+  // Stock to order back up to; blank = twice the minimum.
+  parLevel: z.coerce.number().positive().nullable().optional(),
+};
+
+// Two conversions to the same unit, or one matching the stock unit, would make
+// the quantity math ambiguous. Run on any state that carries both fields.
+function checkConversions(
+  v: { unit?: string; conversions?: { unit: string }[] },
+  ctx: z.RefinementCtx,
+) {
+  if (!v.conversions || !v.unit) return;
+  const seen = new Set<string>();
+  for (const [i, c] of v.conversions.entries()) {
+    if (c.unit === v.unit) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["conversions", i, "unit"],
+        message: "Same as the stock unit",
+      });
+    }
+    if (seen.has(c.unit)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["conversions", i, "unit"],
+        message: "Duplicate conversion",
+      });
+    }
+    seen.add(c.unit);
+  }
+}
+
 export const ingredientSchema = z
   .object({
-    name: z.string().trim().min(1),
-    sku: z.string().trim().optional(),
-    unit: ingredientUnitSchema,
-    reorderLevel: z.coerce.number().nonnegative().default(0),
-    isActive: z.boolean().default(true),
-    // PURCHASED = raw material, PREPARED = finished product made in the kitchen.
-    kind: z.enum(["PURCHASED", "PREPARED"]).default("PURCHASED"),
-    category: z.string().trim().max(60).nullable().optional(),
-    storageLocation: z.string().trim().max(80).nullable().optional(),
-    purchaseUnit: ingredientUnitSchema.nullable().optional(),
-    conversions: z.array(unitConversionSchema).max(8).default([]),
-    // A waste entry larger than this (in the stock unit) waits for a manager. null = never.
-    wasteApprovalQty: z.coerce.number().positive().nullable().optional(),
-    // Stock to order back up to; blank = twice the minimum.
-    parLevel: z.coerce.number().positive().nullable().optional(),
+    ...ingredientFields,
+    reorderLevel: ingredientFields.reorderLevel.default(0),
+    isActive: ingredientFields.isActive.default(true),
+    kind: ingredientFields.kind.default("PURCHASED"),
+    conversions: ingredientFields.conversions.default([]),
   })
-  .superRefine((v, ctx) => {
-    const seen = new Set<string>();
-    for (const [i, c] of v.conversions.entries()) {
-      if (c.unit === v.unit) {
-        ctx.addIssue({ code: "custom", path: ["conversions", i, "unit"], message: "Same as the stock unit" });
-      }
-      if (seen.has(c.unit)) {
-        ctx.addIssue({ code: "custom", path: ["conversions", i, "unit"], message: "Duplicate conversion" });
-      }
-      seen.add(c.unit);
-    }
-  });
+  .superRefine(checkConversions);
 export type IngredientDto = z.infer<typeof ingredientSchema>;
+
+// Only the fields a client may change. Prisma would otherwise accept any scalar
+// column (branchId, currentStock, costPerUnit) and let a PATCH move stock or a
+// row into another branch with no movement or audit trail behind it.
+export const ingredientUpdateSchema = z
+  .object(ingredientFields)
+  .partial()
+  .superRefine(checkConversions);
+export type IngredientUpdateDto = z.infer<typeof ingredientUpdateSchema>;
 
 export const stockAdjustmentSchema = z.object({
   quantity: z.coerce.number(), // signed: positive to add, negative to remove
@@ -95,6 +132,22 @@ export const supplierSchema = z.object({
   isActive: z.boolean().default(true),
 });
 export type SupplierDto = z.infer<typeof supplierSchema>;
+
+// Same reasoning as ingredientUpdateSchema: a PATCH may only touch these fields,
+// never branchId or any other scalar a client should not control.
+export const supplierUpdateSchema = z
+  .object({
+    name: z.string().min(1),
+    contactName: z.string().optional(),
+    phone: z.string().optional(),
+    email: z.string().email().optional(),
+    address: z.string().optional(),
+    gstNumber: z.string().optional(),
+    notes: z.string().optional(),
+    isActive: z.boolean(),
+  })
+  .partial();
+export type SupplierUpdateDto = z.infer<typeof supplierUpdateSchema>;
 
 export const purchaseOrderItemSchema = z.object({
   ingredientId: z.string(),

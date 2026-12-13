@@ -6,7 +6,9 @@ import {
 import type { Prisma } from '@prisma/client';
 import type {
   IngredientDto,
+  IngredientUpdateDto,
   SupplierDto,
+  SupplierUpdateDto,
   RecipeLineDto,
   MenuItemTrackingDto,
 } from '@estiasipos-restaurant/types';
@@ -48,10 +50,38 @@ export class InventoryService {
   async updateIngredient(
     branchId: string,
     id: string,
-    dto: Partial<IngredientDto>,
+    dto: IngredientUpdateDto,
   ) {
     await this.getIngredient(branchId, id);
-    return this.prisma.ingredient.update({ where: { id }, data: dto });
+    // Explicit allowlist, not `data: dto`. Prisma writes any scalar a caller
+    // puts in the object, so a raw spread let a PATCH set currentStock or
+    // costPerUnit directly (no StockMovement behind it) or move the row into
+    // another branch via branchId. Only the columns a client may edit survive.
+    const data: Prisma.IngredientUpdateInput = {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.sku !== undefined ? { sku: dto.sku } : {}),
+      ...(dto.unit !== undefined ? { unit: dto.unit } : {}),
+      ...(dto.reorderLevel !== undefined
+        ? { reorderLevel: dto.reorderLevel }
+        : {}),
+      ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      ...(dto.kind !== undefined ? { kind: dto.kind } : {}),
+      ...(dto.category !== undefined ? { category: dto.category } : {}),
+      ...(dto.storageLocation !== undefined
+        ? { storageLocation: dto.storageLocation }
+        : {}),
+      ...(dto.purchaseUnit !== undefined
+        ? { purchaseUnit: dto.purchaseUnit }
+        : {}),
+      ...(dto.conversions !== undefined
+        ? { conversions: dto.conversions }
+        : {}),
+      ...(dto.wasteApprovalQty !== undefined
+        ? { wasteApprovalQty: dto.wasteApprovalQty }
+        : {}),
+      ...(dto.parLevel !== undefined ? { parLevel: dto.parLevel } : {}),
+    };
+    return this.prisma.ingredient.update({ where: { id }, data });
   }
 
   async deleteIngredient(branchId: string, id: string) {
@@ -96,13 +126,23 @@ export class InventoryService {
     return this.prisma.supplier.create({ data: { ...dto, branchId } });
   }
 
-  async updateSupplier(
-    branchId: string,
-    id: string,
-    dto: Partial<SupplierDto>,
-  ) {
+  async updateSupplier(branchId: string, id: string, dto: SupplierUpdateDto) {
     await this.getSupplier(branchId, id);
-    return this.prisma.supplier.update({ where: { id }, data: dto });
+    // Same allowlist reasoning as updateIngredient: only contact fields, never
+    // branchId or another scalar the client should not control.
+    const data: Prisma.SupplierUpdateInput = {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.contactName !== undefined
+        ? { contactName: dto.contactName }
+        : {}),
+      ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+      ...(dto.email !== undefined ? { email: dto.email } : {}),
+      ...(dto.address !== undefined ? { address: dto.address } : {}),
+      ...(dto.gstNumber !== undefined ? { gstNumber: dto.gstNumber } : {}),
+      ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+      ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+    };
+    return this.prisma.supplier.update({ where: { id }, data });
   }
 
   async deleteSupplier(branchId: string, id: string) {
