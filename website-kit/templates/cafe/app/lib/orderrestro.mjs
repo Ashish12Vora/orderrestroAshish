@@ -50,7 +50,7 @@ export async function liveMenu() {
     if (!res.ok) return null;
     const m = await res.json();
     const out = new Map();
-    for (const c of m.categories) for (const i of c.items) out.set(i.name, { id: i.id, price: Number(i.price), paused: Boolean(i.pausedUntil && new Date(i.pausedUntil) > new Date()), description: i.description ?? null, isVegan: Boolean(i.isVegan), spiceLevel: i.spiceLevel ?? null, allergens: i.allergens ?? null, allergenInformation: i.allergenInformation ?? null, imageUrl: i.imageUrl ?? null });
+    for (const c of m.categories) for (const i of c.items) out.set(i.name, { id: i.id, price: Number(i.price), paused: Boolean(i.pausedUntil && new Date(i.pausedUntil) > new Date()), description: i.description ?? null, isVegan: Boolean(i.isVegan), spiceLevel: i.spiceLevel ?? null, allergens: i.allergens ?? null, allergenInformation: i.allergenInformation ?? null, imageUrl: i.imageUrl ?? null, modifierGroups: i.modifierGroups ?? null });
     return out;
   } catch { return null; }
 }
