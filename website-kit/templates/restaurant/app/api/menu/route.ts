@@ -25,6 +25,9 @@ type RawMenu = {
       availableTo?: string | null;
       imageUrl: string | null;
       pausedUntil?: string | null;
+      comboMinSelect?: number | null;
+      comboMaxSelect?: number | null;
+      comboComponents?: { componentItemId: string; componentItem: { name: string; isVeg: boolean } }[] | null;
       modifierGroups?: {
         id: string;
         name: string;
@@ -66,6 +69,9 @@ export async function GET() {
             availableFrom: i.availableFrom ?? null,
             availableTo: i.availableTo ?? null,
             imageUrl: i.imageUrl ?? null,
+            comboMinSelect: i.comboMinSelect ?? null,
+            comboMaxSelect: i.comboMaxSelect ?? null,
+            comboComponents: i.comboComponents ?? null,
             modifierGroups: i.modifierGroups ?? null,
           })),
         }))
