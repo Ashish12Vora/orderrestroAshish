@@ -297,6 +297,10 @@ export function CheckoutPanel({
       payments,
       allowPartial: plan.partial || !!splitGroupId || undefined,
       ...(splitGroupId ? { splitGroupId } : {}),
+      // Record which equal N-share arrangement a cash/UPI part-payment
+      // belonged to, so the next guest's card intent is priced on the shares
+      // still outstanding instead of the full balance.
+      ...(!splitGroupId && split > 1 ? { equalShareCount: split } : {}),
     };
     checkout.mutate(
       { orderId: order.id, dto: { ...dto, requestId: requestIdFor(dto) } },
@@ -792,7 +796,7 @@ export function CheckoutPanel({
               // Without saved groups the "Split between N" box still means
               // pay-one-share: pass N so the intent covers 1/N of the bill
               // instead of the whole balance (the 31-euro-instead-of-15.50 bug).
-              equalShareCount={!activeGroup && bill && !locked && split > 1 ? split : undefined}
+              equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
             />
           )}
           {method === "CARD" && remainingDue > 0 && branchId && (
@@ -800,7 +804,7 @@ export function CheckoutPanel({
               orderId={order.id}
               branchId={branchId}
               splitGroupId={activeGroup?.id}
-              equalShareCount={!activeGroup && bill && !locked && split > 1 ? split : undefined}
+              equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
             />
           )}
 

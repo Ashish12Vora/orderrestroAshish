@@ -2118,8 +2118,13 @@ export class OrdersService {
           // Which guest's share this money settled (null on an unsplit bill).
           splitGroupId: dto.splitGroupId ?? null,
           // Which equal N-share arrangement this payment belonged to (null
-          // outside the "Split between N" flow).
-          equalShareCount: dto.equalShareCount ?? null,
+          // outside the "Split between N" flow). A saved split group and an
+          // equal share are mutually exclusive; never tag both. Only the FIRST
+          // row is tagged: one checkout pays one share even when the guest
+          // hands over two tenders, and the count of tagged rows is what
+          // prices the next guest's intent.
+          equalShareCount:
+            dto.splitGroupId || i > 0 ? null : (dto.equalShareCount ?? null),
         }));
         if (giftCardApplied > 0) {
           paymentRows.push({

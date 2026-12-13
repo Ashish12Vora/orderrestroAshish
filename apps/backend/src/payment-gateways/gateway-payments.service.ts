@@ -232,7 +232,9 @@ export class GatewayPaymentsService {
         // be reused to settle the whole bill (or another guest) — that would
         // charge the wrong amount.
         splitGroupId: input.splitGroupId ?? null,
-        equalShareCount: input.equalShareCount ?? null,
+        equalShareCount: input.splitGroupId
+          ? null
+          : (input.equalShareCount ?? null),
         ...(cardPresent ? {} : { checkoutUrl: { not: null } }),
         createdAt: { gt: new Date(Date.now() - REUSE_WINDOW_MS) },
       },
@@ -252,7 +254,9 @@ export class GatewayPaymentsService {
         splitGroupId: input.splitGroupId ?? null,
         // Snapshot of the equal-share arrangement this intent belongs to; the
         // checkout that books it re-checks the outstanding share counts.
-        equalShareCount: input.equalShareCount ?? null,
+        equalShareCount: input.splitGroupId
+          ? null
+          : (input.equalShareCount ?? null),
         createdById: userId,
       },
     });
