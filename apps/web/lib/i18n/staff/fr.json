@@ -3997,5 +3997,8 @@
   "Confirm": "Confirmer",
   "Kitchen note": "Note de cuisine",
   "Kitchen note (optional)": "Note de cuisine (optionnel)",
-  "Kitchen note for {name}": "Note de cuisine pour {name}"
+  "Kitchen note for {name}": "Note de cuisine pour {name}",
+  "Reorder": "Réordonner",
+  "{count} item(s) loaded from order #{orderNumber}": "{count} article(s) chargé(s) de la commande #{orderNumber}",
+  "{count} item(s) are no longer available and were skipped": "{count} article(s) ne sont plus disponibles et ont été ignorés"
 }
