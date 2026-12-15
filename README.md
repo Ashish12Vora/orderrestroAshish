@@ -22,7 +22,7 @@ Billing with UPI QR payments, tables, kitchen display, reservations, inventory, 
 
 Powered by [SendLayer](https://sendlayer.com/?utm_source=orderrestro&utm_campaign=opensource-sponsorship)
 
-**[Live demo](https://orderrestro-demo.nodedrdev.com/demo)** · **[Website](https://orderrestro.nodedr.com/)** · **[Tutorial](./TUTORIAL.md)** · **[Case study](https://www.raktimranjit.com/projects/orderrestro)**
+**[Live demo](https://orderrestro-demo.nodedrdev.com/demo)** · **[Website](https://orderrestro.nodedr.com/)** · **[Tutorial](./TUTORIAL.md)** · **[Discussions](https://github.com/Raktim94/orderrestro/discussions)** · **[Case study](https://www.raktimranjit.com/projects/orderrestro)**
 
 <p align="center">
   <a href="https://orderrestro.nodedr.com/"><img src="https://img.shields.io/badge/Visit-orderrestro.nodedr.com-E0234E?style=for-the-badge" alt="Visit the OrderRestro website"></a>
@@ -43,6 +43,7 @@ Powered by [SendLayer](https://sendlayer.com/?utm_source=orderrestro&utm_campaig
 [Quick start](#quick-start) ·
 [Documentation](#documentation) ·
 [Contributing](#contributing) ·
+[Support](./SUPPORT.md) ·
 [Roadmap](./ROADMAP.md)
 
 </div>
