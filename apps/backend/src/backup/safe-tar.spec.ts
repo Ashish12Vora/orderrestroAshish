@@ -50,6 +50,19 @@ function build(entries: Entry[]): Buffer {
   return Buffer.concat(blocks);
 }
 
+// POSIX pax extended-header records are length-prefixed ("<len> key=value\n"),
+// where the length covers its own digits — a bare `path=` line is a different
+// (never-matching) format. Build real records so the validator's handling of
+// genuine pax archives is what the tests below pin down.
+function paxRecord(key: string, value: string): string {
+  const body = ` ${key}=${value}\n`;
+  let length = Buffer.byteLength(body) + 2;
+  while (Buffer.byteLength(`${length}${body}`) !== length) {
+    length = Buffer.byteLength(`${length}${body}`);
+  }
+  return `${length}${body}`;
+}
+
 let dir: string;
 let files: string[] = [];
 beforeEach(() => {
@@ -135,6 +148,90 @@ describe('assertSafeUploadsArchive', () => {
     ]);
     await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
       /corrupt header/,
+    );
+  });
+
+  // Extension records (pax 'x'/'g', GNU longname 'L', longlink 'K') are
+  // rejected wholesale: the validator never follows a pax path override or a
+  // longname record to a different name than the header it validated, and
+  // our own archives (short uuid filenames under uploads/) never need them.
+  it('refuses a pax extended header carrying a traversal path override', async () => {
+    const a = write(path.join(dir, 'pax-traversal.tar.gz'), [
+      {
+        name: 'uploads/paxheader',
+        type: 'x',
+        data: paxRecord('path', 'uploads/../../evil'),
+      },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /link or special/,
+    );
+  });
+
+  it('refuses a pax extended header even when its override path is safe', async () => {
+    const a = write(path.join(dir, 'pax-long.tar.gz'), [
+      {
+        name: 'uploads/paxheader',
+        type: 'x',
+        data: paxRecord('path', `uploads/sub/${'a'.repeat(120)}.png`),
+      },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /link or special/,
+    );
+  });
+
+  it('refuses a pax global header', async () => {
+    const a = write(path.join(dir, 'pax-global.tar.gz'), [
+      {
+        name: 'uploads/pax_global_header',
+        type: 'g',
+        data: paxRecord('comment', 'crafted'),
+      },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /link or special/,
+    );
+  });
+
+  it('refuses a GNU longname entry', async () => {
+    const a = write(path.join(dir, 'gnu-longname.tar.gz'), [
+      { name: '././@LongLink', type: 'L', data: 'uploads/../../evil\0' },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /unsafe path/,
+    );
+  });
+
+  it('refuses a GNU longlink entry', async () => {
+    const a = write(path.join(dir, 'gnu-longlink.tar.gz'), [
+      {
+        name: '././@LongLink',
+        type: 'K',
+        linkname: 'uploads/../../evil',
+      },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /unsafe path/,
+    );
+  });
+
+  it('refuses a pax header whose own name is unsafe', async () => {
+    const a = write(path.join(dir, 'pax-unsafe-name.tar.gz'), [
+      {
+        name: '../paxheader',
+        type: 'x',
+        data: paxRecord('path', 'uploads/ok.png'),
+      },
+      { name: 'uploads/a', data: 'x' },
+    ]);
+    await expect(assertSafeUploadsArchive(a, 'uploads')).rejects.toThrow(
+      /unsafe path/,
     );
   });
 });
