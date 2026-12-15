@@ -52,7 +52,7 @@ Powered by [SendLayer](https://sendlayer.com/?utm_source=orderrestro&utm_campaig
 
 ## Thank you
 
-OrderRestro was named Trendshift's **Repository of the Day**. That recognition belongs to the people who built and shared it.
+OrderRestro belongs to the people who built and shared it.
 
 - **Contributors.** Every pull request, translation, bug report and review shaped this release. See [CONTRIBUTORS.md](./CONTRIBUTORS.md).
 - **Everyone who starred the repository.** A star is how the next restaurant owner finds a free alternative to paid POS software.
