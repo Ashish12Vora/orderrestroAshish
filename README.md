@@ -10,7 +10,7 @@
 
 Billing with UPI QR payments, tables, kitchen display, reservations, inventory, staff attendance and payroll, accounting, reports, loyalty and multi-branch control. Built for dine-in, takeaway, delivery and kitchen operations, and designed to run on your own server.
 
-Designed and built by **[Raktim Ranjit](https://raktimranjit.com/)** · [raktimranjit.com](https://raktimranjit.com/)
+Designed, built and maintained by **[Raktim Ranjit](https://raktimranjit.com/)**
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](package.json)
