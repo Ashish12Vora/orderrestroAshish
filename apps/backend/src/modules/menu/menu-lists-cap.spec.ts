@@ -6,6 +6,7 @@ function buildService() {
     kitchenStation: { findMany: jest.fn().mockResolvedValue([]) },
     branchCourse: { findMany: jest.fn().mockResolvedValue([]) },
     menuItem: { findMany: jest.fn().mockResolvedValue([]) },
+    modifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new MenuService(
     prisma as never,
@@ -45,6 +46,14 @@ describe('MenuService list caps', () => {
     const { service, prisma } = buildService();
     await service.listItems('b1');
     expect(prisma.menuItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 500 }),
+    );
+  });
+
+  it('caps modifier groups at 500 rows', async () => {
+    const { service, prisma } = buildService();
+    await service.listModifierGroups('b1');
+    expect(prisma.modifierGroup.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 500 }),
     );
   });

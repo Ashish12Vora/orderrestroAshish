@@ -496,6 +496,7 @@ export class MenuService {
     return this.prisma.modifierGroup.findMany({
       where: { branchId },
       orderBy: { name: 'asc' },
+      take: 500,
       include: ACTIVE_MODIFIERS,
     });
   }
