@@ -47,6 +47,8 @@ overrides:
   zod: ^4.6.6
   body-parser: ^2.4.0
 allowBuilds:
+  # jest-haste-map 30.5 optionally uses it; the prebuilt binary is enough, so its install script stays off.
+  '@parcel/watcher': false
   '@prisma/client': true
   '@prisma/engines': true
   '@scarf/scarf': true

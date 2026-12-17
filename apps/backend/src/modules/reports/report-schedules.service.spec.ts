@@ -108,7 +108,7 @@ describe('ReportSchedulesService.deliver permission reauthorization', () => {
   it('skips delivery when no active user holds the required permission', async () => {
     const { svc, reports } = build([['reports.access']]);
     await expect(
-      svc.deliver(schedule('table-turnover') as never, '2026-12-11'),
+      svc.deliver(schedule('table-turnover'), '2026-12-11'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(reports.run).not.toHaveBeenCalled();
   });
