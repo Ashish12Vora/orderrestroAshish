@@ -4017,5 +4017,18 @@
   "Extra hot": "Molto piccante",
   "Cost price": "Prezzo di costo",
   "SKU": "SKU",
-  "Barcode": "Codice a barre"
+  "Barcode": "Codice a barre",
+  "Could not delete the item": "Impossibile eliminare l’articolo",
+  "Cost must be zero or more.": "Il costo deve essere zero o maggiore.",
+  "{name} updated": "{name} aggiornato",
+  "Could not save the item": "Impossibile salvare l’articolo",
+  "Edit {name}": "Modifica {name}",
+  "Cost per {unit}": "Costo per {unit}",
+  "Changing the unit keeps the quantity number as it is ({qty}) and only relabels it. Adjust the stock afterwards if the amount should change.": "Cambiare l’unità mantiene il numero della quantità così com’è ({qty}) e ne cambia solo l’etichetta. Regola poi la giacenza se la quantità deve cambiare.",
+  "Open full dedicated page": "Apri la pagina completa",
+  "Clear conversation": "Cancella la conversazione",
+  "Attach photo or file": "Allega foto o file",
+  "Voice order dictation": "Dettatura vocale dell’ordine",
+  "Stop response": "Interrompi la risposta",
+  "Send prompt": "Invia messaggio"
 }
