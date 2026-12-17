@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
+import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useManagedOrders } from "@/hooks/use-orders";
 import { openEntity } from "@/lib/entity-events";
@@ -135,6 +136,7 @@ function TableStatusRow({
 export default function DashboardPage() {
   const { branchId } = useBranch();
   const { t } = useI18n();
+  const fmt = useStaffFormat();
   const { data, isLoading } = useDashboardSummary(branchId);
   const { data: prefsData } = useDashboardPrefs();
   const prefs = prefsData ?? DEFAULT_DASHBOARD_PREFS;
@@ -146,7 +148,7 @@ export default function DashboardPage() {
   const realtime = useRealtimeState();
   const [now] = useState(() => new Date());
   const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting = hour < 12 ? t("greeting.morning") : hour < 17 ? t("greeting.afternoon") : t("greeting.evening");
   const firstName = (me?.user?.name ?? "").trim().split(/\s+/)[0];
   const today = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
@@ -245,8 +247,8 @@ export default function DashboardPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            label="Today's Revenue"
-            value={formatCurrency(data.todayRevenue)}
+            label={t("dashboard.kpi.todayRevenue")}
+            value={fmt.currency(data.todayRevenue)}
             icon={Wallet}
             accent="success"
             href="/reports"
@@ -254,19 +256,19 @@ export default function DashboardPage() {
             className="sm:col-span-2 lg:col-span-1"
           />
           <StatCard
-            label="Today's Orders"
+            label={t("dashboard.kpi.todayOrders")}
             value={String(data.todayOrders)}
             icon={ReceiptText}
             href="/orders?tab=history"
           />
           <StatCard
-            label="Occupied Tables"
+            label={t("dashboard.kpi.occupiedTables")}
             value={`${data.tables.occupied} / ${data.tables.available + data.tables.occupied + data.tables.reserved + data.tables.cleaning}`}
             icon={ClipboardList}
             href="/tables"
           />
           <StatCard
-            label="Kitchen Queue"
+            label={t("dashboard.kpi.kitchenQueue")}
             value={String(
               data.kitchenQueue.new + data.kitchenQueue.accepted + data.kitchenQueue.preparing,
             )}
@@ -282,11 +284,11 @@ export default function DashboardPage() {
         <div {...slot("top", "attention", "grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5")}>
           <StatCard
             size="compact"
-            label="Pending payments"
+            label={t("dashboard.kpi.pendingPayments")}
             value={
               data.pendingPayments.count === 0
                 ? "0"
-                : `${data.pendingPayments.count} (${formatCurrency(data.pendingPayments.balance)})`
+                : `${data.pendingPayments.count} (${fmt.currency(data.pendingPayments.balance)})`
             }
             icon={HandCoins}
             accent={data.pendingPayments.count > 0 ? "warning" : undefined}
@@ -295,7 +297,7 @@ export default function DashboardPage() {
           {data.lowStock !== null && (
             <StatCard
               size="compact"
-              label="Low stock items"
+              label={t("dashboard.kpi.lowStockItems")}
               value={String(data.lowStock)}
               icon={AlertTriangle}
               accent={data.lowStock > 0 ? "warning" : undefined}
@@ -303,15 +305,15 @@ export default function DashboardPage() {
             />
           )}
           {data.customers !== null && (
-            <StatCard size="compact" label="Active customers" value={String(data.customers)} icon={Users} href="/customers" />
+            <StatCard size="compact" label={t("dashboard.kpi.activeCustomers")} value={String(data.customers)} icon={Users} href="/customers" />
           )}
           {data.employees !== null && (
-            <StatCard size="compact" label="Active team" value={String(data.employees)} icon={UserRound} href="/team" />
+            <StatCard size="compact" label={t("dashboard.kpi.activeTeam")} value={String(data.employees)} icon={UserRound} href="/team" />
           )}
           {data.unpaidPayrollRuns !== null && (
             <StatCard
               size="compact"
-              label="Payroll pending"
+              label={t("dashboard.kpi.payrollPending")}
               value={String(data.unpaidPayrollRuns)}
               icon={Wallet}
               accent={data.unpaidPayrollRuns > 0 ? "warning" : undefined}
@@ -322,25 +324,25 @@ export default function DashboardPage() {
       )}
 
       <div {...slot("top", "charts", "grid grid-cols-1 items-start gap-4 lg:grid-cols-2")}>
-        <TrendChart
-          title={`Revenue — last ${prefs.trendDays} days`}
+                <TrendChart
+          title={t("dashboard.reports.revenueChartTitle", { trendDays: prefs.trendDays })}
           icon={TrendingUp}
           data={trends?.revenue ?? []}
           valueKey="amount"
           color="var(--success)"
           valueFormatter={(v) => formatCurrency(v)}
           isLoading={trendsLoading}
-          emptyMessage={`No paid orders in the last ${prefs.trendDays} days yet.`}
+          emptyMessage={t("dashboard.reports.revenueChartEmpty", { trendDays: prefs.trendDays })}
         />
         <TrendChart
-          title={`Food waste cost — last ${prefs.trendDays} days`}
+          title={t("dashboard.reports.foodWasteChartTitle", { trendDays: prefs.trendDays })}
           icon={Trash2}
           data={trends?.waste ?? []}
           valueKey="cost"
           color="var(--warning)"
           valueFormatter={(v) => formatCurrency(v)}
           isLoading={trendsLoading}
-          emptyMessage={`No waste logged in the last ${prefs.trendDays} days — nice.`}
+          emptyMessage={t("dashboard.reports.foodWasteChartEmpty", { trendDays: prefs.trendDays })}
         />
       </div>
 
@@ -354,10 +356,10 @@ export default function DashboardPage() {
           </div>
           {data && (
             <div className="flex flex-col divide-y divide-border/60">
-              <TableStatusRow label="Available" count={data.tables.available} dotClass="bg-success" href="/tables" />
-              <TableStatusRow label="Occupied" count={data.tables.occupied} dotClass="bg-primary" href="/tables" />
-              <TableStatusRow label="Reserved" count={data.tables.reserved} dotClass="bg-warning" href="/tables" />
-              <TableStatusRow label="Cleaning" count={data.tables.cleaning} dotClass="bg-muted-foreground" href="/tables" />
+              <TableStatusRow label={t("dashboard.tables.available")} count={data.tables.available} dotClass="bg-success" href="/tables" />
+              <TableStatusRow label={t("dashboard.tables.occupied")} count={data.tables.occupied} dotClass="bg-primary" href="/tables" />
+              <TableStatusRow label={t("dashboard.tables.reserved")} count={data.tables.reserved} dotClass="bg-warning" href="/tables" />
+              <TableStatusRow label={t("dashboard.tables.cleaning")} count={data.tables.cleaning} dotClass="bg-muted-foreground" href="/tables" />
             </div>
           )}
         </Card>
@@ -374,10 +376,10 @@ export default function DashboardPage() {
           </div>
           {data && (
             <div className="flex flex-col divide-y divide-border/60">
-              <TableStatusRow label="New incoming" count={data.kitchenQueue.new} dotClass="bg-primary" href="/kds" />
-              <TableStatusRow label="Accepted" count={data.kitchenQueue.accepted} dotClass="bg-warning" href="/kds" />
-              <TableStatusRow label="Preparing" count={data.kitchenQueue.preparing} dotClass="bg-warning" href="/kds" />
-              <TableStatusRow label="Ready for pickup" count={data.kitchenQueue.ready} dotClass="bg-success" href="/kds" />
+              <TableStatusRow label={t("dashboard.kds.newIncoming")} count={data.kitchenQueue.new} dotClass="bg-primary" href="/kds" />
+              <TableStatusRow label={t("dashboard.kds.accepted")} count={data.kitchenQueue.accepted} dotClass="bg-warning" href="/kds" />
+              <TableStatusRow label={t("dashboard.kds.preparing")} count={data.kitchenQueue.preparing} dotClass="bg-warning" href="/kds" />
+              <TableStatusRow label={t("dashboard.kds.readyForPickup")} count={data.kitchenQueue.ready} dotClass="bg-success" href="/kds" />
             </div>
           )}
         </Card>
@@ -415,7 +417,7 @@ export default function DashboardPage() {
                           isOnline && "border-primary/20 bg-primary/10 text-primary",
                         )}
                       >
-                        {order.type.replace("_", " ")}
+                        {t(`order.type.${order.type}`)}
                       </Badge>
                     </div>
                     <span className="font-bold tabular-nums text-foreground">
