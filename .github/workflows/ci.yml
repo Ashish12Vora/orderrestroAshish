@@ -177,17 +177,9 @@ jobs:
         run: |
           for f in $(grep -rhoE 'process\.env\.[A-Z0-9_]+_E2E' test src | sed 's/process.env.//' | sort -u); do export "$f=1"; done
           export JWT_SECRET="$(openssl rand -hex 32)"
-          set +e
-          jest_output=$(pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000 2>&1)
-          jest_exit=$?
-          echo "$jest_output"
-          # Fail if no tests actually ran (all suites silently skipped due to no matching flags)
-          if echo "$jest_output" | grep -q "Tests: *0 pass"; then
-            echo "::error::E2E suite skipped entirely - no tests ran. Check *_E2E env flag export."
-            exit 1
-          fi
-          if [ "$jest_exit" -ne 0 ]; then exit "$jest_exit"; fi
-          set -e
+          pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000 --json --outputFile="$RUNNER_TEMP/e2e.json"
+          # Fail if the suites silently skipped everything (a missing *_E2E flag export).
+          node -e 'const r=require(process.argv[1]);if(!r.numPassedTests){console.error("::error::E2E ran "+r.numTotalTests+" tests, 0 passed (all skipped?). Check *_E2E env flag export.");process.exit(1)}console.log("e2e passed:",r.numPassedTests,"skipped:",r.numPendingTests)' "$RUNNER_TEMP/e2e.json"
 
   mobile-offline-layer:
     name: mobile-offline-layer
