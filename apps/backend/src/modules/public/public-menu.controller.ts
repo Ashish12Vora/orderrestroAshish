@@ -27,6 +27,9 @@ import { PublicMenuService } from './public-menu.service';
 export class PublicMenuController {
   constructor(private readonly publicMenuService: PublicMenuService) {}
 
+  // Unauthenticated and returns the full menu — rate limit it like other
+  // public GET endpoints so it can't be scraped at high volume.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken')
   getMenu(@Param('qrToken') qrToken: string) {
     return this.publicMenuService.getMenuByQrToken(qrToken);
@@ -119,6 +122,7 @@ export class PublicMenuController {
     );
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken/session')
   sessionState(
     @Param('qrToken') qrToken: string,
@@ -147,6 +151,7 @@ export class PublicMenuController {
     );
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken/status')
   getStatus(
     @Req() req: Request,
