@@ -83,6 +83,7 @@ export class ReservationsService {
         },
       },
       orderBy: { reservedAt: 'asc' },
+      take: 500,
     });
   }
 
