@@ -18,7 +18,7 @@
     "@hookform/resolvers": "^3.10.0",
     "@nodedr-restaurant/types": "workspace:*",
     "@radix-ui/react-collapsible": "^1.2.1",
-    "@tanstack/react-query": "^5.101.4",
+    "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-table": "^8.21.3",
     "ai": "^7.0.172",
     "class-variance-authority": "^0.7.1",
