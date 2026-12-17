@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type {
   IngredientDto,
   SupplierDto,
@@ -49,9 +49,21 @@ export class InventoryService {
   async updateIngredient(
     branchId: string,
     id: string,
-    dto: Partial<IngredientDto>,
+    dto: Partial<IngredientDto> & { costPerUnit?: number },
   ) {
-    await this.getIngredient(branchId, id);
+    const current = await this.getIngredient(branchId, id);
+    // A name must stay unique within the branch: say so instead of a raw 500.
+    if (dto.name && dto.name !== current.name) {
+      const clash = await this.prisma.ingredient.findFirst({
+        where: { branchId, name: dto.name, NOT: { id } },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new BadRequestException(
+          'Another stock item already has that name',
+        );
+      }
+    }
     return this.prisma.ingredient.update({ where: { id }, data: dto });
   }
 
@@ -74,7 +86,20 @@ export class InventoryService {
         'Ingredient is used in a menu item recipe — remove it from every recipe first',
       );
     }
-    await this.prisma.ingredient.delete({ where: { id } });
+    try {
+      await this.prisma.ingredient.delete({ where: { id } });
+    } catch (err) {
+      // Stock history, purchases or production still point at this item.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2003'
+      ) {
+        throw new BadRequestException(
+          'This item has stock history, purchases or production on record — deactivate it instead of deleting',
+        );
+      }
+      throw err;
+    }
     return { ok: true };
   }
 

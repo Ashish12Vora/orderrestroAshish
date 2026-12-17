@@ -170,7 +170,7 @@ function InventoryView() {
                         <TableCell className="text-right tabular-nums text-muted-foreground">{i.reorderLevel}</TableCell>
                         {showValue && <TableCell className="text-right tabular-nums">{fmt.currency(i.costPerUnit)}</TableCell>}
                         {showValue && <TableCell className="text-right tabular-nums">{fmt.currency(Number(i.currentStock) * Number(i.costPerUnit))}</TableCell>}
-                        <TableCell><AdjustStockDialog branchId={branchId} ingredient={i} /></TableCell>
+                        <TableCell><div className="flex justify-end gap-2"><AddIngredientDialog branchId={branchId} ingredient={i} /><AdjustStockDialog branchId={branchId} ingredient={i} /></div></TableCell>
                       </TableRow>
                     );
                   })}

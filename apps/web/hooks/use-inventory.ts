@@ -32,6 +32,8 @@ export interface Ingredient {
   category?: string | null;
   storageLocation?: string | null;
   parLevel?: string | null;
+  wasteApprovalQty?: string | null;
+  conversions?: { unit: IngredientUnit; per: number | string }[];
   unit: IngredientUnit;
   reorderLevel: string;
   currentStock: string;
@@ -227,8 +229,16 @@ export function useCreateIngredient(branchId: string | null) {
 export function useUpdateIngredient(branchId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: Partial<IngredientDto> }) =>
+    mutationFn: ({ id, dto }: { id: string; dto: Partial<Omit<IngredientDto, "sku">> & { sku?: string | null; costPerUnit?: number } }) =>
       api.patch<Ingredient>(`/inventory/ingredients/${id}?branchId=${branchId}`, dto),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inventory", "ingredients", branchId] }),
+  });
+}
+
+export function useDeleteIngredient(branchId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<{ ok: true }>(`/inventory/ingredients/${id}?branchId=${branchId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["inventory", "ingredients", branchId] }),
   });
 }

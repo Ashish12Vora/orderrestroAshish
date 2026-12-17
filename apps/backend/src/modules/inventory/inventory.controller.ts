@@ -13,6 +13,7 @@ import { ApiTags } from '@nestjs/swagger';
 import {
   goodsReceiptSchema,
   ingredientSchema,
+  ingredientUpdateSchema,
   purchaseOrderSchema,
   purchaseRequestSchema,
   setRecipeSchema,
@@ -114,7 +115,7 @@ export class InventoryController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body(new ZodValidationPipe(ingredientUpdateSchema)) body: unknown,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.inventoryService.updateIngredient(branchId, id, body as never);
