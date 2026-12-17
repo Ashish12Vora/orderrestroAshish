@@ -257,6 +257,10 @@ export class HrController {
   @Auth('staff.manage')
   @Get('payroll/:id/export.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
+  // F12 (BSI-BUGHUNT-2026-12-17): salary data must not sit in shared proxy
+  // or browser caches — same header the public bill controller already uses
+  // for money-adjacent responses.
+  @Header('Cache-Control', 'no-store')
   async exportCsv(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,

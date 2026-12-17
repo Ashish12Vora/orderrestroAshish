@@ -225,6 +225,12 @@ export class BackupService {
    * days later when the scheduled backup silently fails.
    */
   async setConfig(user: SessionUser, dto: SetBackupConfigDto) {
+    // F11 (BSI-BUGHUNT-2026-12-17): the S3 destination receives full instance
+    // dumps — every tenant's data — so pointing it elsewhere is an
+    // exfiltration-class change with the same blast radius as a restore.
+    // Same hardcoded owner re-check requireOwner() applies to restore, per
+    // that endpoint's own comment (infra-level change, single hard check).
+    this.requireOwner(user);
     const candidate: EffectiveConfig = {
       endpoint: dto.endpoint,
       bucket: dto.bucket,

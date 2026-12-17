@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { InstanceAuth } from '../common/decorators/instance-auth.decorator';
 import { SyncKeyGuard } from './sync-key.guard';
 import { SyncChange, SyncService } from './sync.service';
@@ -17,6 +18,11 @@ import { SyncChange, SyncService } from './sync.service';
 @ApiTags('sync')
 @Controller('v1/sync-peer')
 @UseGuards(SyncKeyGuard)
+// F12 (BSI-BUGHUNT-2026-12-17): the peer guard reads sync state from the DB on
+// every request, so the endpoint class needs a throttle like every other
+// key-route — generous enough for real replication traffic, tight enough to
+// make key-guessing and DB-amplification pointless.
+@Throttle({ default: { limit: 60, ttl: 60_000 } })
 export class SyncPeerController {
   constructor(private readonly sync: SyncService) {}
 

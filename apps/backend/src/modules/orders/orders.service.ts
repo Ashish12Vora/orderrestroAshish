@@ -2908,6 +2908,23 @@ export class OrdersService {
         where: { id: orderId },
         data: { updatedAt: new Date() },
       });
+      // F9 (BSI-BUGHUNT-2026-12-17): re-read the order and the collected
+      // payments INSIDE the lock. Before, refundable used the pre-transaction
+      // totalAmount and never counted payment rows, so a partial-payment
+      // checkout committing right after our pre-read (or a paid-order
+      // top-up path) could leave refunded + paid > collected. The bump above
+      // serializes writers; reading here sees their committed state.
+      const fresh = await tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { totalAmount: true },
+      });
+      const paid = await tx.payment.aggregate({
+        where: { orderId },
+        _sum: { amount: true },
+      });
+      const collected = round2(
+        Math.min(Number(fresh.totalAmount), Number(paid._sum.amount ?? 0)),
+      );
       const refunds = await tx.refund.findMany({ where: { orderId } });
       const alreadyRefunded = round2(
         refunds.reduce((sum, r) => sum + Number(r.amount), 0),
@@ -2934,9 +2951,7 @@ export class OrdersService {
           0,
         ),
       );
-      const refundable = round2(
-        Number(order.totalAmount) - alreadyRefunded - held,
-      );
+      const refundable = round2(collected - alreadyRefunded - held);
       if (dto.amount > refundable) {
         throw new BadRequestException(
           `Cannot refund ${dto.amount} — only ${refundable} remains refundable on this order`,

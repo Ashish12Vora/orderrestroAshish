@@ -73,6 +73,10 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('categories/:id')
+  // F12 (BSI-BUGHUNT-2026-12-17): the PATCH routes spread @Body() straight
+  // into prisma update data — unknown keys reached the write. .partial() keeps
+  // every field optional while still validating types/ranges on the wire.
+  @UsePipes(new ZodValidationPipe(menuCategorySchema.partial()))
   async updateCategory(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -190,6 +194,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('items/:id')
+  @UsePipes(new ZodValidationPipe(menuItemSchema.partial()))
   async updateItem(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -237,6 +242,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('modifier-groups/:id')
+  @UsePipes(new ZodValidationPipe(modifierGroupSchema.partial()))
   async updateModifierGroup(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

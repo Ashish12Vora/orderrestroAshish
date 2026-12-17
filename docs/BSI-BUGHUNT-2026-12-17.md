@@ -51,6 +51,13 @@ Code-Audit mit BSI-Grundschutz-Traceability (keine Schutzbedarfsfeststellung, ke
 - `ordersWithRecords`-Lücke (Refund ohne Chain-Link, Order-Delete) ist real, wurde in den LOW-Batch gesteckt.
 - NFC-Tap-Pfad, Tables-Modul, WebSocket-Tenancy, VeriFactu-Kettennummerierung (advisory lock + shared counter): als **sauber** verifiziert.
 
+## Policy-Befunde (Owner-Entscheid, nicht im Code-Batch fixiert)
+
+- **Cross-Branch-Zuordnung (F10, MEDIUM `branch-access.service.ts`)**: `UserBranch` wird nur beim Signup (OWNER + erster Branch) befüllt — es existiert keine Zuweisungs-Infrastruktur für Staff oder später angelegte Branches. Ein harter per-Branch-Check in `assertAccess` würde legitime Nutzer aussperren. Varianten: (a) Check nur für Rollen ≠ OWNER + Zuweisungs-UI, (b) `UserBranch` bei Signup ALLE Branches zuordnen und Check für alle, (c) Status quo dokumentiert lassen. Empfehlung: (a). **Nicht implementiert — Entscheidung offen.**
+- **bulk-price Confirmation (MEDIUM `menu.controller.ts`)**: Route hat Zod-Pipe, braucht aber nur `menu.manage`; ein Confirmation-Token/Pflicht-`preview` für non-preview-Runs ist Produktentscheid. **Nicht implementiert — Entscheidung offen.**
+- **DemoGuard Allowlist statt Denylist (MEDIUM `demo/demo.module.ts`)**: Refactor ist Produktentscheid (welche Pfade in der Demo erlaubt bleiben; Bearer-Keys umgehen die Cookie-basierte Middleware). **Nicht implementiert — Entscheidung offen.**
+- **SYNC_API_KEY Encryption-at-rest (MEDIUM `sync_state.apiKey`)**: Hashing unmöglich (Server braucht den Key), Encryption braucht Instanz-Secret-Mechanismus. **Nicht implementiert — Entscheidung offen.**
+
 ## Tag-Verification
 
 - APP.3.1 = "Web-Anwendungen", ORP.4 = "Identitäts- und Berechtigungsmanagement", CON.2 = "Datenschutz" (nicht Architektur!), DER.1 = Konzepte und Vorgehensweisen, OPS.1.1.3 = "Überwachung und Dokumentation der Systeme" — Titel gegen eigenen Wissensstand bestätigt, nicht gegen Original-Compendium-Quelle; alle nicht explizit geprüften Tags sind unverifiziert.

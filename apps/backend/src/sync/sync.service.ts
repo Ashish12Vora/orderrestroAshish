@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertSyncUrl, assertSyncUrlResolves } from './sync-url';
+import { assertSyncUrl, syncFetch } from './sync-url';
 
 export interface SyncChange {
   seq?: string;
@@ -327,9 +327,11 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     // private addresses (encoded literals like https://2130706433 arrive as
     // IP literals and are refused by the string rules). The stored URL is
     // re-checked every call in case it was tampered with after saving.
+    // F8: redirects are followed manually through syncFetch, so every hop
+    // re-passes both guards — a 3xx to a private address is refused instead
+    // of being silently followed by fetch's auto-redirect.
     const base = assertSyncUrl(s.serverUrl.replace(/\/+$/, ''));
-    await assertSyncUrlResolves(base);
-    const res = await fetch(`${base}/api/v1/sync-peer/${path}`, {
+    const res = await syncFetch(`${base}/api/v1/sync-peer/${path}`, {
       ...init,
       headers: {
         'content-type': 'application/json',

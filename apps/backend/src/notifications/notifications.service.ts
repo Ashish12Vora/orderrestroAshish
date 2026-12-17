@@ -76,9 +76,19 @@ export class NotificationsService {
     permissionKey: string,
     payload: NotifyPayload,
   ) {
+    // F12 (BSI-BUGHUNT-2026-12-17): resolve the branch's restaurant and pin
+    // recipients to it. Before, recipients were chosen purely by UserBranch +
+    // permission; a user mis-assigned a branch row of another restaurant
+    // would receive this branch's notifications (cross-tenant leak).
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { restaurantId: true },
+    });
+    if (!branch) return;
     const recipients = await this.prisma.user.findMany({
       where: {
         isActive: true,
+        restaurantId: branch.restaurantId,
         branches: { some: { branchId } },
         role: {
           permissions: { some: { permission: { key: permissionKey } } },

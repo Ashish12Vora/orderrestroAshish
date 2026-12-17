@@ -72,3 +72,38 @@ export async function assertSyncUrlResolves(
       'The server address must be public; internal addresses are not allowed.',
     );
 }
+
+/**
+ * Guarded fetch for client->server sync calls (BSI-BUGHUNT-2026-12-17 F8).
+ * fetch() follows 3xx redirects and resolves DNS again for each hop, so a
+ * sync server could redirect to a private address (or a rebinding DNS name
+ * could be re-answered internally) after the pre-flight checks passed.
+ * Redirects are therefore handled manually: every hop must re-pass BOTH
+ * guards before the next request goes out. Residual gap: the connect-level
+ * DNS resolution itself is still the platform's — closed for redirects and
+ * re-checked per call, which is the practical attack surface for a stored,
+ * operator-typed URL.
+ */
+export async function syncFetch(
+  url: string,
+  init: RequestInit = {},
+  maxRedirects = 3,
+): Promise<Response> {
+  let current = url;
+  for (let hop = 0; ; hop++) {
+    assertSyncUrl(current);
+    await assertSyncUrlResolves(current);
+    const res = await fetch(current, {
+      ...init,
+      redirect: 'manual',
+    });
+    if (res.status < 300 || res.status >= 400 || maxRedirects === 0) return res;
+    const location = res.headers.get('location');
+    if (!location) return res;
+    if (hop >= maxRedirects)
+      throw new BadRequestException(
+        'The sync server redirected too many times.',
+      );
+    current = new URL(location, current).toString();
+  }
+}
