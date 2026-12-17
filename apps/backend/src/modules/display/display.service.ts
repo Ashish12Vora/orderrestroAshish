@@ -25,6 +25,7 @@ export class DisplayService {
     return this.prisma.displayTerminal.findMany({
       where: { branchId },
       orderBy: { name: 'asc' },
+      take: 500,
     });
   }
 
@@ -92,6 +93,7 @@ export class DisplayService {
     return this.prisma.displayAd.findMany({
       where: { branchId },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      take: 500,
     });
   }
 
