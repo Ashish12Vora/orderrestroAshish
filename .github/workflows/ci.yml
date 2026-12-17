@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-workspace
         with: { generate: 'true' }
       - name: Dependency audit (production)
@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-workspace
         with: { generate: 'true' }
       - name: Backend build + runtime dependency check
@@ -158,7 +158,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:ci@localhost:5432/orr
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-workspace
         with: { generate: 'true' }
       - name: Migrations, first-run setup test and seed
@@ -186,8 +186,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: node --test mobile/www/pos/lib/*.test.mjs updater/*.test.mjs
       # Real-IndexedDB regressions (numbering counters, retry-safe stock, backups) run in the runner's Chrome.

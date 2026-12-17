@@ -39,9 +39,9 @@ updates:
       backend-deps:
         patterns:
           - "*"
-    exclude:
+    ignore:
       - dependency-name: "@prisma/*"
-        versions: [">= 7.0.0"]
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "backend"
