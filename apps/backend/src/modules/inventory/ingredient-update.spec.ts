@@ -2,9 +2,9 @@ import { ingredientUpdateSchema } from '@nodedr-restaurant/types';
 
 describe('ingredientUpdateSchema', () => {
   it('leaves omitted fields out instead of resetting them to defaults', () => {
-    expect(ingredientUpdateSchema.parse({ storageLocation: 'Freezer' })).toEqual(
-      { storageLocation: 'Freezer' },
-    );
+    expect(
+      ingredientUpdateSchema.parse({ storageLocation: 'Freezer' }),
+    ).toEqual({ storageLocation: 'Freezer' });
   });
 
   it('accepts location, cost and unit changes', () => {
@@ -18,8 +18,12 @@ describe('ingredientUpdateSchema', () => {
   });
 
   it('rejects fields a client must not set (stock, branch)', () => {
-    expect(ingredientUpdateSchema.safeParse({ currentStock: 999 }).success).toBe(false);
-    expect(ingredientUpdateSchema.safeParse({ branchId: 'x' }).success).toBe(false);
+    expect(
+      ingredientUpdateSchema.safeParse({ currentStock: 999 }).success,
+    ).toBe(false);
+    expect(ingredientUpdateSchema.safeParse({ branchId: 'x' }).success).toBe(
+      false,
+    );
   });
 
   it('rejects a conversion equal to the new stock unit', () => {

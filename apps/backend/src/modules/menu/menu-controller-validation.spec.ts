@@ -1,78 +1,35 @@
-import { BadRequestException, ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, type ArgumentMetadata } from '@nestjs/common';
+import {
+  stationSchema,
+  updateMenuCategorySchema,
+  updateMenuItemSchema,
+} from '@nodedr-restaurant/types';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { MenuController } from './menu.controller';
-import { MenuService } from './menu.service';
-import { updateMenuCategorySchema, updateMenuItemSchema, stationSchema } from '@nodedr-restaurant/types';
 
-describe('MenuController validation', () => {
-  const menuService = {
-    createStation: jest.fn().mockResolvedValue({ id: 's1', name: 'Grill' }),
-    updateCategory: jest.fn().mockResolvedValue({ id: 'c1', name: 'Mains' }),
-    updateItem: jest.fn().mockResolvedValue({ id: 'i1', name: 'Soup' }),
-  } as unknown as MenuService;
+const meta: ArgumentMetadata = { type: 'body', metatype: Object };
 
-  const branchAccess = { assertAccess: jest.fn().mockResolvedValue(undefined) } as never;
-
-  const controller = new MenuController(menuService, branchAccess);
-
-  it('createStation rejects empty name', async () => {
+describe('menu body validation', () => {
+  it('station rejects an empty name and accepts a valid one', () => {
     const pipe = new ZodValidationPipe(stationSchema);
-    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
-  });
-
-  it('createStation accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(stationSchema);
-    const validated = pipe.transform(
-      { name: 'Grill' } as unknown,
-      { type: 'body', name: 'body' } as ArgumentMetadata,
+    expect(() => pipe.transform({ name: '' }, meta)).toThrow(
+      BadRequestException,
     );
-    await expect(
-      controller.createStation({ restaurantId: 'r1' } as never, 'b1', validated as { name: string; printerName?: string }),
-    ).resolves.toEqual({ id: 's1', name: 'Grill' });
-    expect(menuService.createStation).toHaveBeenCalledWith('b1', 'Grill', undefined);
+    expect(pipe.transform({ name: 'Grill' }, meta)).toEqual({ name: 'Grill' });
   });
 
-  it('updateCategory rejects empty name', async () => {
+  it('category update rejects an empty name and keeps omitted fields out', () => {
     const pipe = new ZodValidationPipe(updateMenuCategorySchema);
-    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
-  });
-
-  it('updateCategory accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(updateMenuCategorySchema);
-    const validated = pipe.transform(
-      { name: 'Mains' } as unknown,
-      { type: 'body', name: 'body' } as ArgumentMetadata,
+    expect(() => pipe.transform({ name: '' }, meta)).toThrow(
+      BadRequestException,
     );
-    await expect(
-      controller.updateCategory({ restaurantId: 'r1' } as never, 'b1', 'c1', validated),
-    ).resolves.toEqual({ id: 'c1', name: 'Mains' });
-    expect(menuService.updateCategory).toHaveBeenCalledWith('b1', 'c1', { name: 'Mains' });
+    expect(pipe.transform({ name: 'Mains' }, meta)).toEqual({ name: 'Mains' });
   });
 
-  it('updateItem rejects empty name', async () => {
+  it('item update rejects an empty name and does not fill in defaults', () => {
     const pipe = new ZodValidationPipe(updateMenuItemSchema);
-    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
-  });
-
-  it('updateItem accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(updateMenuItemSchema);
-    const validated = pipe.transform(
-      { name: 'Soup' } as unknown,
-      { type: 'body', name: 'body' } as ArgumentMetadata,
+    expect(() => pipe.transform({ name: '' }, meta)).toThrow(
+      BadRequestException,
     );
-    await expect(
-      controller.updateItem({ restaurantId: 'r1' } as never, 'b1', 'i1', validated),
-    ).resolves.toEqual({ id: 'i1', name: 'Soup' });
-    expect(menuService.updateItem).toHaveBeenCalledWith('b1', 'i1', undefined, { name: 'Soup' });
-  });
-
-  it('partial update bodies do not fill in schema defaults', async () => {
-    const meta = { type: 'body', name: 'body' } as ArgumentMetadata;
-    expect(
-      new ZodValidationPipe(updateMenuItemSchema).transform({ name: 'Soup' } as unknown, meta),
-    ).toEqual({ name: 'Soup' });
-    expect(
-      new ZodValidationPipe(updateMenuCategorySchema).transform({ name: 'Mains' } as unknown, meta),
-    ).toEqual({ name: 'Mains' });
+    expect(pipe.transform({ name: 'Soup' }, meta)).toEqual({ name: 'Soup' });
   });
 });

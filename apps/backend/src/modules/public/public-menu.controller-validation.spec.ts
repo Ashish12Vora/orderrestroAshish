@@ -1,37 +1,23 @@
 import { PublicMenuController } from './public-menu.controller';
 
+function throttleOf(method: string): { limit: unknown; ttl: unknown } {
+  const handler = Object.getOwnPropertyDescriptor(
+    PublicMenuController.prototype,
+    method,
+  )?.value as object;
+  return {
+    limit: Reflect.getMetadata('THROTTLER:LIMITdefault', handler),
+    ttl: Reflect.getMetadata('THROTTLER:TTLdefault', handler),
+  };
+}
+
 describe('PublicMenuController throttling', () => {
-  const controller = new PublicMenuController({} as never);
-
-  it('getMenu is rate limited', () => {
-    const expected = Reflect.getMetadata(
-      'THROTTLER:LIMITdefault',
-      PublicMenuController.prototype.getMenu,
-    );
-    expect(expected).toEqual({ limit: 60, ttl: 60_000 });
-  });
-
-  it('sessionState is rate limited', () => {
-    const expected = Reflect.getMetadata(
-      'THROTTLER:LIMITdefault',
-      PublicMenuController.prototype.sessionState,
-    );
-    expect(expected).toEqual({ limit: 60, ttl: 60_000 });
-  });
-
-  it('getStatus is rate limited', () => {
-    const expected = Reflect.getMetadata(
-      'THROTTLER:LIMITdefault',
-      PublicMenuController.prototype.getStatus,
-    );
-    expect(expected).toEqual({ limit: 60, ttl: 60_000 });
-  });
-
-  it('createOrder is rate limited tighter', () => {
-    const expected = Reflect.getMetadata(
-      'THROTTLER:LIMITdefault',
-      PublicMenuController.prototype.createOrder,
-    );
-    expect(expected).toEqual({ limit: 10, ttl: 60_000 });
+  it.each([
+    ['getMenu', { limit: 60, ttl: 60_000 }],
+    ['sessionState', { limit: 60, ttl: 60_000 }],
+    ['getStatus', { limit: 60, ttl: 60_000 }],
+    ['createOrder', { limit: 10, ttl: 60_000 }],
+  ])('%s is rate limited', (method, expected) => {
+    expect(throttleOf(method)).toEqual(expected);
   });
 });
