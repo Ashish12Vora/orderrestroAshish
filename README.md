@@ -125,7 +125,7 @@ OrderRestro covers 20 product modules. The full field-level detail is in [`ROADM
 | 2 | **Tables and reservations** | Visual floor plan with saved layouts, bulk table tools, booking, waitlist, QR and NFC table ordering protected by a live table code that staff open, table transfer, paging buzzers. |
 | 3 | **Kitchen display (KDS)** | Live display, KOTs, multi-station routing, course firing, prep tracking, performance reports. |
 | 4 | **Menu** | Categories, modifier groups, combos, seasonal menus, availability scheduling, pause a dish until a return time. |
-| 5 | **Inventory and stores** | Stock journal, daily production with manufacturing cost per unit, stock take, shopping list, expiry, stock areas and transfers, purchase orders, suppliers, goods receipts, waste, batch and lot tracking. |
+| 5 | **Inventory and stores** | Edit or delete any stock item (location, unit, cost, reorder level), stock journal, daily production with manufacturing cost per unit, stock take, shopping list, expiry, stock areas and transfers, purchase orders, suppliers, goods receipts, waste, batch and lot tracking. |
 | 6 | **Procurement** | Vendor quotations, purchase requests and orders, invoices, supplier payments, supplier performance, purchase returns with supplier credit, price-variance check. See [docs/PROCUREMENT.md](docs/PROCUREMENT.md). |
 | 7 | **CRM and loyalty** | Customer profiles, loyalty points, referral rewards, memberships, gift vouchers, feedback, visit history. |
 | 8 | **Staff** | Accounts and roles, attendance (also offline on the phone), shift scheduling, leave, payroll from clocked hours with overtime and late rules, tip pool split by hours. |
