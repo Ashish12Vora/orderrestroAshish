@@ -63,6 +63,8 @@ function build(over: Record<string, string | undefined> = {}) {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({}),
+      // cancelReceipt flips SUBMITTED→CANCELLED via an atomic CAS (BSI F3).
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn().mockResolvedValue(0),
       // sendPending groups PENDING rows per branch (branch-scoped credentials).
       groupBy: jest.fn().mockResolvedValue([{ branchId: 'b1' }]),
@@ -637,9 +639,9 @@ describe('MyDataService.cancelReceipt', () => {
       global.fetch = originalFetch;
     }
 
-    expect(prisma.myDataReceipt.update).toHaveBeenCalledWith(
+    expect(prisma.myDataReceipt.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'r1' },
+        where: { id: 'r1', status: 'SUBMITTED' },
         data: expect.objectContaining({
           status: 'CANCELLED',
           cancelMark: 'CANCEL-MARK',
@@ -673,8 +675,32 @@ describe('MyDataService.cancelReceipt', () => {
     } finally {
       global.fetch = originalFetch;
     }
-    // A failed cancel must not look cancelled in the database.
-    expect(prisma.myDataReceipt.update).not.toHaveBeenCalled();
+    // A failed cancel must not look cancelled in the database (no CAS write).
+    expect(prisma.myDataReceipt.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a no-op when another caller already cancelled concurrently', async () => {
+    const { svc, prisma, audit } = build();
+    prisma.myDataReceipt.findFirst.mockResolvedValue({
+      id: 'r1',
+      orderNumber: 'ORD-1',
+      mark: '400001234567890',
+    });
+    prisma.myDataReceipt.updateMany.mockResolvedValue({ count: 0 });
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ftSignatures: [] }),
+    });
+    try {
+      // The provider already dedupes per x-operation-id; a lost response
+      // replay arrives here with the row already CANCELLED — no double
+      // booking, no second audit row.
+      await expect(svc.cancelReceipt('o1')).resolves.toBeUndefined();
+    } finally {
+      global.fetch = originalFetch;
+    }
+    expect(audit.record).not.toHaveBeenCalled();
   });
 });
 
@@ -1300,14 +1326,26 @@ describe('MyDataService.recordRefund', () => {
     expect(items[0].Amount).toBe(-100);
   });
 
-  it('writes nothing when the sale was never fiscalised', async () => {
+  it('leaves a visible FAILED row when the sale was never fiscalised', async () => {
     const { svc } = build();
     const { tx, create } = refundTx(null);
+    (tx as { order: Record<string, unknown> }).order.findUniqueOrThrow = jest
+      .fn()
+      .mockResolvedValue({
+        branchId: 'b1',
+        orderNumber: 'ORD-1001',
+      });
     await svc.recordRefund(tx, 'o1', 'r3', 124, 'CASH');
 
-    // A refund referencing a document the authority never saw is worse than
-    // no document at all.
-    expect(create).not.toHaveBeenCalled();
+    // BSI-BUGHUNT-2026-12-17 F1: with the integration enabled, money may not
+    // leave in silence — the failed refund lands as a FAILED row an operator
+    // can revisit, not only a log line.
+    expect(create).toHaveBeenCalledTimes(1);
+    const data = create.mock.calls[0][0].data;
+    expect(data.status).toBe('FAILED');
+    expect(data.documentType).toBe('REFUND');
+    expect(data.refundId).toBe('r3');
+    expect(data.totalAmount).toBe(124);
   });
 
   it('is idempotent: a replayed refund writes no second document', async () => {

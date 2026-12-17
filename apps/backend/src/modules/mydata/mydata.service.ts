@@ -1197,8 +1197,35 @@ export class MyDataService {
       orderBy: { createdAt: 'desc' },
     });
     if (!sale) {
-      this.logger.warn(
-        `Refund ${refundId}: no myDATA sale receipt for order ${orderId} — no fiscal record written`,
+      // Fail-visible, not silent (BSI-BUGHUNT-2026-12-17 F1): money is about
+      // to leave without a fiscal record. When the integration is off for
+      // this branch that is expected (nothing to correct). When it is ON,
+      // write a FAILED refund row so the gap shows in stats/exports and an
+      // operator can re-fiscalise, instead of only a log line.
+      const stub = await tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { branchId: true, orderNumber: true },
+      });
+      const cfgNoSale = await this.resolveConfig(stub.branchId);
+      if (!this.isEnabledFor(cfgNoSale)) return;
+      await tx.myDataReceipt.create({
+        data: {
+          orderId,
+          orderNumber: `${stub.orderNumber}-R${refundId.slice(-6).toUpperCase()}`,
+          branchId: stub.branchId,
+          documentType: 'REFUND',
+          refundId,
+          amounts: '[]',
+          chargeItems: '[]',
+          payItems: '[]',
+          totalAmount: refundAmount,
+          status: 'FAILED',
+          providerFooter:
+            'no SUBMITTED/PENDING sale receipt — refund not fiscalised',
+        },
+      });
+      this.logger.error(
+        `Refund ${refundId}: no myDATA sale receipt for order ${orderId} — FAILED refund row written, operator must revisit`,
       );
       return;
     }
@@ -1309,8 +1336,26 @@ export class MyDataService {
     }
 
     if (chargeItems.length === 0) {
-      this.logger.warn(
-        `Refund ${refundId}: no charge lines could be built — no fiscal record written`,
+      // Fail-visible (BSI F1): a buildable-empty charge structure still moves
+      // money; leave a FAILED row instead of vanishing.
+      await tx.myDataReceipt.create({
+        data: {
+          orderId,
+          orderNumber: `${order.orderNumber}-R${refundId.slice(-6).toUpperCase()}`,
+          branchId: order.branchId,
+          documentType: 'REFUND',
+          refundId,
+          amounts: '[]',
+          chargeItems: '[]',
+          payItems: '[]',
+          totalAmount: refundAmount,
+          status: 'FAILED',
+          providerFooter:
+            'no charge lines could be built — refund not fiscalised',
+        },
+      });
+      this.logger.error(
+        `Refund ${refundId}: no charge lines could be built — FAILED refund row written for order ${orderId}`,
       );
       return;
     }
@@ -1386,18 +1431,30 @@ export class MyDataService {
       }
     }
 
-    // v2 requires sum(chargeItems) == sum(payItems); the refunded money is the
-    // pay item, flagged as a return because it was already collected once.
+    // v2 requires sum(chargeItems) == sum(payItems); the refunded money is
+    // the pay item, flagged as a return because it was already collected
+    // once. BSI F2: the pay item carries the money ACTUALLY refunded, not
+    // the self-computed charge sum — balancing by construction would hide a
+    // divergence between the fiscal doc and the money movement. A material
+    // mismatch (>5 cents) marks the row FAILED up front so it cannot
+    // silently reach myDATA unbalanced; rounding-level drift stays PENDING.
     const chargeSum = r2(chargeItems.reduce((s, ci) => s + ci.Amount, 0));
+    const payAmount = -r2(refundAmount);
+    const payMismatch = Math.abs(chargeSum - payAmount) > 0.05;
     const payItems: FtPayItem[] = [
       {
         Description: String(method),
-        Amount: chargeSum,
+        Amount: payAmount,
         Position: 1,
         ftPayItemCase:
           (method === 'CASH' ? PAY_CASH : PAY_CARD) | ITEM_RETURN_FLAG,
       },
     ];
+    if (payMismatch) {
+      this.logger.error(
+        `Refund ${refundId}: charge sum ${chargeSum} diverges from refunded money ${payAmount} — receipt written as FAILED`,
+      );
+    }
 
     const vatBuckets = new Map<number, number>();
     for (const ci of chargeItems) {
@@ -1434,9 +1491,13 @@ export class MyDataService {
           })),
         ),
         tableArea: null,
+        // BSI F2: material mismatch → row lands as FAILED, not PENDING.
+        // NOTE: payItems already balance the receipt by carrying
+        // -refundAmount; submitReceipt tolerates chargeSum != paySum for
+        // FAILED rows because they are never POSTed (operator revisits).
         totalAmount: chargeSum,
         cbReceiptMoment: new Date(),
-        status: 'PENDING',
+        status: payMismatch ? 'FAILED' : 'PENDING',
         sandbox: this.isSandboxFor(cfg),
         documentType: 'REFUND',
         refundId,
@@ -2382,14 +2443,27 @@ export class MyDataService {
       matchSigByCase(sigs, 0x014) ?? matchSigByCaption(sigs, 'invoiceMark');
     const cancelMark = cancelMarkSig?.ftSignature ?? null;
 
-    await this.prisma.myDataReceipt.update({
-      where: { id: original.id },
+    // BSI F3: atomare Transition, kein doppelt-Cancelled. Der Provider
+    // dedupliziert über den stabilen x-operation-id (original.id:cancel);
+    // lokal schützt das CAS dagegen, dass eine parallele Cancel-Anfrage nach
+    // der gleichen Original-Zeile den Status zweimal setzt oder die
+    // Cancellation zweimal auditiert.
+    const cancelled = await this.prisma.myDataReceipt.updateMany({
+      where: { id: original.id, status: 'SUBMITTED' },
       data: {
         status: 'CANCELLED',
         cancelledAt: new Date(),
         cancelMark,
       },
     });
+    if (cancelled.count === 0) {
+      // Another caller already cancelled this receipt between our read and
+      // our POST — treat as a no-op rather than a double cancellation.
+      this.logger.log(
+        `Receipt ${original.orderNumber} was already cancelled concurrently — no-op`,
+      );
+      return;
+    }
 
     await this.audit.record({
       userId: 'system',

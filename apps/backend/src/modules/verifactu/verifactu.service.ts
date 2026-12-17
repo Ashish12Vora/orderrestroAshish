@@ -760,10 +760,23 @@ export class VerifactuService {
       status: { in: ['PENDING', 'ERROR'] as ('PENDING' | 'ERROR')[] },
     };
     // AEAT asks senders to wait between submissions; every waiting record carries the same release time.
+    // F7: the gate only defers to rows whose release window is still plausibly
+    // a retry backoff (≤ 7 days). A stale/poisoned nextAttemptAt further in the
+    // future must not stall the whole chain — it is capped on read here and
+    // corrected below when the batch submits.
+    const staleGate = new Date(Date.now() + 7 * 86400000);
     const waiting = await this.prisma.verifactuRecord.findFirst({
-      where: { ...pendingWhere, nextAttemptAt: { gt: new Date() } },
+      where: {
+        ...pendingWhere,
+        nextAttemptAt: { gt: new Date(), lte: staleGate },
+      },
     });
     if (waiting) return 0;
+    // Clear poisoned rows past the gate so the chain keeps flowing.
+    await this.prisma.verifactuRecord.updateMany({
+      where: { ...pendingWhere, nextAttemptAt: { gt: staleGate } },
+      data: { nextAttemptAt: new Date() },
+    });
     const recs = await this.prisma.verifactuRecord.findMany({
       where: pendingWhere,
       orderBy: { seq: 'asc' },
@@ -775,8 +788,26 @@ export class VerifactuService {
       include: { restaurant: true, verifactuSettings: true },
     });
     const s = branch?.verifactuSettings;
-    if (!branch || !s?.enabled || !s.certEncrypted || !s.certPasswordEncrypted)
-      return 0; // waits for a certificate
+    if (
+      !branch ||
+      !s?.enabled ||
+      !s.certEncrypted ||
+      !s.certPasswordEncrypted
+    ) {
+      // Fail-visible (BSI-BUGHUNT-2026-12-17 F7): a chain waiting for a
+      // certificate must not stall silently. Mark the batch ERROR with the
+      // reason so it surfaces in the records list; the rows stay in the
+      // pending set and resume automatically once the certificate is set.
+      await this.prisma.verifactuRecord.updateMany({
+        where: { id: { in: recs.map((r) => r.id) } },
+        data: {
+          status: 'ERROR',
+          errorText:
+            'waiting for certificate: enable VERI*FACTU and upload the certificate',
+        },
+      });
+      return 0;
+    }
     let pfx: Buffer;
     let pass: string;
     try {
@@ -786,9 +817,14 @@ export class VerifactuService {
         s.branchId,
       ).toString('utf8');
     } catch {
-      this.logger.error(
-        'VERI*FACTU certificate cannot be decrypted (was the app secret changed?). Upload it again.',
-      );
+      const msg =
+        'VERI*FACTU certificate cannot be decrypted (was the app secret changed?). Upload it again.';
+      // Fail-visible (BSI F7): same as above — no silent eternal retry.
+      await this.prisma.verifactuRecord.updateMany({
+        where: { id: { in: recs.map((r) => r.id) } },
+        data: { status: 'ERROR', errorText: msg },
+      });
+      this.logger.error(msg);
       return 0;
     }
     const body = envelope(

@@ -382,7 +382,12 @@ export class LedgerService {
    */
   async balanceSheet(branchId: string, asOf: string) {
     const end = new Date(`${asOf}T23:59:59.999Z`);
-    const endDate = new Date(`${asOf}T00:00:00.000Z`);
+    // BSI-BUGHUNT-2026-12-17 F6: every as-of filter uses the END of the
+    // as-of day. Previously expenses and finalised payroll cut at midnight
+    // (excluded the as-of day itself) while payments/refunds/supplier
+    // figures ran to 23:59:59 — the two sides of the sheet were on
+    // different as-of bases, so equity mixed dates.
+    const endDate = end;
     const [
       payments,
       refunds,

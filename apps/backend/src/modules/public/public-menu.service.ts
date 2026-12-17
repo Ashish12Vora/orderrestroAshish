@@ -192,11 +192,31 @@ export class PublicMenuService {
           branchId_key: { branchId, key: opts.idempotencyKey },
         },
       });
-      return {
-        ...(await this.ordersService.getOrder(branchId, seen!.orderId)),
-        duplicate: true,
-        ratingToken: this.ratings.issue(seen!.orderId),
-      };
+      // BSI-BUGHUNT-2026-12-17 F4: the replayed key must belong to the calling
+      // table. Keying on branchId+key alone let any guest who learned another
+      // table's key pull that table's full order content (items, totals,
+      // rating token) past the session/NFC gate this request just passed.
+      // A key that points at a different table's order is a conflict, not a
+      // replay: answer 409 so the caller retries with a fresh key.
+      const replayedBranchKey = seen!.orderId;
+      if (!replayedBranchKey.startsWith('pending:')) {
+        const replayOrder = await this.ordersService.getOrder(
+          branchId,
+          replayedBranchKey,
+        );
+        if (replayOrder.tableId && replayOrder.tableId !== table.id) {
+          throw new ConflictException(
+            'This order key belongs to another table. Try again.',
+          );
+        }
+        return {
+          ...replayOrder,
+          duplicate: true,
+          ratingToken: this.ratings.issue(replayedBranchKey),
+        };
+      }
+      // In-progress placeholder from a concurrent winner: fall through to the
+      // normal flow, which re-reads the key row after the winner confirms.
     }
     if (
       opts.payment === 'ONLINE' &&

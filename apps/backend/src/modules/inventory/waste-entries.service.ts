@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -221,6 +222,19 @@ export class WasteEntriesService {
   }
 
   async approve(branchId: string, userId: string, id: string, note?: string) {
+    // Segregation of duties (BSI-BUGHUNT-2026-12-17 F5): whoever recorded the
+    // waste may not approve their own entry — with production.void on both
+    // sides the approval step would otherwise be cosmetic (one person could
+    // book and wave through shrinkage). Self-approval is rejected with 403.
+    const entry = await this.prisma.wasteEntry.findFirst({
+      where: { id, branchId },
+      select: { status: true, createdById: true },
+    });
+    if (entry?.createdById === userId) {
+      throw new ForbiddenException(
+        'You cannot approve your own waste entry — ask another manager',
+      );
+    }
     const r = await this.prisma.wasteEntry.updateMany({
       where: { id, branchId, status: 'PENDING_APPROVAL' },
       data: {
