@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
+import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useManagedOrders } from "@/hooks/use-orders";
 import { openEntity } from "@/lib/entity-events";
@@ -25,7 +26,6 @@ import {
   useDashboardTrends,
   useSaveDashboardPrefs,
 } from "@/hooks/use-dashboard";
-import { formatCurrency } from "@/lib/format";
 import { useRealtimeState } from "@/lib/realtime-status";
 import { cn } from "@/lib/utils";
 
@@ -135,6 +135,7 @@ function TableStatusRow({
 export default function DashboardPage() {
   const { branchId } = useBranch();
   const { t } = useI18n();
+  const fmt = useStaffFormat();
   const { data, isLoading } = useDashboardSummary(branchId);
   const { data: prefsData } = useDashboardPrefs();
   const prefs = prefsData ?? DEFAULT_DASHBOARD_PREFS;
@@ -246,7 +247,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label="Today's Revenue"
-            value={formatCurrency(data.todayRevenue)}
+            value={fmt.currency(data.todayRevenue)}
             icon={Wallet}
             accent="success"
             href="/reports"
@@ -286,7 +287,7 @@ export default function DashboardPage() {
             value={
               data.pendingPayments.count === 0
                 ? "0"
-                : `${data.pendingPayments.count} (${formatCurrency(data.pendingPayments.balance)})`
+                : `${data.pendingPayments.count} (${fmt.currency(data.pendingPayments.balance)})`
             }
             icon={HandCoins}
             accent={data.pendingPayments.count > 0 ? "warning" : undefined}
@@ -328,7 +329,7 @@ export default function DashboardPage() {
           data={trends?.revenue ?? []}
           valueKey="amount"
           color="var(--success)"
-          valueFormatter={(v) => formatCurrency(v)}
+          valueFormatter={(v) => fmt.currency(v)}
           isLoading={trendsLoading}
           emptyMessage={`No paid orders in the last ${prefs.trendDays} days yet.`}
         />
@@ -338,7 +339,7 @@ export default function DashboardPage() {
           data={trends?.waste ?? []}
           valueKey="cost"
           color="var(--warning)"
-          valueFormatter={(v) => formatCurrency(v)}
+          valueFormatter={(v) => fmt.currency(v)}
           isLoading={trendsLoading}
           emptyMessage={`No waste logged in the last ${prefs.trendDays} days — nice.`}
         />
@@ -419,7 +420,7 @@ export default function DashboardPage() {
                       </Badge>
                     </div>
                     <span className="font-bold tabular-nums text-foreground">
-                      {formatCurrency(order.totalAmount)}
+                      {fmt.currency(order.totalAmount)}
                     </span>
                   </button>
                   <RefundDialog
