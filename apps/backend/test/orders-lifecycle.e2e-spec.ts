@@ -554,7 +554,8 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
       expect(retry.body.code ?? retry.body.message?.code).toBe(
         'ALREADY_PRINTED',
       );
-      await waitForJobs(jobsAfterFirst);
+      // Negative check: nothing new may print, so a short settle wait is needed.
+      await new Promise((r) => setTimeout(r, 100));
       expect(printer.jobs.length).toBe(jobsAfterFirst);
 
       // Parallel taps: exactly one wins.
@@ -566,6 +567,8 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
         o().post(`/orders/${order2.id}/print/kot${q}`),
       ]);
       await waitForJobs(before + 1);
+      // Settle, then make sure the parallel taps did not print a second ticket.
+      await new Promise((r) => setTimeout(r, 150));
       const ok = results.filter((r) => r.status === 201).length;
       expect(ok).toBe(1);
       expect(printer.jobs.length).toBe(before + 1);
