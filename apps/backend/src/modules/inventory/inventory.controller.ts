@@ -24,6 +24,7 @@ import {
   supplierPaymentSchema,
   supplierQuotationSchema,
   supplierSchema,
+  updateSupplierSchema,
   wasteLogSchema,
   type PurchaseOrderStatus,
   type PurchaseRequestStatus,
@@ -273,6 +274,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('suppliers/:id')
+  @UsePipes(new ZodValidationPipe(updateSupplierSchema))
   async updateSupplier(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

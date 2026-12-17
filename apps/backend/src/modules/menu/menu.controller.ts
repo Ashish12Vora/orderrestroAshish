@@ -22,6 +22,9 @@ import {
   type MenuItemPauseDto,
   modifierGroupSchema,
   setComboComponentsSchema,
+  stationSchema,
+  updateMenuCategorySchema,
+  updateMenuItemSchema,
   updateCourseSchema,
   type SessionUser,
 } from '@nodedr-restaurant/types';
@@ -77,6 +80,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('categories/:id')
+  @UsePipes(new ZodValidationPipe(updateMenuCategorySchema))
   async updateCategory(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -112,6 +116,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Post('stations')
+  @UsePipes(new ZodValidationPipe(stationSchema))
   async createStation(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
@@ -244,6 +249,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('items/:id')
+  @UsePipes(new ZodValidationPipe(updateMenuItemSchema))
   async updateItem(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

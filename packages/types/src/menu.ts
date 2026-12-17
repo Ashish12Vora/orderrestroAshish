@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { updateSchemaOf } from "./partial";
 
 export const spiceLevelSchema = z.enum(["NONE", "MILD", "MEDIUM", "HOT", "EXTRA_HOT"]);
 
@@ -9,6 +10,12 @@ export const menuCategorySchema = z.object({
   showOnWebsite: z.boolean().default(true),
 });
 export type MenuCategoryDto = z.infer<typeof menuCategorySchema>;
+
+export const stationSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  printerName: z.string().trim().min(1).max(80).optional(),
+});
+export type StationDto = z.infer<typeof stationSchema>;
 
 export const modifierSchema = z.object({
   // Present when editing an existing option, so it is updated in place (past orders keep pointing at it).
@@ -66,6 +73,8 @@ export const menuItemSchema = z.object({
   modifierGroupIds: z.array(z.string()).default([]),
 });
 export type MenuItemDto = z.infer<typeof menuItemSchema>;
+export const updateMenuItemSchema = updateSchemaOf(menuItemSchema);
+export const updateMenuCategorySchema = updateSchemaOf(menuCategorySchema);
 
 export const courseSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -74,7 +83,7 @@ export const courseSchema = z.object({
 });
 export type CourseDto = z.infer<typeof courseSchema>;
 
-export const updateCourseSchema = courseSchema.partial();
+export const updateCourseSchema = updateSchemaOf(courseSchema);
 export type UpdateCourseDto = z.infer<typeof updateCourseSchema>;
 
 export const menuItemPauseSchema = z.union([
