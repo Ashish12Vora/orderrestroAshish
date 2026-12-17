@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { updateSchemaOf } from "./partial";
 import { paymentMethodSchema } from "./orders";
 
 export const ingredientUnitSchema = z.enum([
@@ -124,6 +125,7 @@ export const supplierSchema = z.object({
   isActive: z.boolean().default(true),
 });
 export type SupplierDto = z.infer<typeof supplierSchema>;
+export const updateSupplierSchema = updateSchemaOf(supplierSchema);
 
 export const purchaseOrderItemSchema = z.object({
   ingredientId: z.string(),

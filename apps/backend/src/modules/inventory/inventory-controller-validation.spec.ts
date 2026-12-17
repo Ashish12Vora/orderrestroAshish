@@ -2,7 +2,7 @@ import { BadRequestException, ArgumentMetadata } from '@nestjs/common';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
-import { supplierSchema } from '@nodedr-restaurant/types';
+import { updateSupplierSchema } from '@nodedr-restaurant/types';
 
 describe('InventoryController validation', () => {
   const inventoryService = {
@@ -24,15 +24,13 @@ describe('InventoryController validation', () => {
   ) as unknown as InventoryController;
 
   it('updateSupplier rejects empty name', async () => {
-    const pipe = new ZodValidationPipe(supplierSchema.partial());
-    await expect(
-      pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    const pipe = new ZodValidationPipe(updateSupplierSchema);
+    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
   });
 
   it('updateSupplier accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(supplierSchema.partial());
-    const validated = await pipe.transform(
+    const pipe = new ZodValidationPipe(updateSupplierSchema);
+    const validated = pipe.transform(
       { name: 'Acme' } as unknown,
       { type: 'body', name: 'body' } as ArgumentMetadata,
     );
@@ -42,5 +40,12 @@ describe('InventoryController validation', () => {
     expect(inventoryService.updateSupplier).toHaveBeenCalledWith('b1', 'sup1', {
       name: 'Acme',
     });
+  });
+
+  it('partial update body does not fill in isActive', async () => {
+    const pipe = new ZodValidationPipe(updateSupplierSchema);
+    expect(
+      pipe.transform({ name: 'Acme' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata),
+    ).toEqual({ name: 'Acme' });
   });
 });

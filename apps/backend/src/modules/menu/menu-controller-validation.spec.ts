@@ -2,7 +2,7 @@ import { BadRequestException, ArgumentMetadata } from '@nestjs/common';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { MenuController } from './menu.controller';
 import { MenuService } from './menu.service';
-import { menuCategorySchema, menuItemSchema, stationSchema } from '@nodedr-restaurant/types';
+import { updateMenuCategorySchema, updateMenuItemSchema, stationSchema } from '@nodedr-restaurant/types';
 
 describe('MenuController validation', () => {
   const menuService = {
@@ -17,14 +17,12 @@ describe('MenuController validation', () => {
 
   it('createStation rejects empty name', async () => {
     const pipe = new ZodValidationPipe(stationSchema);
-    await expect(
-      pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
   });
 
   it('createStation accepts valid body', async () => {
     const pipe = new ZodValidationPipe(stationSchema);
-    const validated = await pipe.transform(
+    const validated = pipe.transform(
       { name: 'Grill' } as unknown,
       { type: 'body', name: 'body' } as ArgumentMetadata,
     );
@@ -35,15 +33,13 @@ describe('MenuController validation', () => {
   });
 
   it('updateCategory rejects empty name', async () => {
-    const pipe = new ZodValidationPipe(menuCategorySchema.partial());
-    await expect(
-      pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    const pipe = new ZodValidationPipe(updateMenuCategorySchema);
+    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
   });
 
   it('updateCategory accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(menuCategorySchema.partial());
-    const validated = await pipe.transform(
+    const pipe = new ZodValidationPipe(updateMenuCategorySchema);
+    const validated = pipe.transform(
       { name: 'Mains' } as unknown,
       { type: 'body', name: 'body' } as ArgumentMetadata,
     );
@@ -54,15 +50,13 @@ describe('MenuController validation', () => {
   });
 
   it('updateItem rejects empty name', async () => {
-    const pipe = new ZodValidationPipe(menuItemSchema.partial());
-    await expect(
-      pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    const pipe = new ZodValidationPipe(updateMenuItemSchema);
+    expect(() => pipe.transform({ name: '' } as unknown, { type: 'body', name: 'body' } as ArgumentMetadata)).toThrow(BadRequestException);
   });
 
   it('updateItem accepts valid body', async () => {
-    const pipe = new ZodValidationPipe(menuItemSchema.partial());
-    const validated = await pipe.transform(
+    const pipe = new ZodValidationPipe(updateMenuItemSchema);
+    const validated = pipe.transform(
       { name: 'Soup' } as unknown,
       { type: 'body', name: 'body' } as ArgumentMetadata,
     );
@@ -70,5 +64,15 @@ describe('MenuController validation', () => {
       controller.updateItem({ restaurantId: 'r1' } as never, 'b1', 'i1', validated),
     ).resolves.toEqual({ id: 'i1', name: 'Soup' });
     expect(menuService.updateItem).toHaveBeenCalledWith('b1', 'i1', undefined, { name: 'Soup' });
+  });
+
+  it('partial update bodies do not fill in schema defaults', async () => {
+    const meta = { type: 'body', name: 'body' } as ArgumentMetadata;
+    expect(
+      new ZodValidationPipe(updateMenuItemSchema).transform({ name: 'Soup' } as unknown, meta),
+    ).toEqual({ name: 'Soup' });
+    expect(
+      new ZodValidationPipe(updateMenuCategorySchema).transform({ name: 'Mains' } as unknown, meta),
+    ).toEqual({ name: 'Mains' });
   });
 });
