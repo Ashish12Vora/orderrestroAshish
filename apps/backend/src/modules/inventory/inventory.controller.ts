@@ -273,6 +273,7 @@ export class InventoryController {
 
   @Auth('inventory.manage')
   @Patch('suppliers/:id')
+  @UsePipes(new ZodValidationPipe(supplierSchema.partial()))
   async updateSupplier(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

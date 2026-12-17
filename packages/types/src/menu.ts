@@ -10,6 +10,12 @@ export const menuCategorySchema = z.object({
 });
 export type MenuCategoryDto = z.infer<typeof menuCategorySchema>;
 
+export const stationSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  printerName: z.string().trim().min(1).max(80).optional(),
+});
+export type StationDto = z.infer<typeof stationSchema>;
+
 export const modifierSchema = z.object({
   // Present when editing an existing option, so it is updated in place (past orders keep pointing at it).
   id: z.string().optional(),
