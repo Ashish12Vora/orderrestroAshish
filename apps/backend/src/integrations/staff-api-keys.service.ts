@@ -62,6 +62,7 @@ export class StaffApiKeysService {
     const keys = await this.prisma.staffApiKey.findMany({
       where: { userId: actor.id },
       orderBy: { createdAt: 'desc' },
+      take: 500,
     });
     return keys.map((key) => ({
       id: key.id,
