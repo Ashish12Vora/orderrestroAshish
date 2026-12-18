@@ -3,6 +3,7 @@
 # Do not try to `docker build` this file with apps/backend as context.
 
 FROM node:22-alpine AS base
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com/
 RUN corepack enable
 WORKDIR /repo
 
@@ -17,11 +18,26 @@ WORKDIR /repo
 # needed at runtime — see the small eudev-libs/libstdc++ runtime deps below
 # instead of this whole toolchain.
 FROM base AS deps
+# Alpine's default package CDN (dl-cdn.alpinelinux.org, served by Fastly) is not
+# reachable on every network — `docker build --no-cache` then fails at the first
+# `apk add` with "Connection refused", and no later layer is ever built. Point
+# apk at a reachable mirror first. Override for another network with
+# --build-arg ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine.
+ARG ALPINE_MIRROR=https://mirror.nju.edu.cn/alpine
+RUN sed -i -e "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
 RUN apk add --no-cache openssl python3 make g++ linux-headers eudev-dev libusb-dev pkgconfig
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/types/package.json packages/types/package.json
+# registry mirror + generous fetch timeout/retries: the mirror intermittently
+# drops requests (error 23 / EAI_AGAIN), and pnpm's 60s default fetch-timeout
+# aborts the install at the very end with ERR_PNPM_BROKEN_METADATA_JSON.
+RUN pnpm config set registry https://registry.npmmirror.com/ \
+  && pnpm config set fetch-timeout 600000 \
+  && pnpm config set fetch-retries 5 \
+  && pnpm config set fetch-retry-mintimeout 20000 \
+  && pnpm config set fetch-retry-maxtimeout 120000
 RUN pnpm install --frozen-lockfile
 
 # --- builder: compile types package, generate Prisma client, build Nest ---
@@ -50,7 +66,10 @@ FROM docker:cli AS dockercli
 # before self-update existed.
 FROM alpine:3.20 AS compose-fetch
 ARG TARGETARCH=amd64
-RUN apk add --no-cache curl \
+# Same reachable-mirror switch as the deps stage above.
+ARG ALPINE_MIRROR=https://mirror.nju.edu.cn/alpine
+RUN sed -i -e "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories \
+  && apk add --no-cache curl \
   && case "$TARGETARCH" in \
        amd64) DARCH=x86_64 ;; \
        arm64) DARCH=aarch64 ;; \
@@ -69,6 +88,9 @@ RUN apk add --no-cache curl \
 # (npx then can't find the local `prisma` binary and falls back to fetching
 # an arbitrary "latest" version from the registry at container start).
 FROM node:22-alpine AS runtime
+# Same reachable-mirror switch as the deps stage above.
+ARG ALPINE_MIRROR=https://mirror.nju.edu.cn/alpine
+RUN sed -i -e "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
 # eudev-libs (libudev.so, used by `usb`'s libusb backend for device
 # enumeration) and libstdc++ (the addon is a C++ build) are the only
 # runtime-side additions for direct-USB printing — libusb itself is
@@ -78,7 +100,7 @@ FROM node:22-alpine AS runtime
 # module (apps/backend/src/backup/) — version-pinned to match the
 # postgres:16-alpine server in docker-compose.yml, since pg_dump's custom
 # format is not guaranteed compatible across major versions.
-RUN apk add --no-cache openssl eudev-libs libstdc++ postgresql16-client
+RUN apk add --no-cache openssl eudev-libs libstdc++ postgresql-client
 RUN mkdir -p /usr/local/lib/docker/cli-plugins
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=compose-fetch /docker-compose /usr/local/lib/docker/cli-plugins/docker-compose

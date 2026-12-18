@@ -2,6 +2,7 @@
 # because this app depends on the workspace package @nodedr-restaurant/types.
 
 FROM node:22-alpine AS base
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com/
 RUN corepack enable
 WORKDIR /repo
 
@@ -12,11 +13,25 @@ WORKDIR /repo
 # builds every workspace member's native addons. Same toolchain apps/backend/
 # Dockerfile needs, for the same reason (see that file's comment).
 FROM base AS deps
+# Alpine's default package CDN (dl-cdn.alpinelinux.org, served by Fastly) is not
+# reachable on every network — `docker build --no-cache` then fails at the first
+# `apk add` with "Connection refused". Point apk at a reachable mirror first.
+# Override with --build-arg ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine.
+ARG ALPINE_MIRROR=https://mirror.nju.edu.cn/alpine
+RUN sed -i -e "s#https\?://dl-cdn.alpinelinux.org/alpine#${ALPINE_MIRROR}#g" /etc/apk/repositories
 RUN apk add --no-cache python3 make g++ linux-headers eudev-dev libusb-dev pkgconfig
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/types/package.json packages/types/package.json
+# registry mirror + generous fetch timeout/retries: the mirror intermittently
+# drops requests (error 23 / EAI_AGAIN), and pnpm's 60s default fetch-timeout
+# aborts the install at the very end with ERR_PNPM_BROKEN_METADATA_JSON.
+RUN pnpm config set registry https://registry.npmmirror.com/ \
+  && pnpm config set fetch-timeout 600000 \
+  && pnpm config set fetch-retries 5 \
+  && pnpm config set fetch-retry-mintimeout 20000 \
+  && pnpm config set fetch-retry-maxtimeout 120000
 RUN pnpm install --frozen-lockfile
 
 # --- builder ---

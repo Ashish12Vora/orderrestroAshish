@@ -16,6 +16,7 @@ export interface MenuCategory {
 export interface KitchenStation {
   id: string;
   name: string;
+  printerName: string | null;
 }
 
 export interface Modifier {
@@ -71,6 +72,19 @@ export function useStations(branchId: string | null) {
     queryKey: ["menu", "stations", branchId],
     queryFn: () => api.get<KitchenStation[]>(`/menu/stations?branchId=${branchId}`),
     enabled: !!branchId,
+  });
+}
+
+/** Adds a station to the branch. The KDS station chips pick it up on their next load. */
+export function useCreateStation(branchId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (dto: { name: string; printerName?: string }) =>
+      api.post<KitchenStation>(`/menu/stations?branchId=${branchId}`, dto),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["menu", "stations", branchId] });
+      queryClient.invalidateQueries({ queryKey: ["kds", "stations", branchId] });
+    },
   });
 }
 
