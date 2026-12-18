@@ -1,0 +1,13 @@
+{
+  "name": "estiasipos-doc-pdfs",
+  "private": true,
+  "type": "module",
+  "description": "Builds the English and Greek user manual / staff tutorial PDFs from the HTML sources in docs/.",
+  "scripts": {
+    "build": "node build-pdfs.mjs"
+  },
+  "devDependencies": {
+    "parse5": "^7.2.1",
+    "playwright": "1.56.1"
+  }
+}
