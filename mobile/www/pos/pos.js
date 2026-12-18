@@ -121,6 +121,11 @@ function toast(msg, ms = 2600, lang = document.documentElement.lang) {
   t.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (t.hidden = true), ms);
+  // The message lets taps through to the buttons under it (pos.css), so it cannot be
+  // tapped itself. The next touch anywhere puts it away instead, and still reaches its target.
+  document.removeEventListener('pointerdown', toast.away, true);
+  toast.away = () => { t.hidden = true; clearTimeout(toast.t); };
+  document.addEventListener('pointerdown', toast.away, { capture: true, once: true, passive: true });
 }
 
 // ------------------------------------------------------------------ sheets ---
