@@ -794,8 +794,9 @@ export default function AskAssistantPage() {
                         e.stopPropagation();
                         handleDeleteThread(thread.id);
                       }}
-                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1 transition-opacity"
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive p-1 transition-opacity"
                       title={translate("Delete thread")}
+                      aria-label={translate("Delete {name}", { name: threadTitle(thread) })}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
