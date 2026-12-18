@@ -286,6 +286,40 @@ describe('MyDataService.recordPaidOrder', () => {
     ).toEqual(['CASH', 'CARD', 'IRIS', 'UPI']);
   });
 
+  it('attaches terminal signature data to the paying pay item', async () => {
+    const { svc } = build();
+    const aade = {
+      aadeProviderSignature: 'MEUCIDuAb04dX6PTi1eI1LY=',
+      aadeTransactionId: '400012345678901',
+    };
+    const { tx, create } = txWith({
+      ...order,
+      payments: [
+        {
+          method: 'CARD',
+          amount: 124,
+          aadeSignatureData: JSON.stringify(aade),
+        },
+        { method: 'CASH', amount: 10 },
+        // Corrupt terminal data must not take the checkout down.
+        { method: 'CARD', amount: 5, aadeSignatureData: '{not-json' },
+      ],
+      allowPartial: true,
+    });
+    await svc.recordPaidOrder(tx, 'o1');
+
+    const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
+    // Generic aadeSignatureData shape — the Middleware reads it
+    // case-insensitively from ftPayItemCaseData and transmits both values
+    // with the document.
+    expect(payItems[0].ftPayItemCaseData).toEqual({ aadeSignatureData: aade });
+    // A tender without terminal data carries no empty shell.
+    expect(payItems[1].ftPayItemCaseData).toBeUndefined();
+    // A corrupt row is dropped, the payment itself still fiscalises.
+    expect(payItems[2].ftPayItemCaseData).toBeUndefined();
+    expect(payItems[2].Amount).toBe(5);
+  });
+
   it('refunds an IRIS payment as IRIS', async () => {
     const { svc } = build();
     const create = jest.fn().mockResolvedValue({});

@@ -239,6 +239,16 @@ export const checkoutSchema = z.object({
         // change given back). Only meaningful for CASH.
         tendered: z.coerce.number().positive().optional(),
         reference: z.string().optional(),
+        // Greek interconnected-terminal data (A.1155/2023): the NSP's provider
+        // signature and the AADE transaction id for this payment. Both travel
+        // into ftPayItemCaseData of the fiscal document; without them a receipt
+        // for a locked POS cannot be issued as card/IRIS (myDATA types 7/8).
+        aadeSignatureData: z
+          .object({
+            aadeProviderSignature: z.string().min(1),
+            aadeTransactionId: z.string().min(1),
+          })
+          .optional(),
       }),
     )
     .default([]),

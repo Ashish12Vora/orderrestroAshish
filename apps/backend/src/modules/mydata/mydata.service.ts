@@ -140,6 +140,19 @@ interface FtPayItem {
   Amount: number;
   Position?: number;
   ftPayItemCase?: bigint;
+  /**
+   * Greek interconnected-terminal data (A.1155/2023): provider signature and
+   * AADE transaction id. Generic `aadeSignatureData` shape — the Middleware
+   * reads the names case-insensitively and transmits both with the document.
+   * Source: GR reference table ftpayitemcase, "ftPayItemCaseData for terminal
+   * payments".
+   */
+  ftPayItemCaseData?: {
+    aadeSignatureData: {
+      aadeProviderSignature: string;
+      aadeTransactionId: string;
+    };
+  };
 }
 
 interface FtCustomer {
@@ -397,6 +410,38 @@ interface ResolvedMyDataConfig {
 }
 
 // ─── Signature matching helpers ──────────────────────────────────────────────
+
+/**
+ * Parses stored terminal data (provider signature + AADE transaction id) for
+ * one payment into the generic `aadeSignatureData` shape the Middleware reads
+ * case-insensitively from ftPayItemCaseData.
+ *
+ * Stored JSON from the checkout is `{ aadeProviderSignature, aadeTransactionId }`;
+ * older or corrupt rows return undefined so a bad row never aborts a batch.
+ */
+function parseAadeSignatureData(
+  raw: string | null | undefined,
+): FtPayItem['ftPayItemCaseData'] | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const rec = parsed as Record<string, unknown>;
+  const aadeProviderSignature = rec.aadeProviderSignature;
+  const aadeTransactionId = rec.aadeTransactionId;
+  if (
+    typeof aadeProviderSignature !== 'string' ||
+    aadeProviderSignature.length === 0
+  )
+    return undefined;
+  if (typeof aadeTransactionId !== 'string' || aadeTransactionId.length === 0)
+    return undefined;
+  return { aadeSignatureData: { aadeProviderSignature, aadeTransactionId } };
+}
 
 /**
  * Match a signature by its SignatureCase (low 12 bits of ftSignatureType).
@@ -1114,11 +1159,16 @@ export class MyDataService {
     const payItems: FtPayItem[] = order.payments.map((pay, idx) => {
       const method = String(pay.method);
       const isIris = pay.method === 'IRIS';
+      // Terminal data captured at checkout (provider signature + AADE
+      // transaction id) rides on exactly the pay item it belongs to, in the
+      // generic aadeSignatureData shape the Middleware reads case-insensitively.
+      const terminal = parseAadeSignatureData(pay.aadeSignatureData);
       return {
         Description: isIris ? 'IRIS' : method,
         Amount: Number(pay.amount),
         Position: idx + 1,
         ftPayItemCase: this.payItemCase(pay.method),
+        ...(terminal ? { ftPayItemCaseData: terminal } : {}),
       };
     });
 
@@ -2106,6 +2156,14 @@ export class MyDataService {
         ftPayItemCase: this.repairPayItemCase(
           pi.ftPayItemCase ? BigInt(pi.ftPayItemCase) : undefined,
         ),
+        // Terminal data written at checkout (provider signature + AADE
+        // transaction id) rides on the pay item it belongs to. Bad shapes are
+        // skipped rather than aborting the submission — a missing signature
+        // fails at the middleware with a clear error, a corrupt row should
+        // not take the whole batch down.
+        ...(parseAadeSignatureData(pi.ftPayItemCaseData)
+          ? { ftPayItemCaseData: parseAadeSignatureData(pi.ftPayItemCaseData) }
+          : {}),
       }),
     );
 
