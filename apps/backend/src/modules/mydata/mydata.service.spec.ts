@@ -28,6 +28,8 @@ const COUNTRY_GR = 0x4752000000000000n;
 const CHARGE_ITEM_BASE = COUNTRY_GR | 0x0000200000000010n;
 const RECEIPT_CASE_POS_RECEIPT = COUNTRY_GR | 0x0000200000000001n;
 const PAY_CASH = COUNTRY_GR | 0x0000200000000001n;
+// Item-level IsReturn/IsRefund: gggg 0x0002.
+const ITEM_RETURN_FLAG = 0x0000000000020000n;
 
 /** VAT nibble derived by the service for a Greek tax rate. */
 const VAT_NORMAL = 3n; // 24%
@@ -231,6 +233,134 @@ describe('MyDataService.recordPaidOrder', () => {
     const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
     expect(payItems).toHaveLength(2);
     expect(payItems[0].ftPayItemCase).not.toBe(payItems[1].ftPayItemCase);
+  });
+
+  it('reports an IRIS payment as its own pay item case, not as a card', async () => {
+    const { svc } = build();
+    const { tx, create } = txWith({
+      ...order,
+      payments: [{ method: 'IRIS', amount: 124 }],
+    });
+    await svc.recordPaidOrder(tx, 'o1');
+
+    const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
+    expect(payItems).toHaveLength(1);
+
+    // PP=0A is the bank-transfer byte; the country code (0x4752) and the
+    // version nibble (0x2000) must survive, so the case reads
+    // 0x4752_2000_0000_000A.
+    expect(payItems[0].ftPayItemCase).toBe('5139205309155246090');
+    expect(BigInt(payItems[0].ftPayItemCase)).not.toBe(
+      BigInt('5139205309155246084'), // PAY_CARD
+    );
+
+    // The description selects the IRIS sub-type of PP=0A. Without it the
+    // middleware falls back to the generic domestic default instead of IRIS.
+    expect(payItems[0].Description).toBe('IRIS');
+  });
+
+  it('keeps the payment type byte correct for every tender', async () => {
+    const { svc } = build();
+    const { tx, create } = txWith({
+      ...order,
+      payments: [
+        { method: 'CASH', amount: 40 },
+        { method: 'CARD', amount: 30 },
+        { method: 'IRIS', amount: 30 },
+        { method: 'UPI', amount: 24 },
+      ],
+    });
+    await svc.recordPaidOrder(tx, 'o1');
+
+    const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
+    const ppOf = (pi: { ftPayItemCase: string }) =>
+      Number(BigInt(pi.ftPayItemCase) & 0xffn);
+
+    // PP=01 cash, PP=04 POS/e-POS, PP=0A bank transfer / IRIS. UPI stays on
+    // PP=04 like every other non-cash tender it has always been.
+    expect(payItems.map(ppOf)).toEqual([0x01, 0x04, 0x0a, 0x04]);
+    expect(payItems[2].Description).toBe('IRIS');
+    // Only IRIS is renamed; the other descriptions stay the enum name.
+    expect(
+      payItems.map((pi: { Description: string }) => pi.Description),
+    ).toEqual(['CASH', 'CARD', 'IRIS', 'UPI']);
+  });
+
+  it('attaches terminal signature data to the paying pay item', async () => {
+    const { svc } = build();
+    const aade = {
+      aadeProviderSignature: 'MEUCIDuAb04dX6PTi1eI1LY=',
+      aadeTransactionId: '400012345678901',
+    };
+    const { tx, create } = txWith({
+      ...order,
+      payments: [
+        {
+          method: 'CARD',
+          amount: 124,
+          aadeSignatureData: JSON.stringify(aade),
+        },
+        { method: 'CASH', amount: 10 },
+        // Corrupt terminal data must not take the checkout down.
+        { method: 'CARD', amount: 5, aadeSignatureData: '{not-json' },
+      ],
+      allowPartial: true,
+    });
+    await svc.recordPaidOrder(tx, 'o1');
+
+    const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
+    // Generic aadeSignatureData shape — the Middleware reads it
+    // case-insensitively from ftPayItemCaseData and transmits both values
+    // with the document.
+    expect(payItems[0].ftPayItemCaseData).toEqual({ aadeSignatureData: aade });
+    // A tender without terminal data carries no empty shell.
+    expect(payItems[1].ftPayItemCaseData).toBeUndefined();
+    // A corrupt row is dropped, the payment itself still fiscalises.
+    expect(payItems[2].ftPayItemCaseData).toBeUndefined();
+    expect(payItems[2].Amount).toBe(5);
+  });
+
+  it('refunds an IRIS payment as IRIS', async () => {
+    const { svc } = build();
+    const create = jest.fn().mockResolvedValue({});
+    const findFirst = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'sale-1',
+        orderNumber: 'ORD-1001',
+        mark: '400',
+      });
+    const tx = {
+      order: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          id: 'o1',
+          orderNumber: 'ORD-1001',
+          branchId: 'b1',
+          totalAmount: 124,
+          items: [
+            {
+              id: 'i1',
+              nameSnapshot: 'Souvlaki',
+              lineTotal: 124,
+              quantity: 1,
+              taxRateSnapshot: 24,
+            },
+          ],
+        }),
+      },
+      myDataReceipt: { create, findFirst },
+    } as never;
+
+    await svc.recordRefund(tx, 'o1', 'r1', 124, 'IRIS');
+
+    const payItems = JSON.parse(create.mock.calls[0][0].data.payItems);
+    expect(payItems[0].Description).toBe('IRIS');
+    // Same payment type as the original document, plus the return flag.
+    expect(Number(BigInt(payItems[0].ftPayItemCase) & 0xffn)).toBe(0x0a);
+    expect(BigInt(payItems[0].ftPayItemCase) & ITEM_RETURN_FLAG).toBe(
+      ITEM_RETURN_FLAG,
+    );
   });
 
   it('does nothing when the integration is disabled', async () => {
@@ -1223,8 +1353,7 @@ describe('MyDataService.recordRefund', () => {
   // IsReturn/IsRefund at receipt level sits at gggg 0x0100 (bits 16-19).
   const RECEIPT_CASE_REFUND =
     COUNTRY_GR | 0x0000200000000000n | (0x0100n << 16n) | 0x0001n;
-  // Item-level IsReturn/IsRefund: gggg 0x0002.
-  const ITEM_RETURN_FLAG = 0x0000000000020000n;
+  // ITEM_RETURN_FLAG (item-level IsReturn/IsRefund) is declared at module scope.
 
   const refundOrder = {
     id: 'o1',

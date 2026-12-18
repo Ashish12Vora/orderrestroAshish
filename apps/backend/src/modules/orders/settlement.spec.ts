@@ -258,6 +258,30 @@ describe('settlePayments', () => {
     });
     expect(s.fullyPaid).toBe(true);
   });
+
+  it('carries terminal signature data through unchanged', () => {
+    const aade = {
+      aadeProviderSignature: 'MEUCIDuAb04dX6PTi1eI1LY=',
+      aadeTransactionId: '400012345678901',
+    };
+    const s = settlePayments({
+      balance: 174,
+      payments: [
+        { method: 'CARD', amount: 124, aadeSignatureData: aade },
+        { method: 'IRIS', amount: 50, aadeSignatureData: aade },
+      ],
+    });
+    expect(s.payments[0].aadeSignatureData).toEqual(aade);
+    expect(s.payments[1].aadeSignatureData).toEqual(aade);
+
+    // A payment without terminal data keeps the field absent — the myDATA
+    // submit must not attach an empty ftPayItemCaseData to it.
+    const plain = settlePayments({
+      balance: 10,
+      payments: [{ method: 'CASH', amount: 10 }],
+    });
+    expect(plain.payments[0].aadeSignatureData).toBeUndefined();
+  });
 });
 
 describe('billing scenarios from the field (350 / 300 / 400, 500 less 50)', () => {

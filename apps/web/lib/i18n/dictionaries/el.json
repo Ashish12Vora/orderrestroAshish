@@ -2969,6 +2969,7 @@
   "pos.method.card": "Κάρτα",
   "pos.method.cash": "Μετρητά",
   "pos.method.giftCard": "Δωροκάρτα",
+  "pos.method.iris": "IRIS",
   "pos.method.other": "Άλλο",
   "pos.method.storeCredit": "Πίστωση καταστήματος",
   "pos.method.upi": "UPI",

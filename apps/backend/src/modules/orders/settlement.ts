@@ -102,6 +102,11 @@ export interface PaymentLineInput {
   /** Cash handed over, if more than `amount`. */
   tendered?: number;
   reference?: string;
+  /** Greek interconnected-terminal data (provider signature + AADE txn id). */
+  aadeSignatureData?: {
+    aadeProviderSignature: string;
+    aadeTransactionId: string;
+  };
 }
 
 export interface SettledPayment {
@@ -110,6 +115,11 @@ export interface SettledPayment {
   tendered: number | null;
   changeGiven: number | null;
   reference?: string;
+  /** Greek interconnected-terminal data (provider signature + AADE txn id). */
+  aadeSignatureData?: {
+    aadeProviderSignature: string;
+    aadeTransactionId: string;
+  };
 }
 
 export interface Settlement {
@@ -166,6 +176,7 @@ export function settlePayments(args: {
         tendered,
         changeGiven: round2(tendered - amount),
         reference: p.reference,
+        aadeSignatureData: p.aadeSignatureData,
       };
     }
     return {
@@ -174,6 +185,7 @@ export function settlePayments(args: {
       tendered: null,
       changeGiven: null,
       reference: p.reference,
+      aadeSignatureData: p.aadeSignatureData,
     };
   });
 

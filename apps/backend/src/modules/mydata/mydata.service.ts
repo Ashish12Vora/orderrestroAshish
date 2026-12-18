@@ -140,6 +140,19 @@ interface FtPayItem {
   Amount: number;
   Position?: number;
   ftPayItemCase?: bigint;
+  /**
+   * Greek interconnected-terminal data (A.1155/2023): provider signature and
+   * AADE transaction id. Generic `aadeSignatureData` shape — the Middleware
+   * reads the names case-insensitively and transmits both with the document.
+   * Source: GR reference table ftpayitemcase, "ftPayItemCaseData for terminal
+   * payments".
+   */
+  ftPayItemCaseData?: {
+    aadeSignatureData: {
+      aadeProviderSignature: string;
+      aadeTransactionId: string;
+    };
+  };
 }
 
 interface FtCustomer {
@@ -323,10 +336,17 @@ const VAT_CODE_BY_RATE = new Map<number, bigint>([
 const GREEK_VAT_RATES = new Set<number>(SHARED_GREEK_VAT_RATES);
 
 // ftPayItemCase: CCCC_vlll_gggg_xxPP — PP is the payment type byte
-//   01 = cash, 04 = POS/e-POS (card terminal)
+//   01 = cash, 04 = POS/e-POS (card terminal), 0A = bank transfer (IRIS)
 // Source: docs.fiskaltrust.cloud/.../greece/reference-tables/ftpayitemcase
 const PAY_CASH = COUNTRY_GR | 0x0000200000000001n; // PP=01 cash
 const PAY_CARD = COUNTRY_GR | 0x0000200000000004n; // PP=04 POS/e-POS
+// PP=0A "Default maps to Domestic payments. Description == 'IRIS' maps to IRIS.
+// Description == 'RF code payment (Web banking)' maps to Web banking."
+// The description is what selects the sub-type, so the pay item must carry
+// Description "IRIS" — a bare PP=0A would land on the generic domestic
+// default, not on the IRIS payment type 8 that myDATA expects.
+// Source: GR reference table ftpayitemcase — Table 2 (PP=0A).
+const PAY_IRIS = COUNTRY_GR | 0x000020000000000an; // PP=0A bank transfer / IRIS
 
 // Tip: Type of Service S=3 with V=8 (Not Taxable) — a tip is employee money,
 // not taxable turnover, so it must travel as its own charge item instead of
@@ -390,6 +410,38 @@ interface ResolvedMyDataConfig {
 }
 
 // ─── Signature matching helpers ──────────────────────────────────────────────
+
+/**
+ * Parses stored terminal data (provider signature + AADE transaction id) for
+ * one payment into the generic `aadeSignatureData` shape the Middleware reads
+ * case-insensitively from ftPayItemCaseData.
+ *
+ * Stored JSON from the checkout is `{ aadeProviderSignature, aadeTransactionId }`;
+ * older or corrupt rows return undefined so a bad row never aborts a batch.
+ */
+function parseAadeSignatureData(
+  raw: string | null | undefined,
+): FtPayItem['ftPayItemCaseData'] | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const rec = parsed as Record<string, unknown>;
+  const aadeProviderSignature = rec.aadeProviderSignature;
+  const aadeTransactionId = rec.aadeTransactionId;
+  if (
+    typeof aadeProviderSignature !== 'string' ||
+    aadeProviderSignature.length === 0
+  )
+    return undefined;
+  if (typeof aadeTransactionId !== 'string' || aadeTransactionId.length === 0)
+    return undefined;
+  return { aadeSignatureData: { aadeProviderSignature, aadeTransactionId } };
+}
 
 /**
  * Match a signature by its SignatureCase (low 12 bits of ftSignatureType).
@@ -1098,12 +1150,27 @@ export class MyDataService {
     }
 
     // Pay Items aus Zahlungen — PaymentMethod is an uppercase enum (CASH, CARD, ...)
-    const payItems: FtPayItem[] = order.payments.map((pay, idx) => ({
-      Description: String(pay.method),
-      Amount: Number(pay.amount),
-      Position: idx + 1,
-      ftPayItemCase: pay.method === 'CASH' ? PAY_CASH : PAY_CARD,
-    }));
+    //
+    // The payment type byte must match the tender, or myDATA files the receipt
+    // under the wrong payment type. IRIS (account-to-account instant payment,
+    // mandatory for B2C in Greece since 1.12.2025) is its own type 8 and
+    // travels as PP=0A with Description "IRIS" — the description is what
+    // selects the IRIS sub-type, so it must not be the raw enum name.
+    const payItems: FtPayItem[] = order.payments.map((pay, idx) => {
+      const method = String(pay.method);
+      const isIris = pay.method === 'IRIS';
+      // Terminal data captured at checkout (provider signature + AADE
+      // transaction id) rides on exactly the pay item it belongs to, in the
+      // generic aadeSignatureData shape the Middleware reads case-insensitively.
+      const terminal = parseAadeSignatureData(pay.aadeSignatureData);
+      return {
+        Description: isIris ? 'IRIS' : method,
+        Amount: Number(pay.amount),
+        Position: idx + 1,
+        ftPayItemCase: this.payItemCase(pay.method),
+        ...(terminal ? { ftPayItemCaseData: terminal } : {}),
+      };
+    });
 
     // Per-VAT-rate totals, kept for local reporting. v2 requests carry a single
     // gross cbReceiptAmount instead of this v0-style array.
@@ -1441,13 +1508,16 @@ export class MyDataService {
     const chargeSum = r2(chargeItems.reduce((s, ci) => s + ci.Amount, 0));
     const payAmount = -r2(refundAmount);
     const payMismatch = Math.abs(chargeSum - payAmount) > 0.05;
+    // A refund mirrors the original tender: an IRIS payment is refunded as
+    // IRIS, so the reversed pay item carries the same payment type as the
+    // original document.
+    const isIris = method === 'IRIS';
     const payItems: FtPayItem[] = [
       {
-        Description: String(method),
+        Description: isIris ? 'IRIS' : String(method),
         Amount: payAmount,
         Position: 1,
-        ftPayItemCase:
-          (method === 'CASH' ? PAY_CASH : PAY_CARD) | ITEM_RETURN_FLAG,
+        ftPayItemCase: this.payItemCase(method) | ITEM_RETURN_FLAG,
       },
     ];
     if (payMismatch) {
@@ -2086,6 +2156,14 @@ export class MyDataService {
         ftPayItemCase: this.repairPayItemCase(
           pi.ftPayItemCase ? BigInt(pi.ftPayItemCase) : undefined,
         ),
+        // Terminal data written at checkout (provider signature + AADE
+        // transaction id) rides on the pay item it belongs to. Bad shapes are
+        // skipped rather than aborting the submission — a missing signature
+        // fails at the middleware with a clear error, a corrupt row should
+        // not take the whole batch down.
+        ...(parseAadeSignatureData(pi.ftPayItemCaseData)
+          ? { ftPayItemCaseData: parseAadeSignatureData(pi.ftPayItemCaseData) }
+          : {}),
       }),
     );
 
@@ -2497,6 +2575,25 @@ export class MyDataService {
     const code = VAT_CODE_BY_RATE.get(vatRate);
     if (code === undefined) return undefined;
     return CHARGE_ITEM_BASE | code;
+  }
+
+  /**
+   * Builds the ftPayItemCase for a tender.
+   *
+   * The payment type byte has to match what the money actually was:
+   *   CASH -> PP=01 cash
+   *   CARD -> PP=04 POS/e-POS (card terminal)
+   *   IRIS -> PP=0A bank transfer, which the middleware resolves to the IRIS
+   *            sub-type from the pay item's Description ("IRIS")
+   *
+   * Everything else stays on PP=04 as before. Reporting an A2A payment as
+   * card would file the receipt under myDATA payment type 7 instead of 8,
+   * which is wrong on a mandatory field.
+   */
+  private payItemCase(method: string): bigint {
+    if (method === 'CASH') return PAY_CASH;
+    if (method === 'IRIS') return PAY_IRIS;
+    return PAY_CARD;
   }
 
   /**

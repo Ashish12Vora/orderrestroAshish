@@ -2969,6 +2969,7 @@
   "pos.method.card": "Card",
   "pos.method.cash": "Cash",
   "pos.method.giftCard": "Gift card",
+  "pos.method.iris": "IRIS",
   "pos.method.other": "Other",
   "pos.method.storeCredit": "Store credit",
   "pos.method.upi": "UPI",

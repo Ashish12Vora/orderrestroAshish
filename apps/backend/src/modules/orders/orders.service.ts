@@ -2149,6 +2149,12 @@ export class OrdersService {
           reference: p.reference,
           createdById: userId,
           clientRequestId: i === 0 ? (dto.requestId ?? null) : null,
+          // Greek interconnected-terminal data (provider signature + AADE
+          // transaction id), stored JSON so the myDATA submit can copy it
+          // into ftPayItemCaseData. Absent on cash and older clients.
+          aadeSignatureData: p.aadeSignatureData
+            ? JSON.stringify(p.aadeSignatureData)
+            : null,
           // Which guest's share this money settled (null on an unsplit bill).
           splitGroupId: dto.splitGroupId ?? null,
           // Which equal N-share arrangement this payment belonged to (null
@@ -2167,6 +2173,9 @@ export class OrdersService {
             tendered: null,
             changeGiven: null,
             reference: dto.giftCardCode,
+            // A gift card is debited in-system; there is no terminal and
+            // therefore no provider signature for it.
+            aadeSignatureData: null,
             createdById: userId,
             clientRequestId:
               paymentRows.length === 0 ? (dto.requestId ?? null) : null,

@@ -1919,6 +1919,8 @@ enum PaymentMethod {
   BANK_TRANSFER
   GIFT_CARD
   STORE_CREDIT
+  // Irish account-to-account instant payment (IRIS) — myDATA payment type 8.
+  IRIS
   OTHER
 }
 
@@ -2019,6 +2021,11 @@ model Payment {
   // arrangement this payment belonged to. Informational for the outstanding
   // share count; the order's totals still sum every payment exactly as before.
   equalShareCount Int?
+
+  // Greek interconnected-terminal data (A.1155/2023) for card/IRIS payments:
+  // the NSP's provider signature and the AADE transaction id (JSON). The
+  // myDATA submit copies it into ftPayItemCaseData, keyed by payment.
+  aadeSignatureData String?
 
   @@unique([orderId, clientRequestId])
   @@index([orderId])
