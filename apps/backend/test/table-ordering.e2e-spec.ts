@@ -155,7 +155,7 @@ run('Table ordering, paging and customer display (e2e)', () => {
     const m = (
       await guest.get(`/api/v1/public/menu/${tables.A.qr}`).expect(200)
     ).body;
-    expect(m.payments).toEqual({ cash: true, online: false });
+    expect(m.payments).toEqual({ cash: true, online: false, mpesa: false });
   });
 
   it('refuses "pay on my phone" when no gateway is switched on, and creates nothing', async () => {
