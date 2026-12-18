@@ -64,7 +64,7 @@ export default function ReportsPage() {
         <nav className="flex flex-col gap-4 print:hidden" aria-label={t("misc.reports.navAria")}>
           {groups.map((g) => (
             <div key={g} className="flex flex-col gap-1">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{g}</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t(`report.group.${g}`)}</p>
               {catalog
                 ?.filter((c) => c.group === g)
                 .map((c) => (
@@ -77,7 +77,7 @@ export default function ReportsPage() {
                       key === c.key ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-secondary",
                     )}
                   >
-                    {c.title}
+                    {t(`report.catalog.${c.key}`)}
                   </button>
                 ))}
             </div>
@@ -104,7 +104,7 @@ export default function ReportsPage() {
           </div>
 
           <Card className="overflow-x-auto p-4">
-            <h2 className="mb-3 text-lg font-semibold text-foreground">{data?.title ?? catalog?.find((c) => c.key === key)?.title}</h2>
+            <h2 className="mb-3 text-lg font-semibold text-foreground">{t(`report.catalog.${key}`)}</h2>
             <p className="mb-3 hidden text-xs text-muted-foreground print:block">
               {t("misc.reports.range", { from: range.from, to: range.to })}
             </p>
@@ -117,7 +117,7 @@ export default function ReportsPage() {
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr>
                     {data.columns.map((c) => (
-                      <th key={c} className="py-1 pr-4 font-medium">{c}</th>
+                      <th key={c} className="py-1 pr-4 font-medium">{t(`report.col.${c}`)}</th>
                     ))}
                   </tr>
                 </thead>
@@ -140,7 +140,7 @@ export default function ReportsPage() {
             <SchedulesPanel
               branchId={branchId}
               reportKey={key}
-              titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, c.title]))}
+              titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, t(`report.catalog.${c.key}`)]))}
             />
           )}
         </div>

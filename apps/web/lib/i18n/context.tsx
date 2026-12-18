@@ -95,5 +95,5 @@ export function useI18n(): I18nContextValue {
   return ctx;
 }
 
-export { LOCALES, LOCALE_LABELS } from "./locales";
+export { LOCALES, LOCALE_LABELS, LOCALE_TAGS } from "./locales";
 export type { Locale } from "./locales";

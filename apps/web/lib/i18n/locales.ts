@@ -11,6 +11,17 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   el: "Ελληνικά",
 };
 
+// BCP-47 tag per UI language, for anything that formats data rather than
+// text: money (`Intl.NumberFormat`), dates and numbers. The UI language decides
+// separators and symbol placement, so a Greek screen shows `1.234,00 €` and not
+// the English `€1,234.00`.
+export const LOCALE_TAGS: Record<Locale, string> = {
+  en: "en-GB",
+  es: "es-ES",
+  fr: "fr-FR",
+  el: "el-GR",
+};
+
 export const DEFAULT_LOCALE: Locale = "en";
 
 export function isLocale(value: string | null | undefined): value is Locale {

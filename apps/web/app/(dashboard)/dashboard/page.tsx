@@ -9,6 +9,7 @@ import { QuickActions } from "@/components/dashboard/quick-actions";
 import { TrendChart } from "@/components/dashboard/trend-chart";
 import { OrderDetailDialog } from "@/components/orders/order-detail-dialog";
 import { RefundDialog } from "@/components/orders/refund-dialog";
+import { ORDER_TYPE_LABEL } from "@/components/orders/channel-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -390,7 +391,7 @@ export default function DashboardPage() {
                           isOnline && "bg-primary/10 text-primary",
                         )}
                       >
-                        {order.type.replace("_", " ")}
+                        {ORDER_TYPE_LABEL[order.type] ? t(ORDER_TYPE_LABEL[order.type]) : order.type.replace("_", " ")}
                       </Badge>
                     </div>
                     <span className="font-medium tabular-nums text-foreground">

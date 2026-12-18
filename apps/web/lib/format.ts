@@ -10,10 +10,24 @@ export function getDefaultCurrency(): string {
   return defaultCurrency;
 }
 
+// Separators and symbol placement follow the UI language, set once by the app
+// shell the same way the currency is. The initial value keeps the previous
+// output (`₹1,234.00`); a Greek UI renders `1.234,00 €` instead of the English
+// `€1,234.00` an `en-IN` formatter would produce.
+let defaultLocale = "en-IN";
+export function setDefaultLocale(locale?: string | null): void {
+  if (locale) defaultLocale = locale;
+}
+
+/** The locale `formatCurrency` uses when no explicit one is passed. */
+export function getDefaultLocale(): string {
+  return defaultLocale;
+}
+
 export function formatCurrency(
   value: number | string,
   currency = defaultCurrency,
-  locale = "en-IN",
+  locale = defaultLocale,
 ): string {
   const amount = typeof value === "string" ? Number(value) : value;
   return new Intl.NumberFormat(locale, {

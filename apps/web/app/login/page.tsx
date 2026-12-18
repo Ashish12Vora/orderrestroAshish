@@ -14,11 +14,13 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { useLogin } from "@/hooks/use-auth";
+import { useI18n } from "@/lib/i18n/context";
 import { useDemoInfo } from "@/hooks/use-demo";
 import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const login = useLogin();
   const { data: demo } = useDemoInfo();
   // Set once the server says this account uses two-factor authentication.
@@ -47,11 +49,11 @@ export default function LoginPage() {
           return;
         }
         if (err instanceof ApiError && err.status >= 500) {
-          setError("The server is having a problem right now. Please try again in a minute.");
+          setError(t("auth.error.server"));
         } else if (err instanceof ApiError) {
           setError(err.message);
         } else {
-          setError("Can't reach the server. Check your internet connection and try again.");
+          setError(t("auth.error.network"));
         }
       },
     });
@@ -76,12 +78,12 @@ export default function LoginPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             EstiasiPOS
           </h1>
-          <p className="text-sm text-muted-foreground">Sign in to manage your restaurant</p>
+          <p className="text-sm text-muted-foreground">{t("auth.login.subtitle")}</p>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="email">Email or phone number</Label>
+            <Label htmlFor="email">{t("auth.login.emailOrPhone")}</Label>
             <Input
               id="email"
               type="text"
@@ -93,7 +95,7 @@ export default function LoginPage() {
               enterKeyHint="next"
               autoFocus
               className="h-11"
-              placeholder="you@restaurant.com or phone number"
+              placeholder={t("auth.login.emailOrPhonePlaceholder")}
               {...register("email")}
             />
             {errors.email && (
@@ -102,14 +104,14 @@ export default function LoginPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t("auth.login.password")}</Label>
             <PasswordInput
               id="password"
               
               autoComplete="current-password"
               enterKeyHint="go"
               className="h-11"
-              placeholder="Your password"
+              placeholder={t("auth.login.passwordPlaceholder")}
               {...register("password")}
             />
             {errors.password && (
@@ -119,17 +121,17 @@ export default function LoginPage() {
 
           {needsCode && (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="totp">Verification code</Label>
+              <Label htmlFor="totp">{t("auth.login.totp")}</Label>
               <Input
                 id="totp"
                 inputMode="text"
                 autoComplete="one-time-code"
                 autoFocus
-                placeholder="6-digit code or recovery code"
+                placeholder={t("auth.login.totpPlaceholder")}
                 {...register("totp")}
               />
               <p className="text-xs text-muted-foreground">
-                Open your authenticator app, or use one of your recovery codes.
+                {t("auth.login.totpHint")}
               </p>
               {errors.totp && <p className="text-xs text-destructive">{errors.totp.message}</p>}
             </div>
@@ -146,17 +148,17 @@ export default function LoginPage() {
           )}
 
           <Button type="submit" className="mt-2 h-12 text-base" disabled={login.isPending}>
-            {login.isPending ? "Signing in…" : "Sign in"}
+            {login.isPending ? t("auth.login.submitting") : t("auth.login.submit")}
           </Button>
           {demo?.demo && (
-            <Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-lg border border-border text-base font-medium hover:bg-muted">Try the live demo (no password)</Link>
+            <Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-lg border border-border text-base font-medium hover:bg-muted">{t("auth.login.demo")}</Link>
           )}
         </form>
 
         <p className="mt-8 text-center text-xs text-muted-foreground">
-          New restaurant?{" "}
+          {t("auth.login.newRestaurant")}{" "}
           <Link href="/signup" className="font-medium text-foreground hover:underline">
-            Create an account
+            {t("auth.login.createAccount")}
           </Link>
         </p>
       </motion.div>

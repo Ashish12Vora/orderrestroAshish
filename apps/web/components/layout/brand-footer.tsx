@@ -1,6 +1,8 @@
 import { LifeBuoy } from "lucide-react";
+import { useI18n } from "@/lib/i18n/context";
 
 export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
+  const { t } = useI18n();
   if (collapsed) {
     return (
       <div className="border-t border-sidebar-border px-1 py-3 text-center">
@@ -17,7 +19,7 @@ export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
         className="flex items-center justify-center gap-1.5 rounded-lg border border-sidebar-border px-3 py-1.5 text-xs font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
       >
         <LifeBuoy className="h-3.5 w-3.5" />
-        Contact support
+        {t("footer.contactSupport")}
       </a>
       <a
         href="https://estiasipos.example/"

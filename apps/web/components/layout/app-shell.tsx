@@ -8,7 +8,8 @@ import { EntityDialogHost } from "@/components/layout/entity-dialog-host";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useBranch } from "@/hooks/use-branch";
 import { useDisplaySettings } from "@/hooks/use-settings";
-import { setDefaultCurrency } from "@/lib/format";
+import { setDefaultCurrency, setDefaultLocale } from "@/lib/format";
+import { LOCALE_TAGS, useI18n } from "@/lib/i18n/context";
 import { BrandFooter } from "./brand-footer";
 import { BranchSwitcher } from "./branch-switcher";
 import { LanguageSwitcher } from "./language-switcher";
@@ -80,6 +81,10 @@ export function AppShell({
   const { data: shellDisplay } = useDisplaySettings(shellBranch);
   const shellCurrency = shellDisplay?.restaurant.currency;
   setDefaultCurrency(shellCurrency);
+  // Money follows the UI language too: a Greek screen writes `1.234,00 €`,
+  // not the English `€1,234.00` an `en-IN` formatter would produce.
+  const { locale: shellLocale, t } = useI18n();
+  setDefaultLocale(LOCALE_TAGS[shellLocale]);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -88,13 +93,13 @@ export function AppShell({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring"
       >
-        Skip to content
+        {t("a11y.skipToContent")}
       </a>
       <div className="flex min-h-0 flex-1">
       {/* Desktop sidebar */}
       <aside
         id="app-sidebar"
-        aria-label="Main navigation"
+        aria-label={t("a11y.mainNav")}
         className={`relative hidden shrink-0 transition-[width] duration-200 motion-reduce:transition-none lg:block ${collapsed ? "w-[4.5rem]" : "w-64"}`}
         onPointerEnter={(e) => { if (e.pointerType === "mouse") setPeek(true); }}
         onPointerLeave={() => setPeek(false)}
