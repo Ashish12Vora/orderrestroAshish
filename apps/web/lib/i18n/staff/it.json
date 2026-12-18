@@ -4030,5 +4030,17 @@
   "Attach photo or file": "Allega foto o file",
   "Voice order dictation": "Dettatura vocale dell’ordine",
   "Stop response": "Interrompi la risposta",
-  "Send prompt": "Invia messaggio"
+  "Send prompt": "Invia messaggio",
+  "Low stock items": "Articoli con scorte basse",
+  "Active customers": "Clienti attivi",
+  "Active team": "Team attivo",
+  "Payroll pending": "Paghe in sospeso",
+  "Revenue — last {days} days": "Ricavi — ultimi {days} giorni",
+  "Food waste cost — last {days} days": "Costo dello spreco alimentare — ultimi {days} giorni",
+  "No paid orders in the last {days} days yet.": "Nessun ordine pagato negli ultimi {days} giorni.",
+  "No waste logged in the last {days} days — nice.": "Nessuno spreco registrato negli ultimi {days} giorni — ottimo.",
+  "New incoming": "Nuovo in arrivo",
+  "Ready for pickup": "Pronto per il ritiro",
+  "Dine in": "Al tavolo",
+  "Pickup": "Ritiro"
 }

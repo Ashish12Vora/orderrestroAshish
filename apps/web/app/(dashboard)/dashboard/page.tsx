@@ -132,6 +132,13 @@ function TableStatusRow({
   );
 }
 
+const ORDER_TYPE_LABEL: Record<string, string> = {
+  DINE_IN: "Dine in",
+  TAKEAWAY: "Takeaway",
+  DELIVERY: "Delivery",
+  PICKUP: "Pickup",
+};
+
 export default function DashboardPage() {
   const { branchId } = useBranch();
   const { t } = useI18n();
@@ -147,7 +154,7 @@ export default function DashboardPage() {
   const realtime = useRealtimeState();
   const [now] = useState(() => new Date());
   const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting = hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
   const firstName = (me?.user?.name ?? "").trim().split(/\s+/)[0];
   const today = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
@@ -246,7 +253,7 @@ export default function DashboardPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            label="Today's Revenue"
+            label={t("Today's Revenue")}
             value={fmt.currency(data.todayRevenue)}
             icon={Wallet}
             accent="success"
@@ -255,19 +262,19 @@ export default function DashboardPage() {
             className="sm:col-span-2 lg:col-span-1"
           />
           <StatCard
-            label="Today's Orders"
+            label={t("Today's Orders")}
             value={String(data.todayOrders)}
             icon={ReceiptText}
             href="/orders?tab=history"
           />
           <StatCard
-            label="Occupied Tables"
+            label={t("Occupied Tables")}
             value={`${data.tables.occupied} / ${data.tables.available + data.tables.occupied + data.tables.reserved + data.tables.cleaning}`}
             icon={ClipboardList}
             href="/tables"
           />
           <StatCard
-            label="Kitchen Queue"
+            label={t("Kitchen Queue")}
             value={String(
               data.kitchenQueue.new + data.kitchenQueue.accepted + data.kitchenQueue.preparing,
             )}
@@ -283,7 +290,7 @@ export default function DashboardPage() {
         <div {...slot("top", "attention", "grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5")}>
           <StatCard
             size="compact"
-            label="Pending payments"
+            label={t("Pending payments")}
             value={
               data.pendingPayments.count === 0
                 ? "0"
@@ -296,7 +303,7 @@ export default function DashboardPage() {
           {data.lowStock !== null && (
             <StatCard
               size="compact"
-              label="Low stock items"
+              label={t("Low stock items")}
               value={String(data.lowStock)}
               icon={AlertTriangle}
               accent={data.lowStock > 0 ? "warning" : undefined}
@@ -304,15 +311,15 @@ export default function DashboardPage() {
             />
           )}
           {data.customers !== null && (
-            <StatCard size="compact" label="Active customers" value={String(data.customers)} icon={Users} href="/customers" />
+            <StatCard size="compact" label={t("Active customers")} value={String(data.customers)} icon={Users} href="/customers" />
           )}
           {data.employees !== null && (
-            <StatCard size="compact" label="Active team" value={String(data.employees)} icon={UserRound} href="/team" />
+            <StatCard size="compact" label={t("Active team")} value={String(data.employees)} icon={UserRound} href="/team" />
           )}
           {data.unpaidPayrollRuns !== null && (
             <StatCard
               size="compact"
-              label="Payroll pending"
+              label={t("Payroll pending")}
               value={String(data.unpaidPayrollRuns)}
               icon={Wallet}
               accent={data.unpaidPayrollRuns > 0 ? "warning" : undefined}
@@ -324,24 +331,24 @@ export default function DashboardPage() {
 
       <div {...slot("top", "charts", "grid grid-cols-1 items-start gap-4 lg:grid-cols-2")}>
         <TrendChart
-          title={`Revenue — last ${prefs.trendDays} days`}
+          title={t("Revenue — last {days} days", { days: prefs.trendDays })}
           icon={TrendingUp}
           data={trends?.revenue ?? []}
           valueKey="amount"
           color="var(--success)"
           valueFormatter={(v) => fmt.currency(v)}
           isLoading={trendsLoading}
-          emptyMessage={`No paid orders in the last ${prefs.trendDays} days yet.`}
+          emptyMessage={t("No paid orders in the last {days} days yet.", { days: prefs.trendDays })}
         />
         <TrendChart
-          title={`Food waste cost — last ${prefs.trendDays} days`}
+          title={t("Food waste cost — last {days} days", { days: prefs.trendDays })}
           icon={Trash2}
           data={trends?.waste ?? []}
           valueKey="cost"
           color="var(--warning)"
           valueFormatter={(v) => fmt.currency(v)}
           isLoading={trendsLoading}
-          emptyMessage={`No waste logged in the last ${prefs.trendDays} days — nice.`}
+          emptyMessage={t("No waste logged in the last {days} days — nice.", { days: prefs.trendDays })}
         />
       </div>
 
@@ -355,10 +362,10 @@ export default function DashboardPage() {
           </div>
           {data && (
             <div className="flex flex-col divide-y divide-border/60">
-              <TableStatusRow label="Available" count={data.tables.available} dotClass="bg-success" href="/tables" />
-              <TableStatusRow label="Occupied" count={data.tables.occupied} dotClass="bg-primary" href="/tables" />
-              <TableStatusRow label="Reserved" count={data.tables.reserved} dotClass="bg-warning" href="/tables" />
-              <TableStatusRow label="Cleaning" count={data.tables.cleaning} dotClass="bg-muted-foreground" href="/tables" />
+              <TableStatusRow label={t("Available")} count={data.tables.available} dotClass="bg-success" href="/tables" />
+              <TableStatusRow label={t("Occupied")} count={data.tables.occupied} dotClass="bg-primary" href="/tables" />
+              <TableStatusRow label={t("Reserved")} count={data.tables.reserved} dotClass="bg-warning" href="/tables" />
+              <TableStatusRow label={t("Cleaning")} count={data.tables.cleaning} dotClass="bg-muted-foreground" href="/tables" />
             </div>
           )}
         </Card>
@@ -375,10 +382,10 @@ export default function DashboardPage() {
           </div>
           {data && (
             <div className="flex flex-col divide-y divide-border/60">
-              <TableStatusRow label="New incoming" count={data.kitchenQueue.new} dotClass="bg-primary" href="/kds" />
-              <TableStatusRow label="Accepted" count={data.kitchenQueue.accepted} dotClass="bg-warning" href="/kds" />
-              <TableStatusRow label="Preparing" count={data.kitchenQueue.preparing} dotClass="bg-warning" href="/kds" />
-              <TableStatusRow label="Ready for pickup" count={data.kitchenQueue.ready} dotClass="bg-success" href="/kds" />
+              <TableStatusRow label={t("New incoming")} count={data.kitchenQueue.new} dotClass="bg-primary" href="/kds" />
+              <TableStatusRow label={t("Accepted")} count={data.kitchenQueue.accepted} dotClass="bg-warning" href="/kds" />
+              <TableStatusRow label={t("Preparing")} count={data.kitchenQueue.preparing} dotClass="bg-warning" href="/kds" />
+              <TableStatusRow label={t("Ready for pickup")} count={data.kitchenQueue.ready} dotClass="bg-success" href="/kds" />
             </div>
           )}
         </Card>
@@ -416,7 +423,7 @@ export default function DashboardPage() {
                           isOnline && "border-primary/20 bg-primary/10 text-primary",
                         )}
                       >
-                        {order.type.replace("_", " ")}
+                        {ORDER_TYPE_LABEL[order.type] ? t(ORDER_TYPE_LABEL[order.type]) : order.type.replace("_", " ")}
                       </Badge>
                     </div>
                     <span className="font-bold tabular-nums text-foreground">
