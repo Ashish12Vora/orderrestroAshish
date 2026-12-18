@@ -99,7 +99,7 @@ export function CreateInvoiceDialog({ branchId }: { branchId: string | null }) {
               maxLength={20000}
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
-              placeholder={"Invoice No: FF/2026/0457\nDate: 03/11/2026\nGrand Total: ₹ 4,500.00"}
+              placeholder={t("inv.c.pastePlaceholder")}
             />
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">{t("inv.c.pasteInvoiceHelp")}</p>

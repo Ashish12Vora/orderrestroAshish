@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing, CheckCircle2, Leaf, Minus, Plus, Receipt, UtensilsCrossed } from "lucide-react";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { RatingCard } from "@/components/order/rating-card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useI18n } from "@/lib/i18n/context";
+import { LOCALE_TAGS, useI18n } from "@/lib/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import { playSuccessChime, vibrateSuccess } from "@/lib/celebrate";
 import { formatCurrency } from "@/lib/format";
@@ -88,6 +88,8 @@ interface PublicMenuCategory {
 
 interface PublicMenuResponse {
   branchName: string;
+  /** The restaurant's own currency — the menu must price in it, never the formatter default. */
+  currency: string;
   tableName: string;
   categories: PublicMenuCategory[];
   payments?: { cash: boolean; online: boolean };
@@ -100,7 +102,7 @@ export default function PublicMenuPage({
   params: Promise<{ qrToken: string }>;
 }) {
   const { qrToken } = use(params);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nameStorageKey = `qr-guest-name:${qrToken}`;
   const [cart, setCart] = useState<CartLine[]>([]);
   const [pickerItem, setPickerItem] = useState<PublicMenuItem | null>(null);
@@ -220,6 +222,13 @@ export default function PublicMenuPage({
     queryFn: () => api.get<PublicMenuResponse>(`/public/menu/${qrToken}`),
     retry: false,
   });
+
+  // Prices come from the branch's own currency, never the formatter default:
+  // a Greek menu that printed rupees was the bug this fixes.
+  const money = useCallback(
+    (v: number | string) => formatCurrency(v, data?.currency, LOCALE_TAGS[locale]),
+    [data?.currency, locale],
+  );
 
   // Live status of the table's tab and any pending waiter/bill request.
   const { data: status } = useQuery({
@@ -442,7 +451,7 @@ export default function PublicMenuPage({
                               </p>
                             )}
                             <span className="mt-1 block text-sm font-medium tabular-nums text-foreground">
-                              {formatCurrency(item.price)}
+                              {money(item.price)}
                             </span>
                           </div>
                         </div>
@@ -620,7 +629,7 @@ export default function PublicMenuPage({
             >
               {placeOrder.isPending
                 ? t("order.placingOrder")
-                : `${t("order.placeOrder")} — ${cartCount} ${cartCount > 1 ? t("order.items") : t("order.item")} · ${formatCurrency(cartTotal)}`}
+                : `${t("order.placeOrder")} — ${cartCount} ${cartCount > 1 ? t("order.items") : t("order.item")} · ${money(cartTotal)}`}
             </Button>
           </div>
           {placeOrder.isError && (
