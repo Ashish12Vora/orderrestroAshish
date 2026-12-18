@@ -13,6 +13,7 @@ import type { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
   publicOrderSchema,
+  publicPaymentRequestSchema,
   publicRequestSchema,
 } from '@nodedr-restaurant/types';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
@@ -101,6 +102,34 @@ export class PublicMenuController {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
       deviceId,
+    });
+  }
+
+  // "Request bill" from the guest's phone. Cash and card only tell the
+  // cashier's POS which table to walk to and how they will pay; M-Pesa sends a
+  // real STK push (no checkoutUrl) and needs the phone number. See
+  // PublicMenuService.requestPayment.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('menu/:qrToken/orders/:orderId/request-payment')
+  @UsePipes(new ZodValidationPipe(publicPaymentRequestSchema))
+  requestPayment(
+    @Param('qrToken') qrToken: string,
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Headers('x-table-session') sessionToken?: string,
+    @Headers('x-table-access') accessToken?: string,
+  ) {
+    const dto = body as {
+      method: 'CASH' | 'CARD' | 'MPESA';
+      phone?: string;
+      origin?: string;
+    };
+    return this.publicMenuService.requestPayment(qrToken, orderId, dto.method, {
+      sessionToken,
+      accessToken,
+      phone: dto.phone,
+      origin:
+        typeof dto.origin === 'string' ? dto.origin.slice(0, 200) : undefined,
     });
   }
 

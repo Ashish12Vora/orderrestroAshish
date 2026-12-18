@@ -1,5 +1,6 @@
 import type { PaymentGatewayAdapter } from './adapter';
 import { cashfreeAdapter } from './cashfree.adapter';
+import { mpesaAdapter } from './mpesa.adapter';
 import { mercadoPagoAdapter } from './mercadopago.adapter';
 import { iyzicoAdapter } from './iyzico.adapter';
 import { komojuAdapter } from './komoju.adapter';
@@ -18,6 +19,7 @@ const ADAPTERS: PaymentGatewayAdapter[] = [
   razorpayAdapter,
   stripeAdapter,
   cashfreeAdapter,
+  mpesaAdapter,
   mercadoPagoAdapter,
   openPixAdapter,
   mollieAdapter,

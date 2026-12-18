@@ -9,7 +9,7 @@
 // established acquirer/aggregator that serves merchants in that country
 // according to its own documentation or its regulator; (3) breadth of
 // documented developer APIs. The order is NOT a ranking. Vendor documents
-// were read for Razorpay, Stripe and Cashfree (the three with adapters);
+// were read for Razorpay, Stripe, Cashfree and M-Pesa (the four with adapters);
 // the others were checked only for country availability from the sources
 // below and have no adapter, so they are listed for reference and are not
 // presented as working integrations.
@@ -43,6 +43,8 @@ const S = {
     'https://support.wix.com/en/article/setting-up-braintree-as-a-payment-gateway',
   paycomet: 'https://paycomet.com/en/payment-methods/spain',
   redsys: 'https://docs.monei.com/onboarding/connect-redsys-tpv-virtual/',
+  mpesa: 'https://developer.safaricom.co.ke/APIs/MpesaExpressSimulate',
+  mpesaQuery: 'https://developer.safaricom.co.ke/APIs/MpesaExpressQuery',
   mpDocs:
     'https://www.mercadopago.com.br/developers/en/reference/online-payments/checkout-pro-preferences/create-preference/post',
   mpSites: 'https://www.mercadopago.com.br/developers/en/reference',
@@ -274,6 +276,17 @@ export const BUILTIN_CATALOG: CatalogSeed[] = [
     adapter: null,
     notes: NO_ADAPTER + ' Authorised by the Bank of Spain per its own site.',
     sources: [S.paycomet],
+  },
+  {
+    key: 'mpesa',
+    name: 'M-Pesa (Safaricom)',
+    countries: ['KE'],
+    integration: 'STK Push (Lipa na M-Pesa)',
+    docsUrl: S.mpesa,
+    adapter: 'mpesa',
+    notes:
+      'For restaurants billing in Kenyan shillings (KES). The customer authorises on their phone; there is no checkout page to open. Safaricom must be able to reach the callback URL over public HTTPS on port 443.',
+    sources: [S.mpesa, S.mpesaQuery],
   },
 
   {
@@ -512,6 +525,7 @@ export const COUNTRY_NAMES: Record<string, string> = {
   AU: 'Australia',
   MX: 'Mexico',
   ES: 'Spain',
+  KE: 'Kenya',
   ID: 'Indonesia',
   NL: 'Netherlands',
   TR: 'Türkiye',

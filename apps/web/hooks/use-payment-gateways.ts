@@ -58,6 +58,8 @@ export interface GatewayPaymentRow {
   provider: string;
   mode: GatewayMode;
   status: "CREATED" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "NEEDS_REVIEW";
+  /** `push` = the payer authorises on their phone; there is no checkoutUrl. */
+  type: "hosted" | "push";
   amountMinor: number;
   currency: string;
   checkoutUrl: string | null;

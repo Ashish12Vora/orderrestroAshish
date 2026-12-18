@@ -27,6 +27,11 @@ export interface RestaurantTable {
   shape: "square" | "round" | "rect" | "booth" | "counter" | "other";
   qrToken: string | null;
   assignedWaiter: { id: string; name: string } | null;
+  /**
+   * The guest tapped "Request bill" on the table QR: the open bill is waiting
+   * for the cashier, and this says how they chose to pay. Null when nobody asked.
+   */
+  paymentRequest?: { method: "CASH" | "CARD" | "MPESA" | null; requestedAt: string } | null;
 }
 
 export interface Floor {

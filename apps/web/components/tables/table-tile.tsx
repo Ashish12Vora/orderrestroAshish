@@ -3,7 +3,7 @@
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { TableStatusDto } from "@nodedr-restaurant/types";
-import { ClipboardList, History, Merge, Plus, QrCode, Users } from "lucide-react";
+import { ClipboardList, History, Merge, Plus, QrCode, Receipt, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -52,6 +52,18 @@ export function TableTile({
 }) {
   const fmt = useStaffFormat();
   const { t } = useI18n();
+  // A guest asked to pay this table's bill from the QR page: show the waiting
+  // table and the method they picked, so the cashier knows where to go.
+  const paymentRequest = table.paymentRequest ?? null;
+  const paymentLabel = paymentRequest
+    ? paymentRequest.method === "CARD"
+      ? t("order.payCard")
+      : paymentRequest.method === "MPESA"
+        ? t("order.payMpesa")
+        : paymentRequest.method === "CASH"
+          ? t("order.payCash")
+          : t("order.billRequested")
+    : "";
   const router = useRouter();
   const updateStatus = useUpdateTableStatus(branchId);
   const [qrOpen, setQrOpen] = useState(false);
@@ -69,10 +81,18 @@ export function TableTile({
           className={cn(
             "absolute flex flex-col items-center justify-center gap-1 rounded-2xl border-2 text-xs font-medium shadow-sm transition-transform hover:scale-[1.03]",
             STATUS_STYLES[table.status],
+            paymentRequest && "ring-2 ring-primary",
           )}
         >
+          {paymentRequest && (
+            <span className="absolute -right-1.5 -top-1.5 flex h-5 items-center gap-1 rounded-full border border-border bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground shadow-sm">
+              <Receipt className="h-3 w-3" aria-hidden />
+              {paymentLabel}
+            </span>
+          )}
           <TableShapeIcon shape={table.shape} capacity={table.capacity} className="h-6 w-6" />
           <span className="text-sm font-semibold">{table.name ?? `T${table.number}`}</span>
+          {paymentRequest && <span className="sr-only">{t("order.billRequested")}</span>}
           <span className="flex items-center gap-1 text-[11px] opacity-80">
             <Users className="h-3 w-3" />
             {table.capacity}

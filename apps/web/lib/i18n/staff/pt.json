@@ -4042,5 +4042,13 @@
   "New incoming": "Novo pedido",
   "Ready for pickup": "Pronto para retirada",
   "Dine in": "Consumo local",
-  "Pickup": "Retirada"
+  "Pickup": "Retirada",
+  "Could not download QR code": "Não foi possível baixar o código QR",
+  "Could not open that bill": "Não foi possível abrir essa conta",
+  "Download PNG": "Baixar PNG",
+  "Open bill": "Abrir conta",
+  "Payment request sent to {phone} — waiting for customer PIN...": "Solicitação de pagamento enviada para {phone} — aguardando o PIN do cliente…",
+  "the customer's phone": "o telefone do cliente",
+  "The bill closes only after {name} confirms the payment; this updates by itself.": "A conta só é fechada depois que {name} confirma o pagamento; isso se atualiza automaticamente.",
+  "{table} requested to pay with {method}.": "{table} pediu para pagar com {method}."
 }
