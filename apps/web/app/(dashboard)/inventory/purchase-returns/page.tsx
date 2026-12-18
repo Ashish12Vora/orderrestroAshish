@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useState } from "react";
@@ -63,7 +64,7 @@ function Returns({ branchId }: { branchId: string | null }) {
   const [qty, setQty] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   // One key per attempt, renewed after success: a double click or retry takes stock out once.
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => uuid());
   const grn = receipts?.find((g) => g.id === grnId);
 
   const submit = (e: React.FormEvent) => {
@@ -80,7 +81,7 @@ function Returns({ branchId }: { branchId: string | null }) {
           show("success", t("{returnNumber}: {currency} credited{value}.", { returnNumber: r.returnNumber, currency: fmt.currency(Number(r.totalAmount)), value: open > 0 ? t("; {currency} stays as credit with the supplier", { currency: fmt.currency(open) }) : "" }));
           setQty({});
           setReason("");
-          setKey(crypto.randomUUID());
+          setKey(uuid());
         },
         onError: (err) => show("error", err instanceof ApiError ? err.message : t("Could not record the return")),
       },

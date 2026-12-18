@@ -112,6 +112,10 @@ export class StockService {
     return this.prisma.stockBatch.findMany({
       where: { branchId, ingredientId },
       orderBy: { receivedAt: 'desc' },
+      // Newest 500 batches: staples received weekly accumulate hundreds of
+      // batches over a few years, so the per-ingredient list needs the
+      // same cap as the other history lists.
+      take: 500,
     });
   }
 

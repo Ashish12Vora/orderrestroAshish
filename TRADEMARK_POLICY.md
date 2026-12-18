@@ -7,7 +7,7 @@ the code: you may use it commercially, modify it, and redistribute it.
 
 **Marks:** "Nodedr", "Nodedr OrderRestro", "OrderRestro", and their logos and
 brand assets (for example `apps/web/public/logo.png` and `brand-lockup.png`),
-owned by Nodedr Infotech Private Limited and Raktim Ranjit.
+owned by Raktim Ranjit.
 
 ## You may, without asking
 - Say truthfully that you use, host or support Nodedr OrderRestro.

@@ -25,6 +25,7 @@ export function PrinterDiagnosticsCard() {
   const { note, clear: clearNote, toast } = useNoteToast();
   const [host, setHost] = useState<string | null>(null);
   const [port, setPort] = useState<string | null>(null);
+  const [printerName, setPrinterName] = useState<string | null>(null);
   const branch = settings?.branch;
   const [columns, setColumns] = useState<string | null>(null);
   const save = (dto: Parameters<typeof updateBranch.mutate>[0]) =>
@@ -79,6 +80,9 @@ export function PrinterDiagnosticsCard() {
           {data.libusbPrinter && (
             <p className="text-xs text-muted-foreground">{t("USB device: {id}", { id: data.libusbPrinter.id })}</p>
           )}
+          {data.windowsPrinter && (
+            <p className="text-xs text-muted-foreground">{t("Windows printer: {name}", { name: data.windowsPrinter })}</p>
+          )}
           {data.notes.map((note) => (
             <p key={note} className="text-xs text-muted-foreground">
               {data.network && !data.network.reachable && note.startsWith("Cannot reach ")
@@ -119,6 +123,43 @@ export function PrinterDiagnosticsCard() {
               </p>
             )}
           </div>
+          {branch.printerConnection === "USB" && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="printer-name">{t("Windows printer name")}</Label>
+              <Input
+                id="printer-name"
+                autoComplete="off"
+                placeholder={data?.windowsPrinter ?? ""}
+                value={printerName ?? branch.printerName ?? ""}
+                onChange={(e) => setPrinterName(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("On Windows, printing goes through the installed printer queue above. Leave blank to auto-detect a POS printer on this PC.")}
+              </p>
+              {printerName !== null && printerName !== (branch.printerName ?? "") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={updateBranch.isPending}
+                  onClick={() => {
+                    const name = printerName.trim() || null;
+                    updateBranch.mutate(
+                      { printerName: name },
+                      {
+                        onSuccess: () => {
+                          toast.success(t("Printer name saved"));
+                          setPrinterName(null);
+                        },
+                        onError: (err) => toast.error(err instanceof ApiError ? err.message : t("Could not save the printer name")),
+                      },
+                    );
+                  }}
+                >
+                  {t("Save printer name")}
+                </Button>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-[1fr_6rem] gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="printer-host">{t("Printer address")}</Label>

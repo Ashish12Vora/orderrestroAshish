@@ -23,7 +23,7 @@ export function LiveStatus() {
       {state === "offline" && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
-          {t("Live updates are paused - reconnecting. Tickets still refresh every few seconds; nothing is lost.")}
+          {t("Live updates are paused - reconnecting. Tickets may be out of date. On a phone, status changes are saved on this phone and sent when the connection is back; printing and rejecting still need a connection.")}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

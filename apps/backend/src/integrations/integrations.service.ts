@@ -1,6 +1,7 @@
 import { AllergensService } from '../modules/allergens/allergens.service';
 import { projectMenuAllergens } from '../modules/allergens/allergen-projection';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -15,6 +16,7 @@ import type {
   IntegrationRewardsLookupDto,
 } from '@nodedr-restaurant/types';
 import { adjustOnlinePrice, onlinePriceAdjustOf } from '../common/online-price';
+import { normalisePhone, phoneKey } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { DeliveryService } from '../modules/delivery/delivery.service';
 import { OrdersService } from '../modules/orders/orders.service';
@@ -25,7 +27,10 @@ import { ReservationsService } from '../modules/reservations/reservations.servic
 export const PERSONAL_DATA_SCOPE = 'orders:read_customer';
 
 const OWN_ORDER_INCLUDE = {
-  items: { include: { modifiers: true }, orderBy: { id: 'asc' } },
+  items: {
+    include: { modifiers: true, comboComponents: true },
+    orderBy: { id: 'asc' },
+  },
   customer: { select: { name: true, phone: true, email: true } },
   kots: { select: { status: true } },
   payments: { select: { amount: true } },
@@ -113,6 +118,27 @@ export class IntegrationsService {
             availableFrom: true,
             availableTo: true,
             pausedUntil: true,
+            soldByWeight: true,
+            weightPricePerKg: true,
+            comboMinSelect: true,
+            comboMaxSelect: true,
+            comboComponents: {
+              // Only currently-available components are pickable here;
+              // the server re-validates at order time regardless.
+              where: {
+                componentItem: {
+                  isActive: true,
+                  OR: [
+                    { pausedUntil: null },
+                    { pausedUntil: { lte: new Date() } },
+                  ],
+                },
+              },
+              select: {
+                componentItemId: true,
+                componentItem: { select: { name: true, isVeg: true } },
+              },
+            },
             modifierGroups: {
               orderBy: { sortOrder: 'asc' },
               select: {
@@ -179,6 +205,20 @@ export class IntegrationsService {
     idempotencyKey?: string,
   ) {
     await this.assertBranch(ctx, branchId);
+
+    // The Settings → Pause customer ordering emergency stop applies to
+    // website orders too, same as the QR and kiosk channels; staff POS
+    // ordering is unaffected. Checked before the idempotency replay so a
+    // paused branch never takes a new order, even a retried one.
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { customerOrderingPaused: true },
+    });
+    if (branch?.customerOrderingPaused) {
+      throw new BadRequestException(
+        'Online ordering is temporarily paused. Please order at the counter.',
+      );
+    }
 
     // Scoped to the key so two websites can never collide on (or probe) each
     // other's idempotency keys.
@@ -269,6 +309,9 @@ export class IntegrationsService {
               quantity: item.quantity,
               modifierIds: item.modifierIds,
               kitchenNote: item.kitchenNote,
+              ...(item.comboSelections?.length
+                ? { comboSelections: item.comboSelections }
+                : {}),
             })),
           },
           {
@@ -324,8 +367,11 @@ export class IntegrationsService {
     phone: string,
     email?: string,
   ) {
+    const raw = phone;
+    phone = normalisePhone(raw);
+    // Canonical-or-raw so rows saved before canonical storage still match.
     const existing = await this.prisma.customer.findFirst({
-      where: { branchId, phone },
+      where: { branchId, phone: phone === raw ? phone : { in: [phone, raw] } },
     });
     return existing
       ? this.prisma.customer.update({
@@ -336,7 +382,7 @@ export class IntegrationsService {
           },
         })
       : this.prisma.customer.create({
-          data: { branchId, name, phone, email },
+          data: { branchId, name, phone, phoneKey: phoneKey(phone), email },
         });
   }
 
@@ -496,6 +542,7 @@ export class IntegrationsService {
     const discount =
       num(order.discountAmount) + num(order.loyaltyDiscountAmount);
     const deliveryFee = num(order.deliveryFee);
+    const serviceCharge = num(order.serviceChargeAmount);
     const wantsCustomer =
       includeCustomer && ctx.scopes.includes(PERSONAL_DATA_SCOPE);
     return {
@@ -519,13 +566,21 @@ export class IntegrationsService {
           name: m.nameSnapshot,
           priceAdjustment: Number(m.priceAdjSnapshot),
         })),
+        comboComponents: (item.comboComponents ?? []).map((c) => ({
+          name: c.nameSnapshot,
+          quantity: c.quantity,
+        })),
       })),
       totals: {
         subtotal,
         tax: num(order.taxAmount),
         discount,
         deliveryFee,
-        total: Math.round((subtotal - discount + deliveryFee) * 100) / 100,
+        serviceCharge,
+        total:
+          Math.round(
+            (subtotal - discount + deliveryFee + serviceCharge) * 100,
+          ) / 100,
         paid: order.payments.reduce((sum, p) => sum + Number(p.amount), 0),
       },
       fulfillment:

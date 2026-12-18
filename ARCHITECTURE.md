@@ -19,6 +19,16 @@
 | Auth | JWT (httpOnly cookie) + PIN quick-switch | Session cookie for a logged-in device/terminal; PIN re-auth for fast staff handoff on a shared till, same UX restaurants actually use. 2FA (TOTP) optional per user, per spec. |
 | Containerization | Docker + Docker Compose | Matches `nodedr-pos`; `postgres`, `backend`, `web` services. |
 
+## Web rendering and CSP
+
+The root Next.js layout reads a per-request CSP nonce, so HTML pages are rendered
+dynamically instead of being statically prerendered or shared-cached. This is required
+to keep each document's script nonces aligned with its response policy. Immutable
+build assets remain cacheable. The policy stays **report-only** during rollout;
+bounded, sanitized reports go to a same-origin web route without a database dependency.
+See [WEB-CSP.md](docs/WEB-CSP.md) for compatibility exceptions, the rendering cost,
+reverse-proxy/cache requirements and the checks needed before enforcement.
+
 ## Why NestJS over the Express pattern `nodedr-pos` uses
 
 `nodedr-pos` is a single-domain app (products, invoices, customers) where

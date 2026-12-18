@@ -5,6 +5,7 @@ import { ImagePlus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import {
+  QR_SCHEMES,
   RESTAURANT_NAME_MAX_LENGTH,
   TAX_REGIME_PRESETS,
   TAX_REGIMES,
@@ -15,6 +16,7 @@ import { KioskCard } from "@/components/settings/kiosk-card";
 import { KitchenTicketsCard } from "@/components/settings/kitchen-tickets-card";
 import { MobileAppCard } from "@/components/settings/mobile-app-card";
 import { PrinterDiagnosticsCard } from "@/components/settings/printer-diagnostics-card";
+import { ReservationEmailsCard } from "@/components/settings/reservation-emails-card";
 import { BluetoothPrinterCard } from "@/components/settings/bluetooth-printer-card";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
@@ -76,8 +78,11 @@ export default function SettingsPage() {
 
       {data && <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} />}
 
+      {data && <KitchenTicketsCard key={`kitchen-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 
       {data && <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && <ReservationEmailsCard key={`reservation-emails-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 
       <NotificationSettingsCard />
 
@@ -189,6 +194,9 @@ function GeneralSettingsForm({
   const [timezone, setTimezone] = useState(restaurant.timezone);
   const [upiVpa, setUpiVpa] = useState(restaurant.upiVpa ?? "");
   const [upiPayeeName, setUpiPayeeName] = useState(restaurant.upiPayeeName ?? "");
+  const [qrScheme, setQrScheme] = useState<string>(restaurant.qrScheme ?? "");
+  const [qrAccount, setQrAccount] = useState(restaurant.qrAccount ?? "");
+  const [qrPayeeCity, setQrPayeeCity] = useState(restaurant.qrPayeeCity ?? "");
   const [loyaltyPointValue, setLoyaltyPointValue] = useState(restaurant.loyaltyPointValue);
   const [loyaltyEarnPerCurrency, setLoyaltyEarnPerCurrency] = useState(
     String(restaurant.loyaltyEarnPerCurrency),
@@ -216,6 +224,8 @@ function GeneralSettingsForm({
   const [taxMode, setTaxMode] = useState<TaxMode>(branch.taxMode);
   const [taxLabel, setTaxLabel] = useState(branch.taxLabel ?? "");
   const [taxId, setTaxId] = useState(branch.taxId ?? "");
+  const [serviceChargePercent, setServiceChargePercent] = useState(String(Number(branch.serviceChargePercent ?? 0)));
+  const [serviceChargeFlat, setServiceChargeFlat] = useState(String(Number(branch.serviceChargeFlat ?? 0)));
 
   const preset = TAX_REGIME_PRESETS[taxRegime];
 
@@ -234,6 +244,10 @@ function GeneralSettingsForm({
         timezone,
         upiVpa: upiVpa.trim() || null,
         upiPayeeName: upiPayeeName.trim() || null,
+        // UPI stays the legacy default (null scheme + upiVpa), so existing installs save exactly as before.
+        qrScheme: (qrScheme === "UPI" ? null : qrScheme || null) as "PIX" | "EPC" | "QRIS" | null,
+        qrAccount: qrScheme && qrScheme !== "UPI" ? qrAccount.trim() || null : null,
+        qrPayeeCity: qrScheme === "PIX" ? qrPayeeCity.trim() || null : null,
         loyaltyPointValue: Number(loyaltyPointValue) || 0,
         loyaltyEarnPerCurrency: Number(loyaltyEarnPerCurrency) || 1,
         referralEnabled,
@@ -266,6 +280,8 @@ function GeneralSettingsForm({
         taxMode,
         taxLabel: taxLabel || null,
         taxId: taxId || null,
+        serviceChargePercent: Math.min(Math.max(Number(serviceChargePercent) || 0, 0), 100),
+        serviceChargeFlat: Math.max(Number(serviceChargeFlat) || 0, 0),
       },
       {
         onSuccess: () => toast.success(t("Branch details saved")),
@@ -564,31 +580,65 @@ function GeneralSettingsForm({
             </label>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="r-upi">{t("UPI id (for QR payments)")}</Label>
-              <Input
-                id="r-upi"
-                value={upiVpa}
-                onChange={(e) => setUpiVpa(e.target.value)}
-                placeholder={t("yourshop@okbank")}
-                autoComplete="off"
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("Shown as a scannable QR at checkout and on the customer display, with the exact bill amount filled in.")}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="r-upi-name">{t("UPI payee name")}</Label>
-              <Input
-                id="r-upi-name"
-                value={upiPayeeName}
-                onChange={(e) => setUpiPayeeName(e.target.value)}
-                placeholder={name}
-                maxLength={60}
-              />
-            </div>
-          </div>
+          {(() => {
+            // QR payments: the schemes that exist for this currency. The server also checks the branch country.
+            const schemes = QR_SCHEMES.filter((x) => x.currency === currency.toUpperCase());
+            if (schemes.length === 0) return null;
+            const active = schemes.find((x) => x.scheme === (qrScheme || schemes[0].scheme)) ?? schemes[0];
+            const isUpi = active.scheme === "UPI";
+            return (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {schemes.length > 1 && (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="r-qr-scheme">{t("QR payment method")}</Label>
+                    <select
+                      id="r-qr-scheme"
+                      className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                      value={active.scheme}
+                      onChange={(e) => setQrScheme(e.target.value)}
+                    >
+                      {schemes.map((x) => (
+                        <option key={x.scheme} value={x.scheme}>{x.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="r-upi">{t(active.accountLabel)}</Label>
+                  <Input
+                    id="r-upi"
+                    value={isUpi ? upiVpa : qrAccount}
+                    onChange={(e) => {
+                      setQrScheme(active.scheme);
+                      if (isUpi) setUpiVpa(e.target.value);
+                      else setQrAccount(e.target.value);
+                    }}
+                    placeholder={active.accountPlaceholder}
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t(active.accountHelp)} {t("Shown as a scannable QR at checkout, on receipts and on the customer display, with the exact bill amount filled in. Payment is not confirmed automatically: check your bank app, then mark the bill paid.")}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="r-upi-name">{t("QR payee name")}</Label>
+                  <Input
+                    id="r-upi-name"
+                    value={upiPayeeName}
+                    onChange={(e) => setUpiPayeeName(e.target.value)}
+                    placeholder={name}
+                    maxLength={60}
+                  />
+                </div>
+                {active.scheme === "PIX" && (
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="r-qr-city">{t("City (shown in the Pix app)")}</Label>
+                    <Input id="r-qr-city" value={qrPayeeCity} onChange={(e) => setQrPayeeCity(e.target.value)} maxLength={15} placeholder={"SAO PAULO"} />
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <StatusNote note={saveNote} onClear={clearSaveNote} />
           <Button type="submit" disabled={updateRestaurant.isPending} className="self-start">
@@ -679,6 +729,34 @@ function GeneralSettingsForm({
               placeholder={preset.taxLabel}
             />
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="b-service-charge-percent">{t("Service charge (%)")}</Label>
+              <Input
+                id="b-service-charge-percent"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max="100"
+                step="0.5"
+                value={serviceChargePercent}
+                onChange={(e) => setServiceChargePercent(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="b-service-charge-flat">{t("Service charge (flat)")}</Label>
+              <Input
+                id="b-service-charge-flat"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="1"
+                value={serviceChargeFlat}
+                onChange={(e) => setServiceChargeFlat(e.target.value)}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("Added to every bill after discounts and not taxed. Leave both at 0 for no service charge.")}</p>
 
           <Button type="submit" disabled={updateBranch.isPending} className="self-start">
             {updateBranch.isPending ? t("Saving…") : t("Save branch")}

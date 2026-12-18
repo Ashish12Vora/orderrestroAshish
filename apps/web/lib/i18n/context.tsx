@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { DEFAULT_LOCALE, isLocale, type Locale } from "./locales";
+import { DEFAULT_LOCALE, isLocale, localeDirection, type Locale } from "./locales";
 import { formatMessage, type MessageValues } from "./message";
 import en from "./dictionaries/en.json";
 import es from "./dictionaries/es.json";
@@ -9,7 +9,59 @@ import fr from "./dictionaries/fr.json";
 import it from "./dictionaries/it.json";
 import pt from "./dictionaries/pt.json";
 
-const DICTIONARIES: Record<Locale, Record<string, string>> = { en, es, fr, it, pt };
+type Dictionary = Record<string, string>;
+
+// English and the first translations ship in the main bundle. Every other language is
+// fetched the first time someone picks it, so a guest only downloads the one they read.
+const dictionaries = new Map<Locale, Dictionary>(
+  Object.entries({ en, es, fr, it, pt }) as [Locale, Dictionary][],
+);
+const loaders: Partial<Record<Locale, () => Promise<{ default: Dictionary }>>> = {
+  zh: () => import("./dictionaries/zh.json"),
+  hi: () => import("./dictionaries/hi.json"),
+  ar: () => import("./dictionaries/ar.json"),
+  bn: () => import("./dictionaries/bn.json"),
+  ru: () => import("./dictionaries/ru.json"),
+  ur: () => import("./dictionaries/ur.json"),
+  id: () => import("./dictionaries/id.json"),
+  de: () => import("./dictionaries/de.json"),
+  ja: () => import("./dictionaries/ja.json"),
+  mr: () => import("./dictionaries/mr.json"),
+  te: () => import("./dictionaries/te.json"),
+  tr: () => import("./dictionaries/tr.json"),
+  ta: () => import("./dictionaries/ta.json"),
+  vi: () => import("./dictionaries/vi.json"),
+  ko: () => import("./dictionaries/ko.json"),
+};
+const pending = new Map<Locale, Promise<void>>();
+
+function loadDictionary(locale: Locale): Promise<void> {
+  const load = loaders[locale];
+  if (dictionaries.has(locale) || !load) return Promise.resolve();
+  let request = pending.get(locale);
+  if (!request) {
+    request = load().then(
+      (module) => { dictionaries.set(locale, module.default); },
+      // A failed download (offline, flaky wifi) must be retried on the next pick.
+      () => { pending.delete(locale); },
+    );
+    pending.set(locale, request);
+  }
+  return request;
+}
+
+/** The locale's messages, or undefined while its file is still downloading. */
+function useDictionary(locale: Locale): Dictionary | undefined {
+  const [, setReady] = useState(0);
+  useEffect(() => {
+    if (dictionaries.has(locale)) return;
+    let active = true;
+    void loadDictionary(locale).then(() => { if (active) setReady((n) => n + 1); });
+    return () => { active = false; };
+  }, [locale]);
+  return dictionaries.get(locale);
+}
+
 const STORAGE_KEY = "nodedr-locale";
 
 function detectBrowserLocale(): Locale {
@@ -77,9 +129,16 @@ export function LocaleMessages({
   setLocale: (locale: Locale) => void;
   messages?: Record<string, string>;
 }) {
+  const loaded = useDictionary(locale);
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.dir;
+    root.dir = localeDirection(locale);
+    return () => { root.dir = previous; };
+  }, [locale]);
   const value = useMemo<I18nContextValue>(() => {
-    const dictionary = DICTIONARIES[locale];
-    const english = DICTIONARIES[DEFAULT_LOCALE];
+    const dictionary = loaded ?? {};
+    const english = dictionaries.get(DEFAULT_LOCALE)!;
     const t = (key: string, vars?: MessageValues) => {
       const source = messages && Object.hasOwn(messages, key) ? messages[key]
         : Object.hasOwn(dictionary, key) ? dictionary[key]
@@ -87,7 +146,7 @@ export function LocaleMessages({
       return formatMessage(source, vars);
     };
     return { locale, setLocale, t };
-  }, [locale, setLocale, messages]);
+  }, [locale, setLocale, messages, loaded]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

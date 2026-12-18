@@ -8,7 +8,10 @@
 import type { KotStatusDto } from "./orders";
 
 export const KOT_TRANSITIONS: Record<KotStatusDto, readonly KotStatusDto[]> = {
-  NEW: ["ACCEPTED", "REJECTED", "CANCELLED"],
+  NEW: ["HELD", "ACCEPTED", "REJECTED", "CANCELLED"],
+  // HELD is a deliberate detour, never the default: a held ticket can be
+  // fired (ACCEPTED), returned to NEW, or withdrawn.
+  HELD: ["NEW", "ACCEPTED", "REJECTED", "CANCELLED"],
   ACCEPTED: ["PREPARING", "REJECTED", "CANCELLED"],
   // Declining food that is already on the stove is allowed but gated: see
   // KOT_STARTED_STATUSES and the confirmStarted flag.
@@ -32,20 +35,32 @@ export function canTransitionKot(from: KotStatusDto, to: KotStatusDto): boolean 
   return KOT_TRANSITIONS[from].includes(to);
 }
 
-/** The next normal step on the board, if there is one. */
+/**
+ * The next normal step on the board, if there is one. Hold is deliberately
+ * NOT part of this flow: NEW still goes straight to ACCEPTED so course pacing
+ * never changes behaviour for restaurants that do not use it. Holding is an
+ * explicit action (see KOT_HOLD_STATUS) offered next to it.
+ */
 export const KOT_NEXT_STATUS: Partial<Record<KotStatusDto, KotStatusDto>> = {
   NEW: "ACCEPTED",
+  HELD: "ACCEPTED", // "fire"
   ACCEPTED: "PREPARING",
   PREPARING: "READY",
   READY: "SERVED",
 };
 
+/** The explicit hold action offered on a NEW ticket (never the default). */
+export const KOT_HOLD_STATUS: Partial<Record<KotStatusDto, KotStatusDto>> = {
+  NEW: "HELD",
+};
+
 const PROGRESS_RANK: Partial<Record<KotStatusDto, number>> = {
   NEW: 0,
-  ACCEPTED: 1,
-  PREPARING: 2,
-  READY: 3,
-  SERVED: 4,
+  HELD: 1,
+  ACCEPTED: 2,
+  PREPARING: 3,
+  READY: 4,
+  SERVED: 5,
 };
 
 /**

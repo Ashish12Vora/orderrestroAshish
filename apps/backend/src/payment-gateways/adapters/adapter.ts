@@ -113,6 +113,12 @@ export interface PaymentGatewayAdapter {
   readonly integration: string;
   /** Which fields are needed. Webhook secret is required to accept webhooks. */
   readonly fields: GatewayField[];
+  /**
+   * ISO 4217 currencies this provider can charge. The server refuses to create a
+   * payment in any other currency, so a Pix gateway can never be asked for euros.
+   * Absent = no restriction beyond what the provider itself enforces.
+   */
+  readonly currencies?: string[];
   /** Cashfree-style providers insist on a payer phone. */
   readonly requiresCustomerPhone?: boolean;
   /** Honest list of what is not implemented. */
@@ -132,6 +138,17 @@ export interface PaymentGatewayAdapter {
     ctx: GatewayContext,
     providerRefundId: string,
   ): Promise<RefundRemoteStatus>;
+
+  /**
+   * For providers whose webhook names a payment id rather than our checkout
+   * (Mercado Pago). Called only after `verifyWebhook` succeeded and returned
+   * `providerRef: null`; asks the provider which of our checkouts the event is
+   * about. Must return null when it cannot tell. Never decides the outcome.
+   */
+  resolveWebhookRef?(
+    ctx: GatewayContext,
+    rawBody: string,
+  ): Promise<string | null>;
 
   testConnection(ctx: GatewayContext): Promise<TestOutcome>;
   createPayment(

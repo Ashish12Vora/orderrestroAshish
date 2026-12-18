@@ -2,7 +2,7 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
-import { ArrowLeft, CreditCard, Gift, Pencil, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, CreditCard, Gift, GitMerge, Pencil, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import { AddressesCard } from "@/components/customers/addresses-card";
 import { RewardsCard } from "@/components/customers/rewards-card";
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
+import { MergeCustomerDialog } from "@/components/customers/merge-customer-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,6 +29,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const router = useRouter();
   const deleteCustomer = useDeleteCustomer(branchId);
   const [isEditing, setIsEditing] = useState(false);
+  const [isMerging, setIsMerging] = useState(false);
 
   if (isError) {
     return <QueryError error={error} what={t("this customer")} onRetry={() => void refetch()} retrying={isFetching} />;
@@ -72,6 +74,10 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
           <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
             <Pencil className="h-3.5 w-3.5" />
             {t("Edit")}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setIsMerging(true)}>
+            <GitMerge className="h-3.5 w-3.5" />
+            {t("Merge duplicate profile")}
           </Button>
           <Button
             variant="outline"
@@ -177,6 +183,13 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
           branchId={branchId}
           customer={customer}
           onClose={() => setIsEditing(false)}
+        />
+      )}
+      {isMerging && (
+        <MergeCustomerDialog
+          branchId={branchId}
+          survivor={customer}
+          onClose={() => setIsMerging(false)}
         />
       )}
     </div>

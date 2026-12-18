@@ -12,6 +12,10 @@ export interface PrinterDiagnostics {
   network: { host: string; port: number; reachable: boolean; error: string | null } | null;
   lpDevices: string[];
   libusbPrinter: { vendorId: number; productId: number; id: string } | null;
+  /** Windows only: installed printer queues on the server machine. */
+  windowsPrinters?: string[];
+  /** Windows only: the queue that will be used for USB printing. */
+  windowsPrinter?: string | null;
   canPrint: boolean;
   notes: string[];
 }

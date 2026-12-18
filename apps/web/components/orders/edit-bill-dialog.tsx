@@ -2,8 +2,9 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
-import { Minus, Trash2 } from "lucide-react";
+import { Minus, ShoppingBag, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,11 +37,14 @@ export function EditBillDialog({
   orderId,
   open,
   onOpenChange,
+  onAddItemsInPos,
 }: {
   branchId: string | null;
   orderId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** POS-hosted usage: load this bill into the POS cart and add from the menu. */
+  onAddItemsInPos?: (orderId: string) => void;
 }) {
   const fmt = useStaffFormat();
   const { t: translate } = useI18n();
@@ -50,6 +54,7 @@ export function EditBillDialog({
   const updateItem = useUpdateOrderItem(branchId);
   const removeItem = useRemoveOrderItem(branchId);
   const { note, clear: clearNote, toast } = useNoteToast();
+  const router = useRouter();
   const [removing, setRemoving] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +127,16 @@ export function EditBillDialog({
                         {item.modifiers.length > 0 && (
                           <p className="truncate text-xs text-muted-foreground">
                             {item.modifiers.map((m) => m.nameSnapshot).join(", ")}
+                          </p>
+                        )}
+                        {(item.comboComponents?.length ?? 0) > 0 && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {item.comboComponents!.map((c) => `${c.quantity * item.quantity}× ${c.nameSnapshot}`).join(", ")}
+                          </p>
+                        )}
+                        {item.kitchenNote && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {translate("Kitchen note")}: {item.kitchenNote}
                           </p>
                         )}
                         {locked && (
@@ -210,9 +225,27 @@ export function EditBillDialog({
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {translate("To add more food, use")} <span className="font-medium text-foreground">{translate("Add another round")}</span> {translate("so the kitchen gets a new ticket.")}
-            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  // Add food from the POS menu on this same bill: the POS
+                  // loads the bill as its add-target (same kitchen-ticket
+                  // semantics as Add another round, without leaving the bill).
+                  if (onAddItemsInPos) onAddItemsInPos(orderId);
+                  else router.push(`/pos?addToOrder=${orderId}`);
+                  onOpenChange(false);
+                }}
+              >
+                <ShoppingBag className="h-4 w-4" />
+                {translate("Add items in POS")}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                {translate("Added food fires a new kitchen ticket on this same bill.")}
+              </p>
+            </div>
 
             <div className="flex items-center justify-between rounded-lg bg-secondary/40 px-3 py-2 text-sm">
               <span className="text-muted-foreground">{translate("Total (incl. {formatCurrency} tax)", { formatCurrency: fmt.currency(order.taxAmount) })}</span>

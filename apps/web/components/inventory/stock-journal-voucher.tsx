@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat, type StaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { IngredientUnit } from "@nodedr-restaurant/types";
@@ -259,7 +260,7 @@ export function StockJournalVoucher({ branchId, open, onOpenChange, productId: p
       });
       return;
     }
-    if (!key.current) key.current = `sjv-${crypto.randomUUID()}`;
+    if (!key.current) key.current = `sjv-${uuid()}`;
     save.mutate({ ...details(), ...lines(), ...extras(), ...(costed ? { costing } : {}), idempotencyKey: key.current, post: true } as never, { onSuccess: (r) => finish(r.id, r.entryNo), onError: fail });
   };
   // A draft changes no stock; it shows in the journal list, where it can be posted or deleted later.
@@ -275,7 +276,7 @@ export function StockJournalVoucher({ branchId, open, onOpenChange, productId: p
       });
       return;
     }
-    if (!draftKey.current) draftKey.current = `sjd-${crypto.randomUUID()}`;
+    if (!draftKey.current) draftKey.current = `sjd-${uuid()}`;
     save.mutate({ ...details(), ...lines(), ...extras(), ...(costed ? { costing } : {}), idempotencyKey: draftKey.current, post: false } as never, {
       onSuccess: (r) => { onSaved?.({ id: r.id, entryNo: r.entryNo, posted: false }); onOpenChange(false); },
       onError: fail,

@@ -14,6 +14,23 @@ const allowed = {
 } as never;
 
 describe('scheduled report RBAC', () => {
+  it('refuses a production schedule without manufacturing-report permission', async () => {
+    const c = controller('production-variance');
+    await expect(
+      c.assertScheduleReportAccess(limited, 'b1', 's1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows a production schedule with manufacturing permission and no sales permission', async () => {
+    const c = controller('production-variance');
+    await expect(
+      c.assertScheduleReportAccess(
+        { permissions: ['reports.access', 'data.export', 'production.report'] },
+        'b1',
+        's1',
+      ),
+    ).resolves.toBeUndefined();
+  });
   it('refuses a sales schedule without the sales-view permission', async () => {
     const c = controller('sales-daily');
     await expect(

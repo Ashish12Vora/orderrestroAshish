@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import {
   TAX_REGIME_PRESETS,
+  qrSchemesFor,
+  validateQrAccount,
   type BranchSettingsDto,
   type RestaurantSettingsDto,
 } from '@nodedr-restaurant/types';
@@ -34,6 +36,9 @@ export class SettingsService {
         timezone: true,
         upiVpa: true,
         upiPayeeName: true,
+        qrScheme: true,
+        qrAccount: true,
+        qrPayeeCity: true,
         loyaltyPointValue: true,
         loyaltyEarnPerCurrency: true,
         maxManualDiscountPercent: true,
@@ -53,7 +58,11 @@ export class SettingsService {
         taxMode: true,
         taxLabel: true,
         taxId: true,
+        serviceChargePercent: true,
+        serviceChargeFlat: true,
         ticketMode: true,
+        kdsFastFlow: true,
+        customerOrderingPaused: true,
       },
     });
     if (!restaurant || !branch) {
@@ -80,6 +89,7 @@ export class SettingsService {
     userId: string,
     dto: RestaurantSettingsDto,
   ) {
+    await this.assertQrAllowed(restaurantId, dto);
     const updated = await this.prisma.restaurant.update({
       where: { id: restaurantId },
       data: dto,
@@ -92,6 +102,42 @@ export class SettingsService {
       metadata: { changes: dto },
     });
     return updated;
+  }
+
+  /**
+   * A QR scheme is only valid where its payment system exists and in its own
+   * currency, and the account must look right for that scheme. Enforced here
+   * so another country's scheme cannot be switched on by editing the request.
+   */
+  private async assertQrAllowed(
+    restaurantId: string,
+    dto: RestaurantSettingsDto,
+  ) {
+    if (!dto.qrScheme) return;
+    const current = await this.prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: {
+        currency: true,
+        qrAccount: true,
+        upiVpa: true,
+        branches: { select: { country: true } },
+      },
+    });
+    const currency = dto.currency ?? current.currency;
+    const ok = current.branches.some((b) =>
+      qrSchemesFor(b.country, currency).some((x) => x.scheme === dto.qrScheme),
+    );
+    if (!ok) {
+      throw new BadRequestException(
+        `${dto.qrScheme} QR payments are not available for ${currency} in the countries your branches are in.`,
+      );
+    }
+    const account =
+      dto.qrScheme === 'UPI'
+        ? (dto.upiVpa ?? current.upiVpa ?? '')
+        : (dto.qrAccount ?? current.qrAccount ?? '');
+    const bad = validateQrAccount(dto.qrScheme, account);
+    if (bad) throw new BadRequestException(bad);
   }
 
   async updateBranch(branchId: string, userId: string, dto: BranchSettingsDto) {

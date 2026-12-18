@@ -109,6 +109,7 @@ export function CreatePurchaseRequestDialog({ branchId }: { branchId: string | n
                     type="button"
                     variant="ghost"
                     size="icon"
+                    aria-label={t("Remove row")}
                     disabled={rows.length === 1}
                     onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
                   >

@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import type { IngredientUnit, ProductionEntryDto, StockJournalDraftDto, StockJournalEntryDto, StockJournalType, WasteEntryDto, WasteReason } from "@nodedr-restaurant/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -316,7 +317,7 @@ export function usePlaceActions(branchId: string | null) {
   return {
     create: useMutation({ mutationFn: (name: string) => api.post(`/inventory/locations?${qs(branchId)}`, { name }), onSuccess: done }),
     update: useMutation({ mutationFn: (v: { id: string; name?: string; isActive?: boolean }) => api.patch(`/inventory/locations/${v.id}?${qs(branchId)}`, { name: v.name, isActive: v.isActive }), onSuccess: done }),
-    transfer: useMutation({ mutationFn: (v: { ingredientId: string; fromLocationId: string | null; toLocationId: string; quantity: string; unit: IngredientUnit; note?: string }) => api.post(`/inventory/locations/transfers?${qs(branchId)}`, { ...v, idempotencyKey: `web-${crypto.randomUUID()}` }), onSuccess: done }),
+    transfer: useMutation({ mutationFn: (v: { ingredientId: string; fromLocationId: string | null; toLocationId: string; quantity: string; unit: IngredientUnit; note?: string }) => api.post(`/inventory/locations/transfers?${qs(branchId)}`, { ...v, idempotencyKey: `web-${uuid()}` }), onSuccess: done }),
   };
 }
 

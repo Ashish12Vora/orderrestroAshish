@@ -25,6 +25,11 @@ export const restaurantSettingsSchema = z.object({
     .optional()
     .nullable(),
   upiPayeeName: z.string().trim().max(60).optional().nullable(),
+  // Local QR scheme for non-UPI countries; validated against country/currency
+  // and the account's own format on the server (qr-schemes.ts).
+  qrScheme: z.enum(["UPI", "PIX", "EPC", "QRIS"]).optional().nullable(),
+  qrAccount: z.string().trim().max(512).optional().nullable(),
+  qrPayeeCity: z.string().trim().max(40).optional().nullable(),
   loyaltyPointValue: z.coerce.number().min(0).optional(),
   loyaltyEarnPerCurrency: z.coerce.number().int().positive().optional(),
   referralEnabled: z.boolean().optional(),
@@ -48,12 +53,25 @@ export const branchSettingsSchema = z.object({
   // Multi-region tax config — see tax.ts for the regime presets this
   // pairs with (label, default mode, CGST/SGST split).
   ...branchTaxSettingsSchema.shape,
+  // Service charge: percent of the discounted subtotal plus a flat amount,
+  // snapshotted per order. Zero (the default) means no charge.
+  serviceChargePercent: z.number().min(0).max(100).optional(),
+  serviceChargeFlat: z.number().min(0).optional(),
   // Online order / table-booking handling (false = staff accept manually).
   autoConfirmOrders: z.boolean().optional(),
   autoConfirmReservations: z.boolean().optional(),
+  reservationEmailsEnabled: z.boolean().optional(),
+  reservationRemindersEnabled: z.boolean().optional(),
+  reservationReminderLeadHours: z.number().int().min(1).max(168).optional(),
   // Kitchen ticket mode: KDS (default, generates kitchen tickets) or BILL_ONLY
-  // (counter service — no kitchen tickets, orders are bills only).
+  // (counter service — no kitchen tickets for ANY channel, orders are bills only).
   ticketMode: z.enum(["KDS", "BILL_ONLY"]).optional(),
+  // Fast kitchen flow (KDS branches): NEW tickets may jump straight to
+  // PREPARING ("Start cooking") instead of ACCEPTED first.
+  kdsFastFlow: z.boolean().optional(),
+  // Emergency stop for customer-facing ordering (kiosk + table QR). Staff POS
+  // is unaffected; the guest pages show a "temporarily unavailable" message.
+  customerOrderingPaused: z.boolean().optional(),
   // Self-service kiosk: which service-mode buttons the start screen offers.
   kioskDineInEnabled: z.boolean().optional(),
   kioskTakeawayEnabled: z.boolean().optional(),
@@ -72,5 +90,8 @@ export const branchSettingsSchema = z.object({
     .nullable()
     .optional(),
   printerPort: z.number().int().min(1).max(65535).optional(),
+  // Windows USB printing: installed Windows printer queue name. Null/blank
+  // auto-detects a POS/thermal queue (else the Windows default printer).
+  printerName: z.string().trim().max(255).nullable().optional(),
 });
 export type BranchSettingsDto = z.infer<typeof branchSettingsSchema>;

@@ -31,6 +31,11 @@ interface PublicMenuItem {
   name: string;
   description: string | null;
   price: string;
+  soldByWeight?: boolean;
+  weightPricePerKg?: string | null;
+  comboMinSelect?: number;
+  comboMaxSelect?: number;
+  comboComponents?: { componentItemId: string; componentItem: { name: string } }[];
   taxRatePercent: string;
   pausedUntil: string | null;
   isVeg: boolean;
@@ -55,6 +60,10 @@ interface CartLine {
   label: string;
   unitPrice: number;
   quantity: number;
+  weightGrams?: number;
+  grossWeightGrams?: number;
+  tareWeightGrams?: number;
+  comboSelections?: { componentItemId: string; quantity: number }[];
 }
 
 interface PublicStatus {
@@ -112,6 +121,8 @@ interface PublicMenuResponse {
   timezone: string;
   currency: string;
   taxMode: "INCLUSIVE" | "EXCLUSIVE";
+  serviceChargePercent?: string;
+  serviceChargeFlat?: string;
   tableName: string;
   categories: PublicMenuCategory[];
   payments?: { cash: boolean; online: boolean; mpesa?: boolean };
@@ -147,12 +158,51 @@ export default function PublicMenuPage({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [sessionMsg, setSessionMsg] = useState<string | null>(null);
+  // This phone's stable device id for the seated-table pass binding (kept
+  // per browser; the server stores only its hash-equivalent for matching).
+  const deviceIdRef = useRef<string | null>(null);
+  const deviceId = (): string | null => {
+    if (deviceIdRef.current) return deviceIdRef.current;
+    try {
+      let id = localStorage.getItem("table-device-id");
+      if (!id) {
+        id = uuid();
+        localStorage.setItem("table-device-id", id);
+      }
+      deviceIdRef.current = id;
+      return id;
+    } catch {
+      return null;
+    }
+  };
   const hdr = (): RequestInit => {
     const g = grantRef.current ?? grant;
     const headers: Record<string, string> = {};
     if (g) headers["X-Table-Session"] = g;
     if (access) headers["X-Table-Access"] = access;
+    const d = typeof window === "undefined" ? null : deviceId();
+    if (d) headers["X-Table-Device"] = d;
     return Object.keys(headers).length ? { headers } : {};
+  };
+  // Seated-table scan join: one tap trades the printed table QR for a
+  // device-bound pass (no code, no staff, no screens). The typed code and
+  // rotating-QR paths below remain as fallbacks.
+  const joinByScanTap = async () => {
+    setJoining(true);
+    setCodeError(null);
+    try {
+      const r = await api.post<{ token: string }>(
+        `/public/menu/${qrToken}/session/scan`,
+        { deviceId: deviceId() },
+      );
+      try { sessionStorage.setItem(sKey, r.token); } catch { /* storage blocked: in-memory only */ }
+      grantRef.current = r.token;
+      setGrant(r.token);
+      setSessionMsg(null);
+    } catch (e) {
+      setCodeError(e instanceof ApiError ? e.message : "order.invalidCode");
+    }
+    setJoining(false);
   };
   const lostSession = (e: unknown) => {
     const code = e instanceof ApiError ? e.code : undefined;
@@ -265,7 +315,7 @@ export default function PublicMenuPage({
   const { data: status } = useQuery({
     queryKey: ["public-status", qrToken, grant],
     queryFn: () => api.get<PublicStatus>(`/public/menu/${qrToken}/status`,
-      grant ? { headers: { "X-Table-Session": grant } } : undefined),
+      grant ? hdr() : undefined),
     refetchInterval: 8000,
     enabled: !!data,
   });
@@ -362,7 +412,20 @@ export default function PublicMenuPage({
     onError: (e) => setPayError(e instanceof ApiError ? e.message : "order.changeFailed"),
   });
 
-  const items = cart.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, modifierIds: l.modifierIds }));
+  const items = cart.map((l) => ({
+    menuItemId: l.menuItemId,
+    quantity: l.quantity,
+    modifierIds: l.modifierIds,
+    ...(l.weightGrams
+      ? {
+          weightGrams: l.weightGrams,
+          ...(l.grossWeightGrams != null
+            ? { grossWeightGrams: l.grossWeightGrams, tareWeightGrams: l.tareWeightGrams ?? 0 }
+            : {}),
+        }
+      : {}),
+    ...(l.comboSelections?.length ? { comboSelections: l.comboSelections } : {}),
+  }));
   const orderRequest = { items, payment: payChoice, guestName };
   const placeOrder = useMutation({
     mutationFn: (body: typeof orderRequest) => {
@@ -412,23 +475,72 @@ export default function PublicMenuPage({
 
   const cartCount = cart.reduce((sum, l) => sum + l.quantity, 0);
   const cartTotal = cart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+  // Mirror the server's service-charge quote (percent of the discounted
+  // subtotal + flat; no discounts exist on this page) so the amount the
+  // guest confirms is the amount the saved bill carries.
+  const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+  const serviceCharge =
+    cartTotal > 0
+      ? round2((cartTotal * Number(data?.serviceChargePercent ?? 0)) / 100) +
+        round2(Number(data?.serviceChargeFlat ?? 0))
+      : 0;
   const quantityOfItem = (itemId: string) =>
     cart.filter((l) => l.menuItemId === itemId).reduce((sum, l) => sum + l.quantity, 0);
 
-  const addLine = (item: PublicMenuItem, modifierIds: string[], label: string, extra: number) => {
+  const addLine = (
+    item: PublicMenuItem,
+    modifierIds: string[],
+    label: string,
+    extra: number,
+    weightGrams?: number,
+    weighing?: { grossWeightGrams: number; tareWeightGrams: number },
+    comboSelections?: { componentItemId: string; quantity: number }[],
+  ) => {
     if (pauseLabels.has(item.id)) return;
-    const key = `${item.id}:${[...modifierIds].sort().join(",")}`;
+    const comboKey = comboSelections?.length
+      ? `:${[...comboSelections]
+          .sort((a, b) => a.componentItemId.localeCompare(b.componentItemId))
+          .map((s) => `${s.componentItemId}x${s.quantity}`)
+          .join(",")}`
+      : "";
+    const key = `${item.id}:${[...modifierIds].sort().join(",")}${comboKey}:${weightGrams ?? ""}:${weighing?.grossWeightGrams ?? ""}:${weighing?.tareWeightGrams ?? ""}`;
+    // Weighed lines are quantity-1 by construction: each weighing is its
+    // own line (the shared picker collects grams whenever the item is
+    // sold by weight; the server prices per kg authoritatively).
+    const unitPrice = weightGrams
+      ? toInclusivePrice(
+          Math.round((Number(item.weightPricePerKg ?? 0) * weightGrams) / 1000 * 100) / 100 + extra,
+          Number(item.taxRatePercent ?? 0),
+          data?.taxMode ?? "INCLUSIVE",
+        )
+      : displayPrice(item, extra);
+    const lineLabel = weightGrams
+      ? [label, `${weightGrams} g`].filter(Boolean).join(" · ")
+      : label;
     setCart((prev) => {
-      const existing = prev.find((l) => l.key === key);
-      if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
+      if (!weightGrams) {
+        const existing = prev.find((l) => l.key === key);
+        if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
+      }
       return [
         ...prev,
-        { key, menuItemId: item.id, modifierIds, label, unitPrice: displayPrice(item, extra), quantity: 1 },
+        {
+          key,
+          menuItemId: item.id,
+          modifierIds,
+          label: lineLabel,
+          unitPrice,
+          quantity: 1,
+          weightGrams,
+          grossWeightGrams: weighing?.grossWeightGrams,
+          tareWeightGrams: weighing?.tareWeightGrams,
+          comboSelections,
+        },
       ];
     });
   };
   const handleAdd = (item: PublicMenuItem) => {
-    if (item.modifierGroups.length > 0) setPickerItem(item);
+    if (item.soldByWeight || (item.comboMaxSelect ?? 0) > 0 || item.modifierGroups.length > 0) setPickerItem(item);
     else addLine(item, [], "", 0);
   };
   const removeOne = (itemId: string) =>
@@ -573,7 +685,9 @@ export default function PublicMenuPage({
                               </p>
                             )}
                             <span className="mt-1 block text-sm font-medium tabular-nums text-foreground">
-                              {formatPrice(displayPrice(item))}
+                              {item.soldByWeight
+                                ? `${formatPrice(toInclusivePrice(Number(item.weightPricePerKg ?? 0), Number(item.taxRatePercent ?? 0), data?.taxMode ?? "INCLUSIVE"))} / kg`
+                                : formatPrice(displayPrice(item))}
                             </span>
                           </div>
                         </div>
@@ -633,7 +747,16 @@ export default function PublicMenuPage({
             <p className="mt-1 text-sm text-muted-foreground">{t("order.scanHint")}</p>
             {scanMsg && <p role="alert" className="mt-2 text-sm text-destructive">{t(scanMsg)}</p>}
             {sessionMsg && <p role="alert" className="mt-2 text-sm text-destructive">{t(sessionMsg)}</p>}
-            <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (codeDraft.trim().length >= 6) void joinTable(); }}>
+            <Button
+              type="button"
+              className="mt-3 h-12 w-full text-base"
+              disabled={joining}
+              onClick={() => void joinByScanTap()}
+            >
+              {joining ? t("order.checking") : t("order.startOrdering")}
+            </Button>
+            <p className="mt-2 text-center text-xs text-muted-foreground">{t("order.orCode")}</p>
+            <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (codeDraft.trim().length >= 6) void joinTable(); }}>
               <label className="sr-only" htmlFor="table-code">{t("order.code")}</label>
               <input id="table-code" value={codeDraft} onChange={(e) => setCodeDraft(e.target.value.toUpperCase())} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} inputMode="text" className="h-12 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-center text-xl font-semibold uppercase tracking-[0.3em]" placeholder="ABC234" />
               <Button type="submit" className="h-12" disabled={joining || codeDraft.trim().length < 6}>{joining ? t("order.checking") : t("order.join")}</Button>
@@ -841,18 +964,29 @@ export default function PublicMenuPage({
       </Dialog>
 
       <ModifierPickerDialog
-        item={data?.categories.flatMap(c => c.items).find(i => i.id === pickerItem?.id) ?? null}
+        item={(() => {
+          const found = data?.categories.flatMap(c => c.items).find(i => i.id === pickerItem?.id);
+          return found
+            ? {
+                ...found,
+                comboComponents: (found.comboComponents ?? []).map((c) => ({
+                  componentItemId: c.componentItemId,
+                  name: c.componentItem.name,
+                })),
+              }
+            : null;
+        })()}
         pauseLabel={pickerItem ? pauseLabels.get(pickerItem.id) : undefined}
         formatPrice={formatPrice}
         open={!!pickerItem}
         onOpenChange={(open) => !open && setPickerItem(null)}
-        onConfirm={(ids, label) => {
+        onConfirm={(ids, label, _portion, weightGrams, _diner, weighing, comboSelections) => {
           if (!pickerItem) return;
           const extra = ids.reduce((sum, id) => {
             const m = pickerItem.modifierGroups.flatMap((g) => g.modifierGroup.modifiers).find((x) => x.id === id);
             return sum + (m ? Number(m.priceAdjustment) : 0);
           }, 0);
-          addLine(pickerItem, ids, label, extra);
+          addLine(pickerItem, ids, label, extra, weightGrams, weighing, comboSelections);
         }}
       />
 
@@ -880,6 +1014,12 @@ export default function PublicMenuPage({
             return [item?.allergenInformation, ...line.modifierIds.map(id => item?.modifierGroups.flatMap(g => g.modifierGroup.modifiers).find(m => m.id === id)?.allergenInformation)];
           }))} /></div>
           {blockedByPause && <p role="status" className="mx-auto mb-2 max-w-lg text-center text-sm text-warning">{t("menu.removePaused")}</p>}
+          {serviceCharge > 0 && (
+            <div className="mx-auto mb-2 flex max-w-lg items-center justify-between text-sm text-muted-foreground">
+              <span>{t("order.serviceCharge")}</span>
+              <span className="tabular-nums">{formatPrice(serviceCharge)}</span>
+            </div>
+          )}
           <div className="mx-auto flex max-w-lg items-center gap-3">
             <Button
               className="h-12 flex-1"
@@ -888,7 +1028,7 @@ export default function PublicMenuPage({
             >
               {placeOrder.isPending
                 ? t("order.placingOrder")
-                : `${t("order.placeOrder")} — ${cartCount} ${cartCount > 1 ? t("order.items") : t("order.item")} · ${formatPrice(cartTotal)}`}
+                : `${t("order.placeOrder")} — ${cartCount} ${cartCount > 1 ? t("order.items") : t("order.item")} · ${formatPrice(cartTotal + serviceCharge)}`}
             </Button>
           </div>
           {placeOrder.isError && !(placeOrder.error instanceof ApiError && placeOrder.error.pausedItems.length && blockedByPause) && (

@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type {
   IngredientDto,
   SupplierDto,
@@ -29,6 +29,7 @@ export class InventoryService {
   listIngredients(branchId: string) {
     return this.prisma.ingredient.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { name: 'asc' },
     });
   }
@@ -48,9 +49,21 @@ export class InventoryService {
   async updateIngredient(
     branchId: string,
     id: string,
-    dto: Partial<IngredientDto>,
+    dto: Partial<IngredientDto> & { costPerUnit?: number },
   ) {
-    await this.getIngredient(branchId, id);
+    const current = await this.getIngredient(branchId, id);
+    // A name must stay unique within the branch: say so instead of a raw 500.
+    if (dto.name && dto.name !== current.name) {
+      const clash = await this.prisma.ingredient.findFirst({
+        where: { branchId, name: dto.name, NOT: { id } },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new BadRequestException(
+          'Another stock item already has that name',
+        );
+      }
+    }
     return this.prisma.ingredient.update({ where: { id }, data: dto });
   }
 
@@ -73,7 +86,20 @@ export class InventoryService {
         'Ingredient is used in a menu item recipe — remove it from every recipe first',
       );
     }
-    await this.prisma.ingredient.delete({ where: { id } });
+    try {
+      await this.prisma.ingredient.delete({ where: { id } });
+    } catch (err) {
+      // Stock history, purchases or production still point at this item.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2003'
+      ) {
+        throw new BadRequestException(
+          'This item has stock history, purchases or production on record — deactivate it instead of deleting',
+        );
+      }
+      throw err;
+    }
     return { ok: true };
   }
 
@@ -89,6 +115,7 @@ export class InventoryService {
   listSuppliers(branchId: string) {
     return this.prisma.supplier.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { name: 'asc' },
     });
   }
@@ -315,7 +342,16 @@ export class InventoryService {
     branchId: string,
     userId: string,
     orderId: string,
-    lines: { menuItemId: string; quantity: number }[],
+    lines: {
+      menuItemId: string;
+      quantity: number;
+      weightGrams?: number | null;
+      comboSelections?: {
+        componentItemId: string;
+        quantity: number;
+        expandedComponents?: { menuItemId: string; quantity: number }[] | null;
+      }[];
+    }[],
   ): Promise<{ skipped: StockPlan['skipped'] }> {
     if (lines.length === 0) return { skipped: [] };
     const already = await tx.stockMovement.count({
@@ -353,7 +389,16 @@ export class InventoryService {
     branchId: string,
     userId: string,
     orderId: string,
-    lines: { menuItemId: string; quantity: number }[],
+    lines: {
+      menuItemId: string;
+      quantity: number;
+      weightGrams?: number | null;
+      comboSelections?: {
+        componentItemId: string;
+        quantity: number;
+        expandedComponents?: { menuItemId: string; quantity: number }[] | null;
+      }[];
+    }[],
   ): Promise<{ restored: number }> {
     const plan = await this.planFor(tx, lines);
     let restored = 0;
@@ -373,14 +418,62 @@ export class InventoryService {
 
   private async planFor(
     tx: Tx,
-    lines: { menuItemId: string; quantity: number }[],
+    lines: {
+      menuItemId: string;
+      quantity: number;
+      weightGrams?: number | null;
+      comboSelections?: {
+        componentItemId: string;
+        quantity: number;
+        expandedComponents?: { menuItemId: string; quantity: number }[] | null;
+      }[];
+    }[],
   ): Promise<StockPlan> {
     const ids = [...new Set(lines.map((l) => l.menuItemId))];
-    const combos = await tx.comboComponent.findMany({
-      where: { comboItemId: { in: ids } },
-    });
+    // Load combo definitions for the whole reachable tree: a picked
+    // component may itself be a combo (nested combos), whose own
+    // components the planner also needs. BFS until the closure is loaded.
+    const seeded = [
+      ...ids,
+      ...lines.flatMap((l) =>
+        (l.comboSelections ?? []).map((s) => s.componentItemId),
+      ),
+    ];
+    const combos: {
+      comboItemId: string;
+      componentItemId: string;
+      quantity: number;
+    }[] = [];
+    const seenCombos = new Set<string>(seeded);
+    let frontier = [...new Set(seeded)];
+    while (frontier.length) {
+      const batch = await tx.comboComponent.findMany({
+        where: { comboItemId: { in: frontier } },
+      });
+      combos.push(
+        ...batch.map((c) => ({
+          comboItemId: c.comboItemId,
+          componentItemId: c.componentItemId,
+          quantity: Number(c.quantity),
+        })),
+      );
+      frontier = [
+        ...new Set(
+          batch
+            .map((c) => c.componentItemId)
+            .filter((id) => !seenCombos.has(id)),
+        ),
+      ];
+      frontier.forEach((id) => seenCombos.add(id));
+    }
     const allIds = [
-      ...new Set([...ids, ...combos.map((c) => c.componentItemId)]),
+      ...new Set([
+        ...ids,
+        ...combos.map((c) => c.componentItemId),
+        ...lines.flatMap((l) =>
+          (l.comboSelections ?? []).map((s) => s.componentItemId),
+        ),
+      ]),
     ];
     const rows = await tx.menuItem.findMany({
       where: { id: { in: allIds } },
@@ -393,6 +486,8 @@ export class InventoryService {
           id: m.id,
           name: m.name,
           isCombo: m.isCombo,
+          soldByWeight: m.soldByWeight,
+          comboMaxSelect: m.comboMaxSelect,
           tracking: m.inventoryTracking,
           stockIngredientId: m.stockIngredientId,
           stockQuantityPerSale: Number(m.stockQuantityPerSale),

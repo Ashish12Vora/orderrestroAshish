@@ -306,6 +306,23 @@ export class PaymentGatewaysService implements OnModuleInit {
   ) {
     const entry = await this.entry(restaurantId, providerKey);
     const adapter = this.adapterFor(entry);
+    // A provider is only usable in the countries it is listed for, and only by
+    // a restaurant that actually trades there. Both are checked on the server;
+    // the picker hiding other countries' providers is a convenience, not a guard.
+    const country = input.country.toUpperCase();
+    if (entry.restaurantId === null && !entry.countries.includes(country)) {
+      throw new BadRequestException(
+        `${entry.name} is not available for ${COUNTRY_NAMES[country] ?? country}`,
+      );
+    }
+    const inCountry = await this.prisma.branch.count({
+      where: { restaurantId, country },
+    });
+    if (!inCountry) {
+      throw new BadRequestException(
+        `None of your branches is in ${COUNTRY_NAMES[country] ?? country}. Set the branch country in Settings first.`,
+      );
+    }
     const known = new Map(adapter.fields.map((f) => [f.key, f]));
     const errors: string[] = [];
     for (const [k, v] of Object.entries(input.credentials)) {

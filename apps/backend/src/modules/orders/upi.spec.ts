@@ -13,7 +13,7 @@ const base = {
 describe('UPI QR on the bill', () => {
   it('builds an NPCI deep link with the exact amount', () => {
     const uri = buildUpiUri({ vpa: 'a@b', name: 'My Shop', amount: 12.5 });
-    expect(uri).toBe('upi://pay?pa=a%40b&pn=My%20Shop&am=12.50&cu=INR');
+    expect(uri).toBe('upi://pay?pa=a@b&pn=My%20Shop&am=12.50&cu=INR');
   });
 
   it('only appears on an unpaid bill with a UPI id and an amount due', () => {
@@ -61,7 +61,7 @@ describe('UPI QR on the bill', () => {
           upi: withUpi ? upi : null,
         },
       }).buffer.toString('latin1');
-    expect(mk(true, true)).toContain('upi://pay?pa=shop%40upi');
+    expect(mk(true, true)).toContain('upi://pay?pa=shop@upi');
     expect(mk(true, true)).toContain('Scan to pay by UPI');
     expect(mk(true, false)).not.toContain('upi://pay');
     expect(mk(false, true)).not.toContain('upi://pay');

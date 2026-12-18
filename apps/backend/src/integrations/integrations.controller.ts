@@ -162,8 +162,18 @@ export class IntegrationsController {
     @CurrentIntegrationKey() key: IntegrationKeyContext,
     @Param('branchId') branchId: string,
     @Body() body: unknown,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.integrations.createReservation(key, branchId, body as never);
+    if (idempotencyKey !== undefined) {
+      const parsed = integrationIdempotencyKeySchema.safeParse(idempotencyKey);
+      if (!parsed.success) {
+        throw new BadRequestException(parsed.error.issues[0].message);
+      }
+    }
+    return this.integrations.createReservation(key, branchId, {
+      ...(body as Record<string, unknown>),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    } as never);
   }
 
   @RequireScope('reservations:read')

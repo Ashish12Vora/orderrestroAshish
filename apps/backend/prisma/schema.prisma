@@ -64,6 +64,14 @@ model Restaurant {
   upiVpa       String?
   upiPayeeName String?
 
+  // Local "scan to pay" QR for countries other than India (packages/types
+  // qr-schemes.ts): scheme is UPI | PIX | EPC | QRIS, qrAccount is the Pix
+  // key / IBAN / static QRIS text (UPI keeps using upiVpa). upiPayeeName is
+  // the payee name for every scheme. Null scheme + a upiVpa = legacy UPI.
+  qrScheme     String?
+  qrAccount    String?
+  qrPayeeCity  String?
+
   // Loyalty program config — previously hardcoded constants in
   // OrdersService, now per-restaurant and settings-editable. Point value
   // is the currency amount 1 redeemed point is worth; earn rate is how
@@ -162,11 +170,30 @@ model Branch {
   taxLabel  String?
   taxId     String?
 
+  // Optional service charge added to every bill at this branch: a
+  // percentage of the discounted subtotal plus a flat amount. Snapshotted
+  // onto each order (amount + percent + flat) so later settings changes
+  // never rewrite existing bills. The charge itself is not taxed.
+  serviceChargePercent Decimal @default(0) @db.Decimal(12, 3)
+  serviceChargeFlat    Decimal @default(0) @db.Decimal(12, 2)
+
   ticketMode TicketMode @default(KDS)
+  // Fast kitchen flow (KDS branches only): a NEW ticket may jump straight to
+  // PREPARING ("Start cooking") instead of ACCEPTED first. Still audit-logged.
+  kdsFastFlow Boolean @default(false)
+  // Emergency stop for customer-facing ordering (kiosk + table QR): when on,
+  // unauthenticated order creation is refused; staff POS is unaffected.
+  customerOrderingPaused Boolean @default(false)
   // Online order / table-booking handling: false = staff must accept each
   // one from the dashboard; true = accepted automatically on arrival.
   autoConfirmOrders       Boolean @default(false)
   autoConfirmReservations Boolean @default(false)
+
+  // Reservation guest emails (#200/#232): confirmation + reminder emails
+  // to the guest, staff reminders, and how far ahead reminders start.
+  reservationEmailsEnabled      Boolean @default(true)
+  reservationRemindersEnabled   Boolean @default(true)
+  reservationReminderLeadHours  Int     @default(24)
 
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
@@ -187,6 +214,10 @@ model Branch {
   printerConnection   String  @default("USB")
   printerHost         String?
   printerPort         Int     @default(9100)
+  // Windows only: name of the installed Windows printer queue to print to
+  // (e.g. "POS-X Thermal Printer") when the printer is attached over USB.
+  // Null = auto-detect a POS/thermal queue, else the Windows default printer.
+  printerName         String?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -199,9 +230,11 @@ model Branch {
   categories      MenuCategory[]
   modifierGroups  ModifierGroup[]
   stations        KitchenStation[]
+  courses         BranchCourse[]
   orders          Order[]
   customers       Customer[]
   reservations    Reservation[]
+  reservationPayments ReservationPayment[]
   waitlistEntries WaitlistEntry[]
   giftCards       GiftCard[]
   ingredients     Ingredient[]
@@ -391,6 +424,7 @@ model User {
   supplierPaymentsRecorded  SupplierPayment[]   @relation("SupplierPaymentRecordedBy")
 
   backupsTriggered Backup[] @relation("BackupTriggeredBy")
+  reservationPayments ReservationPayment[] @relation("ReservationPaymentCreatedBy")
 
   staffApiKeys              StaffApiKey[]
   integrationApiKeysCreated IntegrationApiKey[] @relation("IntegrationApiKeyCreatedBy")
@@ -472,6 +506,11 @@ model AuditLog {
   id        String   @id @default(cuid())
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // Denormalized scope for list queries: without it the audit list joined
+  // through `user` with no usable index (full scan + sort per page), and a
+  // deleted user's history vanished from every restaurant's view. Nullable
+  // for rows recorded before this column existed / system rows with no actor.
+  restaurantId String?
   action    String
   entity    String
   entityId  String?
@@ -479,6 +518,7 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([entity, entityId])
+  @@index([restaurantId, createdAt])
   @@map("audit_logs")
 }
 
@@ -705,6 +745,30 @@ model KitchenStation {
 
   @@index([branchId])
   @@map("kitchen_stations")
+}
+
+// A serving course (Starters, Mains, Desserts...). Order lines may carry a
+// course; kitchen tickets group by station + course and later courses
+// start HELD (see KotStatus) until fired. No courses configured = the
+// original single-flow behaviour, unchanged.
+model BranchCourse {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  name      String
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menuItems MenuItem[]
+  orderItems OrderItem[]
+  kots      Kot[]
+
+  @@index([branchId, sortOrder])
+  @@map("branch_courses")
 }
 
 enum SpiceLevel {
@@ -1332,6 +1396,8 @@ enum StockMovementType {
 //   RECIPE - deducts its RecipeIngredient lines per unit sold.
 //   DIRECT - deducts stockQuantityPerSale of one stock item (stockIngredientId)
 //            per unit sold, e.g. bottled drinks sold as-is; no fake recipe.
+//            For sell-by-weight items, configured quantities (DIRECT and
+//            RECIPE lines alike) are PER KILOGRAM and scale by recorded grams.
 enum InventoryTracking {
   NONE
   RECIPE
@@ -1423,6 +1489,10 @@ model MenuItem {
   category   MenuCategory    @relation(fields: [categoryId], references: [id])
   stationId  String?
   station    KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  // Course this item belongs to by default at the till; staff can override
+  // per cart line. Null = no default course.
+  defaultCourseId String?
+  defaultCourse   BranchCourse? @relation(fields: [defaultCourseId], references: [id], onDelete: SetNull)
 
   name        String
   sku         String?
@@ -1453,6 +1523,12 @@ model MenuItem {
   barcode  String?
   isActive Boolean @default(true)
   isCombo  Boolean @default(false)
+  // Choice combos (isCombo + comboMaxSelect > 0): the buyer picks
+  // components with quantities summing between comboMinSelect and
+  // comboMaxSelect. Both 0 = fixed-recipe combo (ComboComponent.quantity
+  // per sale), the original behaviour.
+  comboMinSelect Int @default(0)
+  comboMaxSelect Int @default(0)
 
   inventoryTracking    InventoryTracking @default(NONE)
   stockIngredientId    String?
@@ -1461,6 +1537,13 @@ model MenuItem {
 
   // Price of a half portion; null = item has no portion picker. `price` is the full portion.
   halfPrice Decimal? @db.Decimal(12, 2)
+
+  // Sold by weight (buffet/bakery counter): the charge is computed
+  // server-side as weightPricePerKg x weighed grams, snapshotted per
+  // order line. Manual weight entry only for now; scale adapters are a
+  // separate, tested-hardware step. Incompatible with portions/combos.
+  soldByWeight     Boolean  @default(false)
+  weightPricePerKg Decimal? @db.Decimal(12, 2)
 
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -1543,6 +1626,10 @@ model Customer {
 
   name        String?
   phone       String?
+  // Normalized identity key for phone lookup (last 10 digits, or all
+  // digits when 6-9): indexed so a till lookup is an equality seek even
+  // with 50k+ customers. Maintained on every write via clean().
+  phoneKey    String?
   email       String?
   address     String?
   pincode     String?
@@ -1569,6 +1656,7 @@ model Customer {
   pointsLedger     PointsLedger[]
 
   @@index([branchId, phone])
+  @@index([branchId, phoneKey])
   @@map("customers")
 }
 
@@ -1641,6 +1729,28 @@ model ComboComponent {
 
   @@unique([comboItemId, componentItemId])
   @@map("combo_components")
+}
+
+// What the buyer actually picked on a CHOICE combo line, frozen at sale
+// time (like modifier snapshots): stock deduction/refund restore expand
+// these quantities, never the combo's current definition.
+model OrderItemComboComponent {
+  id                String    @id @default(cuid())
+  orderItemId       String
+  orderItem         OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  componentItemId   String
+  nameSnapshot      String
+  quantity          Int
+  // Frozen leaf expansion for one unit of this pick, computed at sale
+  // time ([{menuItemId, quantity}]): checkout deduction and refund
+  // restore read stock from here, so later edits to a nested combo's
+  // definition cannot rewrite what a past sale consumed. Null on rows
+  // written before this column existed (planner falls back to expanding
+  // current definitions for those).
+  expandedComponents Json?
+
+  @@index([orderItemId])
+  @@map("order_item_combo_components")
 }
 
 // ---------------------------------------------------------------------------
@@ -1735,8 +1845,10 @@ model Order {
   table      Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
   guestCount Int?
   // Name typed in by the guest on the QR self-order flow — no account, so
-  // this is the only identity captured for that order.
+  // this is the only identity captured for that order. guestPhone is the
+  // counter-takeaway equivalent (name + phone typed at the POS till).
   guestName  String?
+  guestPhone String?
 
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -1747,6 +1859,11 @@ model Order {
   subtotal              Decimal @default(0) @db.Decimal(12, 2)
   discountAmount        Decimal @default(0) @db.Decimal(12, 2)
   taxAmount             Decimal @default(0) @db.Decimal(12, 2) // informational breakup only — see ARCHITECTURE.md inclusive-pricing note
+  // Service charge snapshot (branch % + flat at sale time); the amount is
+  // inside totalAmount and is not itself taxed (see pricing.ts).
+  serviceChargeAmount         Decimal @default(0) @db.Decimal(12, 2)
+  serviceChargePercentSnapshot Decimal @default(0) @db.Decimal(12, 3)
+  serviceChargeFlatSnapshot    Decimal @default(0) @db.Decimal(12, 2)
   tipAmount             Decimal @default(0) @db.Decimal(12, 2)
   // Points the guest asked to use when ordering online; applied to the bill at checkout.
   requestedRedeemPoints Int     @default(0)
@@ -1857,15 +1974,41 @@ model OrderItem {
   kitchenNote String?
   status      KotItemStatus @default(NEW)
 
+  // Per-diner assignment (#203): which seat/diner this line is for and any
+  // allergy/dietary instruction staff recorded for that diner. Staff-entered
+  // communication only — never inferred, never presented as proof a dish is
+  // safe. Kitchen-facing: kept out of customer receipts and public APIs.
+  seatNumber  Int?
+  allergyNote String?
+
   // Recipe costing. portionRatio: share of a full portion's stock this line uses (Half = the
   // item's halfPortionRatio, else 1), frozen when the sale was paid. The production COST of the
   // line lives in OrderItemCost, a separate table, because order rows are returned to waiters,
   // kiosks and customers and a cost must never travel with them.
   portion      String? // HALF | FULL | CUSTOM as ordered; null for plain items
   portionRatio Decimal        @default(1) @db.Decimal(5, 3)
+  // Course assigned at order time, snapshotted by name so renames/deletes
+  // never rewrite old tickets. Null = no course (original single flow).
+  courseId           String?
+  course             BranchCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  courseNameSnapshot String?
+  // Snapshot of the ProductRecipe.version active when this line was sold, so
+  // sales-based theoretical consumption can be reconstructed after later
+  // recipe edits. Null = no active recipe recorded (older orders).
+  recipeVersion Int?
+  // Weighed lines: grams weighed for this line and the per-kg price frozen
+  // at sale time (null on ordinary quantity-priced lines). Quantity stays
+  // 1 on weighed lines; unitPriceSnapshot holds the weighed charge.
+  // weightGrams is always NET; gross/tare snapshot how it was derived
+  // when the till weighed a container (gross - tare = net, server-checked).
+  weightGrams          Int?
+  grossWeightGrams     Int?
+  tareWeightGrams      Int?
+  weightPricePerKgSnapshot Decimal? @db.Decimal(12, 2)
   cost         OrderItemCost?
 
   modifiers    OrderItemModifier[]
+  comboComponents OrderItemComboComponent[]
   kotItems     KotItem[]
   stockReturns OrderItemStockReturn[]
 
@@ -1918,6 +2061,9 @@ enum PaymentRequestMethod {
 
 enum KotStatus {
   NEW
+  // Held: ticket accepted by the system but withheld from the kitchen until
+  // fired. Used for course pacing so dishes hit the pass at the right time.
+  HELD
   ACCEPTED
   PREPARING
   READY
@@ -1941,6 +2087,11 @@ model Kot {
   order     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   stationId String?
   station   KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  // Course this ticket belongs to (grouped with station at creation);
+  // snapshot name so course edits/deletes never rewrite printed history.
+  courseId           String?
+  course             BranchCourse? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  courseNameSnapshot String?
 
   ticketNumber   String
   status         KotStatus @default(NEW)
@@ -1950,6 +2101,7 @@ model Kot {
   lastPrintError String?
 
   createdAt  DateTime  @default(now())
+  heldAt     DateTime? // When the ticket was put on hold (course pacing)
   acceptedAt DateTime?
   readyAt    DateTime?
   servedAt   DateTime?
@@ -2024,16 +2176,75 @@ model Reservation {
   table   Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
 
   specialRequests String?
+  // Amount requested from the guest (branch currency). Money actually
+  // received lives in ReservationPayment rows; this column alone never
+  // meant "paid". depositStatus is server-derived from those rows.
+  // Unguessable token for the guest's public manage/cancel link (#200).
+  // Null on reservations created before this column existed (backfilled
+  // lazily when a guest email is first sent).
+  publicToken     String?           @unique
+  // Client-supplied retry key (website double-tap / dropped response);
+  // unique per branch so a replay returns the original booking.
+  idempotencyKey  String?
   deposit         Decimal?          @db.Decimal(12, 2)
+  depositStatus   DepositStatus     @default(NONE)
+  // Set once, when the held deposit is applied to a bill as a Payment.
+  depositAppliedOrderId   String?
+  depositAppliedPaymentId String?
   status          ReservationStatus @default(RESERVED)
   channel         OrderChannel      @default(STAFF)
   reminderSentAt  DateTime?
+
+  depositPayments ReservationPayment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([branchId, reservedAt])
+  @@unique([branchId, idempotencyKey])
   @@map("reservations")
+}
+
+enum DepositStatus {
+  NONE
+  REQUESTED
+  PARTIALLY_PAID
+  PAID
+  APPLIED
+  REFUNDED
+  CANCELLED
+}
+
+enum ReservationPaymentKind {
+  PAYMENT
+  REFUND
+}
+
+// One manual deposit movement: money received from (PAYMENT) or returned
+// to (REFUND) the guest against a reservation's requested deposit.
+// Amounts are always positive; kind carries the direction. Gateway
+// deposits are deliberately absent until #193 validation exists: an
+// unconfirmed gateway attempt must never read as paid here.
+model ReservationPayment {
+  id            String                 @id @default(cuid())
+  reservationId String
+  reservation   Reservation            @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  branchId      String
+  branch        Branch                 @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  kind           ReservationPaymentKind
+  amount         Decimal                @db.Decimal(12, 2)
+  method         PaymentMethod
+  reference      String?
+  reason         String?
+  idempotencyKey String?
+  createdById    String
+  createdBy      User                   @relation("ReservationPaymentCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime               @default(now())
+
+  @@unique([reservationId, idempotencyKey])
+  @@index([branchId, createdAt])
+  @@map("reservation_payments")
 }
 
 enum WaitlistStatus {
@@ -3713,11 +3924,17 @@ model TableSession {
 }
 
 // What a guest's phone holds after entering the code: a random bearer, stored only as a hash, bound to one session.
+// Scan-issued grants (seated-table pass) additionally bind the joining phone: hashed source IP, user-agent and
+// a device id the guest page keeps, so a relayed grant presented from another device/network is rejected.
+// Nulls = issued by code/rotating-QR join, which carries no binding (unchanged behaviour).
 model TableSessionGrant {
   id        String       @id @default(cuid())
   sessionId String
   session   TableSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   tokenHash String       @unique
+  ipHash    String?
+  uaHash    String?
+  deviceId  String?
   createdAt DateTime     @default(now())
 
   @@index([sessionId])

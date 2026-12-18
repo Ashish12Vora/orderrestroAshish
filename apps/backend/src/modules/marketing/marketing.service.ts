@@ -48,6 +48,9 @@ export class MarketingService {
     return this.prisma.coupon.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 coupons: every campaign adds codes forever, so the
+      // branch-wide list needs the same cap as the other history lists.
+      take: 500,
     });
   }
 
@@ -96,6 +99,9 @@ export class MarketingService {
     const rows = await this.prisma.promotion.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 promotions: every happy-hour setup adds a row forever,
+      // so the branch-wide list needs the same cap as the other histories.
+      take: 500,
     });
     return rows.map((p) => ({
       ...p,
@@ -216,6 +222,9 @@ export class MarketingService {
     return this.prisma.campaign.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 campaigns: every sent campaign adds a row forever, so
+      // the branch-wide list needs the same cap as the other histories.
+      take: 500,
     });
   }
 
@@ -245,6 +254,9 @@ export class MarketingService {
           ? { email: { not: null } }
           : { phone: { not: null } }),
       },
+      // Bounded like the customer list itself: a campaign preview/send must
+      // not load the branch's entire customer table (with order history).
+      take: 500,
       select: {
         id: true,
         name: true,

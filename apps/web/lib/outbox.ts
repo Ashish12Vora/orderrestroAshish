@@ -1,3 +1,4 @@
+import { uuid } from "@/lib/uuid";
 // Updates made on a phone with no connection (a rider marking a delivery
 // picked up or delivered, the kitchen moving a ticket) wait here and are sent,
 // in order, when the server is reachable again. Money actions are never queued.
@@ -6,7 +7,7 @@
 // harmless; if another device already moved the record on, the server refuses
 // it and the refusal is shown, never hidden.
 import { ApiError, api } from "@/lib/api";
-import { retryDelay, shouldRetry } from "@/lib/backoff";
+import { isQueueableStatus, retryDelay, shouldRetry } from "@/lib/backoff";
 
 export interface OutboxItem {
   key: string;
@@ -68,7 +69,7 @@ export const outbox = {
   /** Returns false when the phone could not save it (storage full): the caller must tell the user. */
   add(item: Omit<OutboxItem, "key" | "at" | "userId">): boolean {
     const kept = item.group ? read().filter((x) => x.group !== item.group) : read();
-    const ok = write([...kept, { ...item, userId: currentUser ?? undefined, key: crypto.randomUUID(), at: Date.now() }]);
+    const ok = write([...kept, { ...item, userId: currentUser ?? undefined, key: uuid(), at: Date.now() }]);
     if (ok) scheduleRetry(0);
     return ok;
   },
@@ -85,6 +86,16 @@ let lastRefused: string[] = [];
 /** A fetch that never reached the server (no WiFi, server off, timed out), as opposed to the server saying no. */
 export function isNetworkError(e: unknown) {
   return !(e instanceof ApiError);
+}
+
+/**
+ * Can this failure be saved on the phone and sent when the connection returns?
+ * True for a real network failure and for a proxy that answered 502/503/504
+ * because the app behind it is down. Final 4xx answers (e.g. a 409 conflict)
+ * still surface to the user instead of being queued.
+ */
+export function isQueueableError(e: unknown) {
+  return isQueueableStatus(e instanceof ApiError ? e.status : null);
 }
 
 function retryable(e: unknown) {

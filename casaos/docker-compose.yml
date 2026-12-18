@@ -23,7 +23,7 @@ services:
       - nodedr-restaurant-pos
 
   backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.47.3
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.53.0
     container_name: nodedr-restaurant-pos-backend
     hostname: nodedr-restaurant-pos-backend
     restart: unless-stopped
@@ -85,7 +85,7 @@ services:
             en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
 
   web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.47.3
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.53.0
     container_name: nodedr-restaurant-pos-web
     hostname: nodedr-restaurant-pos-web
     restart: unless-stopped
@@ -137,7 +137,7 @@ x-casaos:
     - amd64
     - arm64
   main: web
-  author: Nodedr Infotech Private Limited
+  author: Raktim Ranjit
   developer: Raktim94
   category: Finance
   icon: https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/icon.png
@@ -185,10 +185,21 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1995"
-  version: "1.39.2"
-  update_at: "2026-12-01"
+  version: "1.53.0"
+  update_at: "2026-12-17"
   release_notes:
     en_US: |-
+      1.53.0: Edit and delete stock items (location, cost, unit), validated update bodies, dashboard currency, rate-limited public menu, 500-row list caps. No database changes.
+      1.52.0: Per-line kitchen notes, reorder a bill, table order history, more menu item fields, website-kit modifiers and combos, validated sync and AI payloads, more 500-row list caps. One additive migration (audit-log index).
+      1.51.0: Five more payment gateways (Midtrans, Xendit, Square, KOMOJU, YooKassa) and a list of providers not integrated yet. No database changes.
+      1.50.0: Payment gateways by country (Razorpay, Cashfree, Stripe, Mercado Pago, OpenPix, Mollie, Moyasar, iyzico), Pix, SEPA and QRIS payment QR codes, idempotent reservations and a refreshed interface. Two additive database migrations.
+      1.49.0: Phone-first customer lookup, duplicate customer merge, service charge, moving items between open bills, choice combos, and a simple counter mode. Five database migrations, one of which backfills customer phone keys.
+      1.48.1: The web container can take BACKEND_URL at runtime for platforms that do not name the backend service `backend`. No database changes.
+      1.48.0: Kitchen courses, reservation emails, reminders and deposits, weighed sales on POS and kiosk, actual-vs-theoretical stock report, USB thermal printing on Windows, delivery address on receipts. Eight additive database migrations.
+      1.47.8: Hold and fire for kitchen tickets (course pacing), sales-vs-actual and production variance reports, bounded public QR orders, report-only CSP nonces, and fixes to the allergen, setup and report totals. Three additive database migrations.
+      1.47.7: POS menu cards are uniform and fit their pane; payments and the offline queue work on plain-http local network servers; the app stays signed in when the server is briefly unreachable. No database changes.
+      1.47.5: The sidebar no longer opens by itself on hover or keyboard focus, and the compact icons are plain links; only the toggle in the top bar opens or closes it. No database changes.
+      1.47.4: UPI payment QR codes now open in UPI apps for personal and BharatPe-style ids; new tables no longer stack on existing ones; sidebar pin button reachable; screen-reader announcements in the kitchen display and POS; optional allergen declarations (off by default). Adds tables for allergen declarations; existing data is untouched.
       1.47.3: Security. Restaurants sharing one server are now kept apart even when a request leaves out the branch; PIN sign-in locks per account after 8 wrong PINs; allergy notes survive merging and splitting orders and print on the browser kitchen ticket. No database changes.
 
       1.47.2: Security. First-run setup now needs a setup token only the server owner can read (backend logs, or the state/setup-token file), so a stranger who finds your address cannot claim the server. Sign-up stays closed after the first owner; the sign-up page says so and the login page no longer offers it. Every page and file asks search engines not to index it. No database changes; existing accounts and data are untouched.
@@ -352,5 +363,5 @@ x-casaos:
       loyalty/CRM, and billing.
   website: "https://orderrestro.nodedr.com/"
   repo: "https://github.com/Raktim94/nodedr-restaurant-pos"
-  support: "https://orderrestro.nodedr.com/contact"
+  support: "https://raktimranjit.com/contact"
   docs: "https://github.com/Raktim94/nodedr-restaurant-pos#readme"

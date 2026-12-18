@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { ApiError } from "@/lib/api";
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 // One key per attempt: a double tap or a retry sends the same key and posts once. A new key is made after success.
-const newKey = () => crypto.randomUUID();
+const newKey = () => uuid();
 const cents = (v: string) => Math.round(Number(v) * 100);
 
 export function PettyCashTab({ branchId }: { branchId: string | null }) {

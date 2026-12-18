@@ -1,5 +1,6 @@
 import { renderReport } from './export';
 import type { ReportResult } from './reports.service';
+import PDFDocument from 'pdfkit';
 
 const report: ReportResult = {
   key: 'sales-daily',
@@ -13,6 +14,33 @@ const report: ReportResult = {
 };
 
 describe('report export totals', () => {
+  it('prints production quantities at stock precision in the real PDF renderer', async () => {
+    const text = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      await renderReport(
+        {
+          key: 'production-variance',
+          title: 'Production variance',
+          columns: [
+            'Ingredient',
+            'Unit',
+            'Expected qty',
+            'Actual qty',
+            'Variance',
+          ],
+          rows: [['Spice', 'KG', 0.003, 0.004, 0.001]],
+        },
+        'pdf',
+        'Fixture',
+      );
+      const printed = text.mock.calls.map((call) => call[0]);
+      expect(printed).toEqual(
+        expect.arrayContaining(['0.003', '0.004', '0.001']),
+      );
+    } finally {
+      text.mockRestore();
+    }
+  });
   it('adds the totals line to CSV', async () => {
     const csv = (await renderReport(report, 'csv', 'x')).toString('utf8');
     expect(csv.trimEnd().split('\r\n').pop()).toBe('Total,3,150');

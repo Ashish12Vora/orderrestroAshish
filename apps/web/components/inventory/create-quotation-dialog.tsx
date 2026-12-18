@@ -139,6 +139,7 @@ export function CreateQuotationDialog({ branchId }: { branchId: string | null })
                     type="button"
                     variant="ghost"
                     size="icon"
+                    aria-label={t("Remove row")}
                     disabled={rows.length === 1}
                     onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
                   >

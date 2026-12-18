@@ -79,7 +79,7 @@ function OrderScreen({ state, currency }: { state: DisplayState; currency?: stri
       </div>
     );
   }
-  if (state.kind === "upi" && currency?.toUpperCase() === "INR") {
+  if (state.kind === "upi") {
     return (
       <div className="m-auto flex flex-col items-center text-center" data-screen="pay">
         <p className="text-3xl text-muted-foreground">Scan to pay</p>
@@ -87,7 +87,7 @@ function OrderScreen({ state, currency }: { state: DisplayState; currency?: stri
         <div className="mt-8 rounded-3xl bg-white p-6 shadow-xl">
           <QRCodeSVG value={state.uri} size={320} level="M" marginSize={1} />
         </div>
-        <p className="mt-6 text-xl text-muted-foreground">Pay {state.payee ? `to ${state.payee} ` : ""}with GPay, PhonePe, Paytm or any UPI app</p>
+        <p className="mt-6 text-xl text-muted-foreground">Pay {state.payee ? `to ${state.payee} ` : ""}{state.label && state.label !== "UPI" ? `with your ${state.label} app` : "with GPay, PhonePe, Paytm or any UPI app"}</p>
       </div>
     );
   }

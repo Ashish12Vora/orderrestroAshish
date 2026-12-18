@@ -29,6 +29,11 @@ export interface KioskMenuItem {
   description: string | null;
   imageUrl: string | null;
   price: string;
+  soldByWeight?: boolean;
+  weightPricePerKg?: string | null;
+  comboMinSelect?: number;
+  comboMaxSelect?: number;
+  comboComponents?: { componentItemId: string; componentItem: { name: string; isVeg: boolean } }[];
   taxRatePercent: string;
   isVeg: boolean;
   modifierGroups: { modifierGroup: KioskModifierGroup }[];
@@ -46,6 +51,8 @@ export interface KioskMenu {
   currency: string;
   country: string;
   taxMode: "INCLUSIVE" | "EXCLUSIVE";
+  serviceChargePercent?: string;
+  serviceChargeFlat?: string;
   taxLabel: string;
   services: { dineIn: boolean; takeaway: boolean };
   categories: KioskMenuCategory[];
@@ -54,11 +61,17 @@ export interface KioskOrderResult {
   orderNumber: string;
   createdAt: string;
   currency: string;
-  items: { name: string; quantity: number; lineTotal: string }[];
+  items: {
+    name: string;
+    quantity: number;
+    lineTotal: string;
+    comboComponents?: { name: string; quantity: number }[];
+  }[];
   subtotal: string;
   taxAmount: string;
   totalAmount: string;
   paid: false;
+  acceptance?: string;
 }
 
 export type KioskErrorKind = "network" | "server" | "rate" | "notFound" | "unavailable" | "rejected";
@@ -122,7 +135,12 @@ export const kioskApi = {
     body: {
       requestId: string;
       serviceType: KioskServiceType;
-      items: { menuItemId: string; quantity: number; modifierIds: string[] }[];
+      items: {
+        menuItemId: string;
+        quantity: number;
+        modifierIds: string[];
+        comboSelections?: { componentItemId: string; quantity: number }[];
+      }[];
     },
   ) => call<KioskOrderResult>(`${token}/order`, { method: "POST", body: JSON.stringify(body) }),
 };

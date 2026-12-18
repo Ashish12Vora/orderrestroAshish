@@ -17,8 +17,9 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { useRegister } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n/context";
-import { ApiError } from "@/lib/api";
+import { signupErrorKey } from "@/lib/signup-error";
 import { formResolver } from "@/lib/form-validation";
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 
 // The browser and the server can ship different ICU currency names and time zone lists.
@@ -49,7 +50,10 @@ export default function SignupPage() {
 function SignupNotice({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
   const { locale } = useI18n();
   return (
-    <main lang={LOCALE_TAGS[locale]} className="flex flex-1 items-center justify-center bg-background px-4 py-10">
+    <main lang={LOCALE_TAGS[locale]} className="relative flex flex-1 items-center justify-center bg-background px-4 py-10">
+      <div className="absolute end-4 top-4 z-10">
+        <LanguageSwitcher compact />
+      </div>
       <div className="flex w-full max-w-md flex-col items-center gap-4 text-center">
         <Link href="/"><Logo size={44} /></Link>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
@@ -90,13 +94,16 @@ function SignupForm({ setupTokenRequired }: { setupTokenRequired: boolean }) {
         router.push("/dashboard");
       },
       onError: (err) => {
-        toast.error(err instanceof ApiError ? err.message : "signup.failed");
+        toast.error(signupErrorKey(err));
       },
     });
   };
 
   return (
     <main lang={LOCALE_TAGS[locale]} className="relative flex flex-1 items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div className="absolute end-4 top-4 z-10">
+        <LanguageSwitcher compact />
+      </div>
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(50%_50%_at_50%_0%,color-mix(in_oklch,var(--primary),transparent_90%),transparent)]"

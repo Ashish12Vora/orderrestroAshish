@@ -223,9 +223,13 @@ export class AuthService {
       );
     }
     if (!hasRestaurant && !this.setupToken.verify(dto.setupToken)) {
-      throw new ForbiddenException(
-        'A valid setup token is required to set up this server. The server operator can find it in the server console or setup-token file.',
-      );
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: 'SETUP_TOKEN_REQUIRED',
+        message:
+          'A valid setup token is required to set up this server. The server operator can find it in the server console or setup-token file.',
+      });
     }
     const existing = await this.prisma.user.findFirst({
       where: { email: dto.email },

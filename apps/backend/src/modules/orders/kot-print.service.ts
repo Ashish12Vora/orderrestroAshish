@@ -52,7 +52,11 @@ export class KotPrintService {
         },
         items: {
           where: { status: { not: 'CANCELLED' } },
-          include: { orderItem: { include: { modifiers: true } } },
+          include: {
+            orderItem: {
+              include: { modifiers: true, comboComponents: true },
+            },
+          },
         },
       },
       orderBy: { createdAt: 'asc' },
@@ -129,6 +133,7 @@ export class KotPrintService {
         ticket: {
           number: kot.ticketNumber,
           station: kot.station?.name ?? null,
+          course: kot.courseNameSnapshot ?? null,
           reprint: copy,
         },
         order: {
@@ -150,8 +155,18 @@ export class KotPrintService {
             nameSnapshot: orderItem.nameSnapshot,
             quantity: orderItem.quantity,
             kitchenNote: orderItem.kitchenNote,
+            seatNumber: orderItem.seatNumber,
+            allergyNote: orderItem.allergyNote,
+            grossWeightGrams: orderItem.grossWeightGrams,
+            tareWeightGrams: orderItem.tareWeightGrams,
             modifiers: orderItem.modifiers.map((m) => ({
               nameSnapshot: m.nameSnapshot,
+            })),
+            // Snapshot quantities are per combo unit; tickets show the
+            // line total the kitchen has to prepare.
+            comboComponents: orderItem.comboComponents.map((c) => ({
+              nameSnapshot: c.nameSnapshot,
+              quantity: c.quantity * orderItem.quantity,
             })),
           })),
         },

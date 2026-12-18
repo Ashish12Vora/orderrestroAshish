@@ -241,6 +241,7 @@ curl -X POST https://api.example.com/api/v1/integrations/locations/<branchId>/or
 | `scheduledFor` | optional requested time, ISO 8601, at least 10 minutes ahead |
 | `notes` | optional, up to 500 chars |
 | `items` | 1-50 lines; `quantity` 1-99; up to 20 `modifierIds`; `kitchenNote` up to 200 |
+| `items[].comboSelections` | optional; on a customer-choice combo, the picks as `[{ "componentItemId": "...", "quantity": 2 }]` — the same component may repeat, and the quantities must sum between the combo's minimum and maximum (the server validates and refuses otherwise) |
 
 **Totals are always computed by the server** from the current menu, modifier
 prices, tax settings and the location's delivery zone. Any price, total, fee
@@ -264,7 +265,7 @@ The response is the order in the shape below (without customer details):
   "status": "OPEN", "acceptance": "PENDING", "kitchenStatus": [],
   "createdAt": "...", "scheduledFor": null, "notes": null,
   "items": [{ "name": "Margherita", "quantity": 2, "unitPrice": 200, "lineTotal": 400,
-              "kitchenNote": null, "modifiers": [] }],
+              "kitchenNote": null, "modifiers": [], "comboComponents": [] }],
   "totals": { "subtotal": 400, "tax": 19.05, "discount": 0, "deliveryFee": 40, "total": 440, "paid": 0 },
   "fulfillment": { "deliveryStatus": "UNASSIGNED", "etaAt": "...", "deliveredAt": null }
 }
@@ -273,7 +274,9 @@ The response is the order in the shape below (without customer details):
 `fulfillment` is `null` for takeaway. `acceptance` is `PENDING`, `ACCEPTED` or
 `REJECTED`; `status` is `OPEN`, `BILLED`, `PAID` or `CANCELLED`;
 `deliveryStatus` is `UNASSIGNED`, `ASSIGNED`, `PICKED_UP`, `DELIVERED` or
-`FAILED`. Prices are tax-inclusive (see ARCHITECTURE.md).
+`FAILED`. Prices are tax-inclusive (see ARCHITECTURE.md). On a customer-choice
+combo line, `comboComponents` lists the picks frozen at sale time
+(`[{ "name": "...", "quantity": 2 }]` per combo unit); it is empty on other lines.
 
 ### `POST /locations/:branchId/rewards`
 

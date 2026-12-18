@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { IngredientUnit } from "@nodedr-restaurant/types";
@@ -128,7 +129,7 @@ export function ProductionEntryDialog({
     if (correcting) {
       action.mutate({ id: correcting.id, action: "correct", body: { ...payload(), reason } }, { onSuccess: () => done(t("Corrected. The old entry was reversed.")), onError: fail });
     } else {
-      save.mutate({ ...payload(), idempotencyKey: `web-${crypto.randomUUID()}`, post: true }, { onSuccess: () => done(t("Production posted")), onError: fail });
+      save.mutate({ ...payload(), idempotencyKey: `web-${uuid()}`, post: true }, { onSuccess: () => done(t("Production posted")), onError: fail });
     }
   };
   const draft = () => save.mutate({ ...payload(), post: false }, { onSuccess: () => done(t("Saved as a draft. Stock has not changed.")), onError: fail });

@@ -3,6 +3,7 @@
 //   pushSales     phone -> server   every sale taken (each only ever recorded once)
 import { currencyCode, saleCurrency } from './money.js';
 import { kv, peerSales, reservations, sales } from './store.js';
+import { remapSalesToServer } from './local.js';
 import { mergeFromServer, toPayload } from './reservations.js';
 import { pickServer, request, serverInfo } from './net.js';
 import { BOOK_EVENTS, SALE_EVENTS, counts, pruneSynced, pushEvents, queueEvent, DeviceRevoked, AuthExpired as EventAuthExpired } from './journal.js';
@@ -186,6 +187,10 @@ export async function retrySale(id) {
   if (!sale || (sale.status !== 'refused' && sale.status !== 'dismissed')) return false;
   sale.status = 'pending';
   await sales.put(sale);
+  // Dishes are matched to the server's by name only when the phone links. If the owner added the dish
+  // afterwards, match again against the menu this phone last refreshed, or the retry could never succeed.
+  const snap = await kv.get('snapshot');
+  if (snap && !snap.local && Array.isArray(snap.items)) await remapSalesToServer(snap.items);
   return true;
 }
 

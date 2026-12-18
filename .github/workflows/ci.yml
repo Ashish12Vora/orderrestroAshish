@@ -102,7 +102,7 @@ jobs:
       # web sources; a miss falls back to the newest cache for the same lockfile, which Next.js revalidates itself.
       - name: Restore Next.js build cache
         id: next-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: apps/web/.next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/types/src/**') }}
@@ -110,9 +110,34 @@ jobs:
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - name: Web build
         run: pnpm --filter ./apps/web build
+      - name: Production CSP browser regressions (HTTP reverse proxy)
+        run: |
+          mkdir -p "$RUNNER_TEMP/csp-pw"
+          (cd "$RUNNER_TEMP/csp-pw" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1.49.1 >/dev/null)
+          cp -R apps/web/public apps/web/.next/standalone/apps/web/public
+          cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          PORT=3055 HOSTNAME=127.0.0.1 node apps/web/.next/standalone/apps/web/server.js > "$RUNNER_TEMP/csp-server.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3055/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:3055/login >/dev/null || { cat "$RUNNER_TEMP/csp-server.log"; exit 1; }
+          export NODE_PATH="$RUNNER_TEMP/csp-pw/node_modules" CHROME="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          STAFF_URL=http://127.0.0.1:3055 SHOTS="$RUNNER_TEMP/csp-shots" node apps/web/e2e/csp-nonce.mjs
+      - name: CSP browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: csp-browser-evidence
+          path: |
+            ${{ runner.temp }}/csp-server.log
+            ${{ runner.temp }}/csp-shots
+          if-no-files-found: ignore
       - name: Save Next.js build cache (master only)
         if: github.ref == 'refs/heads/master' && steps.next-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: apps/web/.next/cache
           key: ${{ steps.next-cache.outputs.cache-primary-key }}
@@ -152,7 +177,9 @@ jobs:
         run: |
           for f in $(grep -rhoE 'process\.env\.[A-Z0-9_]+_E2E' test src | sed 's/process.env.//' | sort -u); do export "$f=1"; done
           export JWT_SECRET="$(openssl rand -hex 32)"
-          pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000
+          pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000 --json --outputFile="$RUNNER_TEMP/e2e.json"
+          # Fail if the suites silently skipped everything (a missing *_E2E flag export).
+          node -e 'const r=require(process.argv[1]);if(!r.numPassedTests){console.error("::error::E2E ran "+r.numTotalTests+" tests, 0 passed (all skipped?). Check *_E2E env flag export.");process.exit(1)}console.log("e2e passed:",r.numPassedTests,"skipped:",r.numPendingTests)' "$RUNNER_TEMP/e2e.json"
 
   mobile-offline-layer:
     name: mobile-offline-layer
@@ -175,6 +202,7 @@ jobs:
           node mobile/test/stock-and-backup.chrome.cjs
           node mobile/test/menu-pause.chrome.cjs
           node mobile/test/allergens.chrome.cjs
+          node mobile/test/regional.chrome.cjs
 
   # The one status to require in branch protection. It passes when every job succeeded, or when the heavy jobs
   # were skipped on purpose (documentation-only pull request). A failure, a cancellation, or a failed change

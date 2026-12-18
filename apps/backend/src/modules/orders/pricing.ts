@@ -62,13 +62,20 @@ export interface OrderTotals {
   subtotal: number;
   taxAmount: number;
   discountAmount: number;
+  serviceChargeAmount: number;
   totalAmount: number;
 }
 
+// Service charge rules (branch-configured, snapshotted per order): a
+// percentage of the DISCOUNTED subtotal plus a flat amount, added after
+// discounts. The charge is not itself taxed (taxAmount stays the lines'
+// breakup), and a zero subtotal attracts no flat fee.
 export function computeOrderTotals(
   lines: PricedLine[],
   discountPercent = 0,
   discountFlat = 0,
+  serviceChargePercent = 0,
+  serviceChargeFlat = 0,
 ): OrderTotals {
   const subtotal = round2(lines.reduce((sum, l) => sum + l.lineTotal, 0));
   const taxAmount = round2(lines.reduce((sum, l) => sum + l.taxAmount, 0));
@@ -78,7 +85,23 @@ export function computeOrderTotals(
     Math.min(percentDiscount + discountFlat, subtotal),
   );
 
-  const totalAmount = round2(subtotal - discountAmount);
+  const discounted = round2(subtotal - discountAmount);
+  // Sanitized here (not just at call sites) so a missing/NaN config value
+  // can never poison totals into NaN.
+  const chargePercent = Math.max(Number(serviceChargePercent) || 0, 0);
+  const chargeFlat = Math.max(Number(serviceChargeFlat) || 0, 0);
+  const serviceChargeAmount =
+    discounted > 0
+      ? round2((discounted * chargePercent) / 100) + round2(chargeFlat)
+      : 0;
 
-  return { subtotal, taxAmount, discountAmount, totalAmount };
+  const totalAmount = round2(discounted + serviceChargeAmount);
+
+  return {
+    subtotal,
+    taxAmount,
+    discountAmount,
+    serviceChargeAmount,
+    totalAmount,
+  };
 }

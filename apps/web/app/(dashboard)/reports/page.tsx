@@ -172,6 +172,16 @@ export default function ReportsPage() {
 
           <Card className="overflow-x-auto p-4">
             <h2 className="mb-3 text-lg font-semibold text-foreground">{fmt.label(data?.title ?? catalog?.find((c) => c.key === key)?.title ?? "")}</h2>
+            {key === "production-variance" && (
+              <p className="mb-3 max-w-4xl text-sm text-muted-foreground">
+                {t("All posted production inputs in the selected period, in each ingredient's stock unit. A dash means unavailable: if any voucher lacks an expected quantity, the expected total and variance are unknown. A zero expectation has no percentage variance. Quantities are not totalled across ingredients.")}
+              </p>
+            )}
+            {key === "counts-variance" && (
+              <p className="mb-3 max-w-4xl text-sm text-muted-foreground">
+                {t("Between the opening count (latest stock count on or before the start date) and the closing count (latest on or before the end date). Actual usage is what physically disappeared: opening + received − sent back − closing. An ingredient not counted at both ends shows a dash. Book usage and waste are what the ledger recorded; count corrections are the stock-take adjustments themselves.")}
+              </p>
+            )}
             <p className="mb-3 hidden text-xs text-muted-foreground print:block">{t("{from} to {to}", { from: fmt.day(range.from), to: fmt.day(range.to) })}</p>
             {isLoading ? (
               <Skeleton className="h-32" />

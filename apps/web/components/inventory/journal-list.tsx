@@ -121,7 +121,7 @@ export function JournalList({ branchId, onNew, onEdit, onEditProduction, notice 
   return (
     <div className="flex flex-col gap-4">
       {notice}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card shadow-2xs p-3 sm:p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -207,7 +207,7 @@ export function JournalList({ branchId, onNew, onEdit, onEditProduction, notice 
             </li>
             {rows.map((r) => (
               <li key={`${r.kind}:${r.id}`}>
-                <button type="button" onClick={() => setOpen({ id: r.id, kind: r.kind })} className={cn("flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3 text-left text-sm active:bg-muted/50", r.status === "VOIDED" && "opacity-70")}>
+                <button type="button" onClick={() => setOpen({ id: r.id, kind: r.kind })} className={cn("flex w-full flex-col gap-2 rounded-2xl border border-border/80 bg-card shadow-2xs p-3 text-left text-sm active:bg-muted/50", r.status === "VOIDED" && "opacity-70")}>
                   <span className="flex w-full items-center gap-2">
                     <span className="font-semibold">{r.entryNo}</span>
                     <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", KIND_TONE[r.kind])}>{fmt.label(KIND_LABEL[r.kind])}</span>

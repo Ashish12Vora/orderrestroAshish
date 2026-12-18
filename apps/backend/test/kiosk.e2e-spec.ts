@@ -114,7 +114,7 @@ run('Kiosk API (e2e)', () => {
     await order({ requestId: 'not-a-uuid' }).expect(400);
   });
 
-  it('a kiosk order reaches the KDS for a staff account, and the kiosk token cannot read it', async () => {
+  it('a kiosk order reaches the KDS once staff accept it, and the kiosk token cannot read it', async () => {
     const requestId = randomUUID();
     const placed = await request(app.getHttpServer())
       .post(pub(`${token}/order`))
@@ -129,6 +129,27 @@ run('Kiosk API (e2e)', () => {
           },
         ],
       })
+      .expect(201);
+    // Kiosk orders wait for acceptance like QR orders (unless the branch
+    // auto-confirms): no KDS ticket until staff accept.
+    const before = await owner
+      .get(`/api/v1/kds/tickets?branchId=${BRANCH}`)
+      .expect(200);
+    expect(
+      before.body.some(
+        (t: { order: { orderNumber: string } }) =>
+          t.order.orderNumber === placed.body.orderNumber,
+      ),
+    ).toBe(false);
+    const list = await owner
+      .get(`/api/v1/orders?branchId=${BRANCH}`)
+      .expect(200);
+    const found = list.body.find(
+      (o: { orderNumber: string }) => o.orderNumber === placed.body.orderNumber,
+    );
+    expect(found).toBeDefined();
+    await owner
+      .post(`/api/v1/orders/${found.id}/accept?branchId=${BRANCH}`)
       .expect(201);
     const tickets = await owner
       .get(`/api/v1/kds/tickets?branchId=${BRANCH}`)

@@ -21,6 +21,17 @@ export const customerSchema = z.object({
 });
 export type CustomerDto = z.infer<typeof customerSchema>;
 
+// Merge a duplicate profile into a surviving one (same person created
+// twice, e.g. phone typed in different formats). The duplicate is
+// retired inactive; its history moves to the survivor in one transaction.
+export const mergeCustomersSchema = z
+  .object({
+    survivorId: z.string().min(1),
+    duplicateId: z.string().min(1),
+  })
+  .refine((v) => v.survivorId !== v.duplicateId, "Choose two different profiles");
+export type MergeCustomersDto = z.infer<typeof mergeCustomersSchema>;
+
 export const customerAddressSchema = z.object({
   label: z.string().trim().max(40).optional(),
   line1: z.string().trim().min(1, "House / building is required").max(200),

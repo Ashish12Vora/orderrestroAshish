@@ -1,5 +1,6 @@
 export * from "./permissions";
 export * from "./auth";
+export * from "./partial";
 export * from "./menu";
 export * from "./tables";
 export * from "./orders";
@@ -26,3 +27,6 @@ export * from "./stock-journal";
 export * from "./display";
 export * from "./table-lifecycle";
 export * from "./allergens";
+export * from "./qr-schemes";
+export * from "./ai";
+export * from "./sync";

@@ -2,7 +2,8 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
-import { Check, MessageCircle, Pencil, Phone, X } from "lucide-react";
+import { Check, MessageCircle, Pencil, Phone, RotateCcw, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { DeliveryWhere } from "@/components/orders/delivery-where";
 import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
 import { DeleteOrdersDialog } from "@/components/orders/delete-orders-dialog";
 import { SplitBillDialog } from "@/components/orders/split-bill-dialog";
+import { TransferItemsDialog } from "@/components/orders/transfer-items-dialog";
 import { openEntity } from "@/lib/entity-events";
 import { ReasonDialog } from "@/components/orders/reason-dialog";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
@@ -49,12 +51,15 @@ export function OrderDetailDialog({
   const canCancelRole = useCanCancelOrders();
   const { data: me } = useCurrentUser();
   const canEditRole = hasPermission(me?.user, "orders.edit");
+  const canCreate = hasPermission(me?.user, "orders.create");
   const canAnswer = hasPermission(me?.user, "orders.accept");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
+  const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   // Same rule as the Orders page: permission AND an admin role; the server re-checks the password.
   const canDeleteFinished =
     hasPermission(me?.user, "orders.delete") && ["OWNER", "ADMINISTRATOR"].includes(me?.user.roleName ?? "");
@@ -69,7 +74,7 @@ export function OrderDetailDialog({
       },
       (err: unknown) => toast.error(err instanceof Error ? err.message : t("Something went wrong")),
     );
-  const phone = order?.customer?.phone ?? null;
+  const phone = order?.customer?.phone ?? order?.guestPhone ?? null;
   const waHref = phone
     ? `https://wa.me/${phone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(
         `Hi, this is regarding your order #${order?.orderNumber}.`,
@@ -121,6 +126,11 @@ export function OrderDetailDialog({
                       {item.modifiers.length > 0 && (
                         <span className="text-xs text-muted-foreground">
                           {item.modifiers.map((m) => m.nameSnapshot).join(", ")}
+                        </span>
+                      )}
+                      {(item.comboComponents?.length ?? 0) > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          {item.comboComponents!.map((c) => `${c.quantity * item.quantity}× ${c.nameSnapshot}`).join(", ")}
                         </span>
                       )}
                     </div>
@@ -229,6 +239,11 @@ export function OrderDetailDialog({
                     {t("Split bill")}
                   </Button>
                 )}
+                {canEditRole && order.type !== "DELIVERY" && order.channel !== "ONLINE" && order.items.reduce((n, i) => n + i.quantity, 0) > 1 && (
+                  <Button variant="outline" className="flex-1" onClick={() => setTransferOpen(true)}>
+                    {t("Transfer items")}
+                  </Button>
+                )}
                 {canCancelRole ? (
                   <Button variant="destructive" className="flex-1" onClick={() => setCancelOpen(true)}>
                     <X className="mr-1.5 h-4 w-4" /> {t("Cancel order")}
@@ -240,6 +255,11 @@ export function OrderDetailDialog({
                 )}
               </div>
             )}
+            {canCreate && order.items.length > 0 && (
+              <Button variant="outline" className="w-full" onClick={() => { onOpenChange(false); router.push(`/pos?reorder=${order.id}`); }}>
+                <RotateCcw className="mr-1.5 h-4 w-4" /> {t("Reorder")}
+              </Button>
+            )}
             {order && (
               <>
                 <CancelOrderDialog
@@ -249,7 +269,17 @@ export function OrderDetailDialog({
                   open={cancelOpen}
                   onOpenChange={setCancelOpen}
                   />
-                <EditBillDialog branchId={branchId} orderId={order.id} open={editOpen} onOpenChange={setEditOpen} />
+                <EditBillDialog
+                  branchId={branchId}
+                  orderId={order.id}
+                  open={editOpen}
+                  onOpenChange={setEditOpen}
+                  onAddItemsInPos={(id) => {
+                    // Close this detail dialog too, otherwise it stays mounted over the POS page.
+                    onOpenChange(false);
+                    router.push(`/pos?addToOrder=${id}`);
+                  }}
+                />
                 <SplitBillDialog
                   branchId={branchId}
                   orderId={order.id}
@@ -261,6 +291,18 @@ export function OrderDetailDialog({
                     onOpenChange(false);
                     // Open the new bill so it can be paid straight away.
                     openEntity("Order", newId);
+                  }}
+                />
+                <TransferItemsDialog
+                  branchId={branchId}
+                  orderId={order.id}
+                  items={order.items}
+                  open={transferOpen}
+                  onOpenChange={setTransferOpen}
+                  onTransferred={(targetId) => {
+                    setTransferOpen(false);
+                    onOpenChange(false);
+                    openEntity("Order", targetId);
                   }}
                 />
                 <DeleteOrdersDialog

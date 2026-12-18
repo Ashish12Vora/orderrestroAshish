@@ -51,6 +51,6 @@ test('a short payment is not fully paid', () => {
 test('the UPI link matches the server format', () => {
   assert.equal(
     upiLink({ vpa: 'shop@upi', name: 'My Shop', amount: 12.5, note: 'Order 1' }),
-    'upi://pay?pa=shop%40upi&pn=My%20Shop&am=12.50&cu=INR&tn=Order%201',
+    'upi://pay?pa=shop@upi&pn=My%20Shop&am=12.50&cu=INR&tn=Order%201',
   );
 });

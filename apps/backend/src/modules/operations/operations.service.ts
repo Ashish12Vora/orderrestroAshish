@@ -50,6 +50,7 @@ export class OperationsService {
     const [rows, tz] = await Promise.all([
       this.prisma.equipment.findMany({
         where: { branchId, isActive: true },
+        take: 500,
         orderBy: [
           { nextDueAt: { sort: 'asc', nulls: 'last' } },
           { name: 'asc' },

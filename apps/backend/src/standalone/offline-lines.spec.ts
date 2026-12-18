@@ -98,6 +98,42 @@ describe('offline lines', () => {
     expect(cheese.note).toBe('well done; no onion');
   });
 
+  it('keeps different choice-combo picks apart and merges identical ones', () => {
+    const base = {
+      menuItemId: 'meal',
+      quantity: 1,
+      unitPrice: 460,
+      modifierIds: [],
+    };
+    const m = mergeLines([
+      {
+        ...base,
+        comboSelections: [
+          { componentItemId: 'onion', quantity: 2 },
+          { componentItemId: 'corn', quantity: 2 },
+        ],
+      },
+      {
+        ...base,
+        comboSelections: [
+          { componentItemId: 'onion', quantity: 1 },
+          { componentItemId: 'onion', quantity: 1 },
+          { componentItemId: 'corn', quantity: 2 },
+        ],
+      },
+      { ...base, comboSelections: [{ componentItemId: 'corn', quantity: 4 }] },
+    ]);
+    expect(m).toHaveLength(2);
+    const onionCorn = m.find((x) =>
+      x.comboSelections?.some((s) => s.componentItemId === 'onion'),
+    )!;
+    expect(onionCorn.quantity).toBe(2);
+    expect(onionCorn.comboSelections).toEqual([
+      { componentItemId: 'corn', quantity: 2 },
+      { componentItemId: 'onion', quantity: 2 },
+    ]);
+  });
+
   it('refuses one line at two prices', () => {
     expect(() =>
       mergeLines([

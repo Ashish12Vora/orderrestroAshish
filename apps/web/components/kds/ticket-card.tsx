@@ -3,8 +3,8 @@
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { ApiError } from "@/lib/api";
-import { CloudOff, Flame, Globe, Printer, Star, Timer, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, CloudOff, Flame, Globe, Printer, Star, Timer, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { ReasonDialog } from "@/components/orders/reason-dialog";
 import { useCallBuzzer } from "@/hooks/use-paging";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import {
+  HOLD_STATUS,
   NEXT_STATUS,
   useRejectKot,
   useReprintKot,
@@ -21,9 +22,11 @@ import {
   type KotTicket,
 } from "@/hooks/use-kds";
 import { cn } from "@/lib/utils";
+import { clearFocusPending, consumeFocusPending, markFocusPending } from "@/lib/kds-focus";
 
 const STATUS_LABEL: Record<string, string> = {
   NEW: "Accept",
+  HELD: "Fire",
   ACCEPTED: "Start preparing",
   PREPARING: "Mark ready",
   READY: "Mark served",
@@ -54,7 +57,7 @@ function customerPhone(order: KotTicket["order"]) {
   return order.customer?.phone || null;
 }
 
-export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: string | null }) {
+export function TicketCard({ ticket, branchId, fastFlow = false }: { ticket: KotTicket; branchId: string | null; fastFlow?: boolean }) {
   const fmt = useStaffFormat();
   const { t } = useI18n();
   const elapsed = useElapsedMinutes(ticket.createdAt);
@@ -62,7 +65,13 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
   const setPriority = useSetKotPriority(branchId);
   const reprint = useReprintKot(branchId);
   const { note, clear: clearNote, toast } = useNoteToast();
-  const nextStatus = NEXT_STATUS[ticket.status];
+  // Fast kitchen flow (branch opt-in): a NEW/HELD ticket's main action jumps
+  // straight to PREPARING ("Start cooking") instead of ACCEPTED first. The
+  // server only allows the jump when the branch flag is on; the strict flow
+  // below is unchanged when it is off.
+  const fastTarget =
+    fastFlow && (ticket.status === "NEW" || ticket.status === "HELD") ? ("PREPARING" as const) : undefined;
+  const nextStatus = fastTarget ?? NEXT_STATUS[ticket.status];
   const isLate = elapsed >= 15;
   const isFresh = ticket.status === "NEW" && elapsed < FRESH_MINUTES;
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -70,15 +79,31 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
   const reject = useRejectKot(branchId);
   const callBuzzer = useCallBuzzer(branchId);
   const { data: me } = useCurrentUser();
+  // Status changes move the card between columns, so it can remount. A ref
+  // alone would be lost on remount; the pending-focus set survives it. An
+  // effect keyed on the ticket's status focuses the next button once it lands.
+  const nextStatusRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (nextStatusRef.current && consumeFocusPending(ticket.id)) {
+      nextStatusRef.current.focus();
+    }
+  }, [ticket.id, ticket.status]);
   // Rejecting before cooking starts is for anyone on the kitchen screen; food
   // already on the stove is a manager's call (the server enforces the same).
   const started = ticket.status === "PREPARING";
   const canReject =
-    (ticket.status === "NEW" || ticket.status === "ACCEPTED" || started) &&
+    (ticket.status === "NEW" || ticket.status === "HELD" || ticket.status === "ACCEPTED" || started) &&
     (!started || hasPermission(me?.user, "orders.cancel"));
+  // Holding is an explicit, separate action (never the default advance step),
+  // offered only where the state machine allows it. The `kds.manage`
+  // permission gates the status endpoint server-side; hide it here for roles
+  // that cannot use it so the button is not a dead end.
+  const holdStatus = HOLD_STATUS[ticket.status];
+  const canHold = !!holdStatus && hasPermission(me?.user, "kds.manage");
 
   return (
     <Card
+      data-ticket-id={ticket.id}
       className={cn(
         "flex shrink-0 flex-col gap-3 p-4",
         (isLate || ticket.isPriority) && "border-warning/50 ring-1 ring-warning/30",
@@ -129,6 +154,7 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
           <p className="text-xs text-muted-foreground">
             {ticket.order.table ? t("Table {number}", { number: ticket.order.table.number }) : fmt.code(ticket.order.type)}
             {ticket.station && ` · ${ticket.station.name}`}
+            {ticket.courseNameSnapshot && ` · ${ticket.courseNameSnapshot}`}
             {customerDisplayName(ticket.order) && ` · ${customerDisplayName(ticket.order)}`}
           </p>
         </div>
@@ -161,9 +187,24 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
             <p className="font-medium text-foreground">
               {item.orderItem.quantity}× {item.orderItem.nameSnapshot}
             </p>
+            {item.orderItem.allergyNote ? (
+              <p className="flex items-center gap-1 text-xs font-semibold text-destructive">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                {item.orderItem.seatNumber != null
+                  ? t("ALLERGY — Seat {seat}: {note} — please confirm with server", { seat: item.orderItem.seatNumber, note: item.orderItem.allergyNote })
+                  : t("ALLERGY: {note} — please confirm with server", { note: item.orderItem.allergyNote })}
+              </p>
+            ) : item.orderItem.seatNumber != null ? (
+              <p className="text-xs text-muted-foreground">{t("Seat {number}", { number: item.orderItem.seatNumber })}</p>
+            ) : null}
             {item.orderItem.modifiers.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 {item.orderItem.modifiers.map((m) => m.nameSnapshot).join(", ")}
+              </p>
+            )}
+            {(item.orderItem.comboComponents?.length ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {item.orderItem.comboComponents!.map((c) => `${c.quantity * item.orderItem.quantity}× ${c.nameSnapshot}`).join(", ")}
               </p>
             )}
             {item.orderItem.kitchenNote && (
@@ -201,26 +242,67 @@ export function TicketCard({ ticket, branchId }: { ticket: KotTicket; branchId: 
         )}
         {nextStatus && (
           <Button
+            ref={nextStatusRef}
             className="h-12 w-full text-base"
             disabled={updateStatus.isPending}
-            onClick={() =>
+            onClick={() => {
+              // Set the intent before mutate: React Query skips per-call
+              // callbacks once the calling component unmounts, and the card
+              // remounts when its status moves it to another column.
+              markFocusPending(ticket.id);
               updateStatus.mutate(
                 { id: ticket.id, status: nextStatus },
                 {
-                  onError: (err) =>
+                  onError: (err) => {
+                    // The status did not change, so nothing will move and the
+                    // effect must not steal focus on a later update.
+                    clearFocusPending(ticket.id);
                     toast.error(
                       err instanceof ApiError
                         ? err.message
                         : t("Could not update the ticket. Check the connection and try again."),
-                    ),
+                    );
+                  },
                   onSuccess: (res) => {
-                    if (res === null) toast.success(t("Saved on this phone - it will be sent when the connection is back"));
+                    if (res === null)
+                      toast.success(
+                        t("Saved on this phone - it will be sent when the connection is back"),
+                      );
                   },
                 },
-              )
-            }
+              );
+            }}
           >
-            {updateStatus.isPending ? t("Updating…") : fmt.label(STATUS_LABEL[ticket.status])}
+            {updateStatus.isPending
+              ? t("Updating…")
+              : fastTarget
+                ? t("Start cooking")
+                : fmt.label(STATUS_LABEL[ticket.status])}
+          </Button>
+        )}
+        {canHold && (
+          <Button
+            variant="outline"
+            className="h-11 w-full"
+            disabled={updateStatus.isPending}
+            onClick={() => {
+              markFocusPending(ticket.id);
+              updateStatus.mutate(
+                { id: ticket.id, status: holdStatus },
+                {
+                  onError: (err) => {
+                    clearFocusPending(ticket.id);
+                    toast.error(
+                      err instanceof ApiError
+                        ? err.message
+                        : t("Could not update the ticket. Check the connection and try again."),
+                    );
+                  },
+                },
+              );
+            }}
+          >
+            {t("Hold ticket")}
           </Button>
         )}
         <div className="flex items-center gap-2">

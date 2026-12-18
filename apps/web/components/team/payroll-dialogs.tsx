@@ -191,7 +191,7 @@ ${s.calculation?.formula?.length ? `<h2>${label("How base pay was worked out")}<
 <table style="margin-top:14px"><tr class="net"><td>${label("Net pay")}</td><td class="r">${esc(fmt.currency(s.netPay))}</td></tr></table>
 ${s.note ? `<p class="m">${label("Note: {note}", { note: s.note })}</p>` : ""}
 <p class="m">${status}</p>
-<script>window.onload=function(){window.print()}</script></body></html>`;
+</body></html>`;
 }
 
 export function SlipButton({ branchId, runId, userId }: { branchId: string | null; runId: string; userId: string }) {
@@ -222,6 +222,9 @@ export function SlipButton({ branchId, runId, userId }: { branchId: string | nul
           const slip = await fetchSlip(branchId, runId, userId);
           w.document.open();
           w.document.write(slipHtml(fmt, slip));
+          // The blank window inherits the opener's CSP. Print from the trusted
+          // application callback instead of injecting a non-nonced inline script.
+          w.addEventListener("load", () => { w.focus(); w.print(); }, { once: true });
           w.document.close();
         } catch (e) {
           w.close();

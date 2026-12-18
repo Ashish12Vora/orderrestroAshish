@@ -3,6 +3,7 @@
 // the owner connects a server; the sales taken here are then matched to the
 // server's dishes by name and sent (see remapSalesToServer).
 import { currencyCode, supportsUpi } from './money.js';
+import { menuMatchFailure, menuMismatchReason } from './menu-match-i18n.js';
 import { planTables } from './tables.js';
 import { expenses, kv, kots, newId, orders, refunds, sales, shifts } from './store.js';
 
@@ -175,25 +176,35 @@ export async function removeDish(snap, id) {
  * Before the phone switches to a server's menu: point every waiting sale at the
  * server dish with the same name. Sales with a dish the server does not have are
  * marked "refused" (they stay on the phone and can be entered by the owner).
+ *
+ * A refused sale records exactly which lines did not match and why, so the
+ * phone can show the dish names and let the owner choose a server dish instead
+ * of silently failing on a rename or a different spelling.
+ *
+ * `salesStore` is injectable so the mapping can be unit tested without IndexedDB.
  */
-export async function remapSalesToServer(serverItems) {
-  const byName = new Map(serverItems.map((i) => [i.name.trim().toLowerCase(), i]));
+export async function remapSalesToServer(serverItems, { salesStore = sales } = {}) {
+  const byName = new Map(serverItems.map((i) => [String(i.name).trim().toLowerCase(), i]));
   let matched = 0;
   let unmatched = 0;
-  for (const s of await sales.pending()) {
+  const allMissing = [];
+  for (const s of await salesStore.pending()) {
     const missing = [];
-    for (const line of s.items) {
+    const missingLines = [];
+    for (const [index, line] of s.items.entries()) {
       if (!String(line.menuItemId).startsWith('loc-')) continue;
       const hit = byName.get(String(line.baseName || line.name).trim().toLowerCase());
       if (!hit || hit.sellOffline === false || (line.portion === 'HALF' && hit.halfPrice == null)) {
         missing.push(line.name);
+        missingLines.push(index);
         continue;
       }
       // Phone add-ons become the server's add-ons of the same name on that dish.
       const serverChoices = (hit.options || []).flatMap((g) => g.choices);
-      const mapped = (line.mods || []).map((m) => serverChoices.find((c) => c.name.trim().toLowerCase() === m.name.trim().toLowerCase()));
+      const mapped = (line.mods || []).map((m) => serverChoices.find((c) => String(c.name).trim().toLowerCase() === String(m.name).trim().toLowerCase()));
       if (mapped.some((c) => !c)) {
         missing.push(line.name);
+        missingLines.push(index);
         continue;
       }
       line.menuItemId = hit.id;
@@ -201,12 +212,45 @@ export async function remapSalesToServer(serverItems) {
     }
     if (missing.length) {
       s.status = 'refused';
-      s.refusedReason = `The server menu has no dish (or add-on) for ${[...new Set(missing)].join(', ')}.`;
+      s.refusedCode = 'MENU_MISMATCH';
+      s.unmatchedDishes = [...new Set(missing)];
+      s.unmatchedLines = missingLines;
+      s.refusedReason = menuMismatchReason(s, 'en');
+      allMissing.push(...s.unmatchedDishes);
       unmatched++;
-    } else matched++;
-    await sales.put(s);
+    } else {
+      // A retry may have fixed lines since the last refusal. Do not keep stale
+      // mismatch markers on a sale that is now ready to send.
+      delete s.refusedCode;
+      delete s.refusedReason;
+      delete s.unmatchedDishes;
+      delete s.unmatchedLines;
+      matched++;
+    }
+    await salesStore.put(s);
   }
-  return { matched, unmatched };
+  return { matched, unmatched, dishes: [...new Set(allMissing)] };
+}
+
+/**
+ * Point one refused sale line at a server dish the owner picked. Add-ons are
+ * mapped by name; if any cannot be mapped the line is left untouched so an
+ * add-on is never silently dropped from a paid sale.
+ * Returns `{ ok: true }` or a structured error plus an English compatibility message.
+ */
+export function applyServerDishChoice(sale, lineIndex, serverItemId, serverItems) {
+  const line = sale.items?.[lineIndex];
+  const item = serverItems.find((i) => i.id === serverItemId);
+  if (!line || !item) return menuMatchFailure('selectDish');
+  if (item.sellOffline === false) return menuMatchFailure('unavailable');
+  if (line.portion === 'HALF' && item.halfPrice == null) return menuMatchFailure('halfUnavailable');
+  const serverChoices = (item.options || []).flatMap((g) => g.choices);
+  const mapped = (line.mods || []).map((m) => serverChoices.find((c) => String(c.name).trim().toLowerCase() === String(m.name).trim().toLowerCase()));
+  const missing = (line.mods || []).filter((_, i) => !mapped[i]).map((m) => m.name);
+  if (missing.length) return menuMatchFailure('missingAddOns', { names: missing.join(', ') });
+  line.menuItemId = item.id;
+  line.modifierIds = mapped.map((c) => c.id);
+  return { ok: true };
 }
 
 /** Change the phone-account password (needs the current one). */

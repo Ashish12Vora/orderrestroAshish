@@ -59,6 +59,10 @@ and both point at each other.
 
 ## Permissions
 
+The dashboard's **Production variance (expected vs actual)** report compares posted input
+quantities over the complete selected period. See [Production variance](PRODUCTION-VARIANCE.md)
+for missing-expectation handling, stock precision, permissions, exports and worked examples.
+
 `production.record` (chef, kitchen staff, and anyone with `inventory.manage`) records production and waste.
 `production.void` (inventory managers, owners) reverses, corrects, approves or rejects. Existing restaurants get
 `production.record` for chefs and kitchen staff when the server starts.

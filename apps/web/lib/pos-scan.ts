@@ -22,6 +22,16 @@ export function findItemByCode<T extends ScannableItem>(items: readonly T[] | un
   return items.find((i) => i.isActive !== false && (hit(i.barcode) || hit(i.sku) || hit(i.stockIngredient?.sku)));
 }
 
+// Substring variant for typed search: a partial SKU/barcode typed in the
+// search box should still surface its item (exact-match above stays the
+// scanner/Enter path).
+export function itemCodeMatches<T extends ScannableItem>(item: T, raw: string): boolean {
+  const code = clean(raw);
+  if (!code) return false;
+  const hit = (v: string | null | undefined) => !!v && clean(v).includes(code);
+  return hit(item.barcode) || hit(item.sku) || hit(item.stockIngredient?.sku);
+}
+
 // Gap between keystrokes above which we assume a human is typing, not a scanner.
 export const SCAN_MAX_GAP_MS = 80;
 export const SCAN_MIN_LENGTH = 3;

@@ -27,7 +27,7 @@ test('the thermal receipt lists the dishes, totals and change', () => {
 test('an unpaid bill carries the UPI QR and the amount, a paid one does not', () => {
   const uri = upiLink({ vpa: 'pkuss@upi', name: 'PKUSS Hotel', amount: 650 });
   const bill = text(escposReceipt(sale, snap, { provisional: true, upiUri: uri }));
-  assert.ok(bill.includes('upi://pay?pa=pkuss%40upi'));
+  assert.ok(bill.includes('upi://pay?pa=pkuss@upi'));
   assert.match(bill, /Scan to pay by UPI/);
   assert.match(bill, /TOTAL DUE/);
   const paid = text(escposReceipt(sale, snap, { upiUri: uri }));

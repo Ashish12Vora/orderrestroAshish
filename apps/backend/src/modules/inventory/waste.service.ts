@@ -18,6 +18,9 @@ export class WasteService {
         createdBy: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 rows: waste is logged daily, so an unbounded branch-wide
+      // dump grows forever (same cap as order history / customer list).
+      take: 500,
     });
   }
 

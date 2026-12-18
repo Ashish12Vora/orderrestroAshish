@@ -68,7 +68,7 @@ About 9 to 10 weeks of work for one developer, with store approvals on top (Play
 ## 5. What the store submissions need
 
 Accounts and money
-- Google Play developer account: one-time US$25. Register as an **organization** (NODEDR INFOTECH PRIVATE LIMITED, needs a D-U-N-S number). New personal accounts must run a closed test with 12 testers for 14 days before production; organization accounts avoid that.
+- Google Play developer account: one-time US$25. Register as an **organization** (RAKTIM RANJIT, needs a D-U-N-S number). New personal accounts must run a closed test with 12 testers for 14 days before production; organization accounts avoid that.
 - Apple Developer Program: US$99 a year, also as an organization (D-U-N-S again). Building and submitting iOS needs a Mac with Xcode, or a cloud Mac build service. Nothing in the current setup builds for iOS.
 
 Both stores
@@ -96,7 +96,7 @@ Store listing wording avoids claiming "certified" tax compliance (VERI*FACTU sta
 ## 6. Backend work this needs
 
 1. `DeviceToken` table and `POST /v1/devices` / `DELETE /v1/devices/:id`; remove tokens at sign out and on account deletion.
-2. Push sender service (FCM HTTP v1 for Android, APNs for iOS, or FCM for both). Triggered from the existing events: new online order, order accepted, rider assigned. Settings switch to turn it off. Self-hosted owners add their own FCM and APNs keys, or use a NodeDR push relay (decision below).
+2. Push sender service (FCM HTTP v1 for Android, APNs for iOS, or FCM for both). Triggered from the existing events: new online order, order accepted, rider assigned. Settings switch to turn it off. Self-hosted owners add their own FCM and APNs keys, or use a push relay (decision below).
 3. Mobile change feed and outbox endpoints (section 2) with tests.
 4. Account deletion endpoint that removes personal data and keeps the financial records the law requires.
 5. A connect QR in Settings that encodes the server address.
@@ -132,8 +132,8 @@ Store listing wording avoids claiming "certified" tax compliance (VERI*FACTU sta
 ## 10. Decisions needed from the owner
 
 1. Which app first: the **staff and rider app** (recommended) or the **customer app** for PKUSS.
-2. Push notifications: one NodeDR push relay that all installs use (simple for owners, NODEDR runs it) or each restaurant brings its own FCM and APNs keys (no shared service, harder to set up). Recommended: relay.
-3. Developer accounts: confirm NODEDR INFOTECH PRIVATE LIMITED as the publisher and that a D-U-N-S number exists or can be requested.
+2. Push notifications: one push relay that all installs use (simple for owners, the maintainer runs it) or each restaurant brings its own FCM and APNs keys (no shared service, harder to set up). Recommended: relay.
+3. Developer accounts: confirm RAKTIM RANJIT as the publisher and that a D-U-N-S number exists or can be requested.
 4. A Mac for iOS builds, or a cloud Mac service.
 5. Background location for riders in release 1 (slower approval) or later (recommended).
 6. Public demo server: where it runs and who resets it.

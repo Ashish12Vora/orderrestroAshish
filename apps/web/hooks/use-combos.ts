@@ -8,7 +8,13 @@ export interface ComboComponent {
   id: string;
   componentItemId: string;
   quantity: number;
-  componentItem: { id: string; name: string; price: string };
+  componentItem: {
+    id: string;
+    name: string;
+    price: string;
+    isActive: boolean;
+    pausedUntil: string | null;
+  };
 }
 
 export function useComboComponents(branchId: string | null, itemId: string | null) {

@@ -1,0 +1,59 @@
+name: website-kit
+
+# The templates are standalone Next apps (own lockfiles, not workspace
+# members), so the main CI workflow never installs or builds them. This
+# workflow typechecks (via next build) and lints the restaurant template
+# and builds the cafe template, but only when the kit changes.
+
+on:
+  pull_request:
+    paths:
+      - 'website-kit/**'
+      - '.github/workflows/website-kit.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'website-kit/**'
+      - '.github/workflows/website-kit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restaurant-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: website-kit/templates/restaurant
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website-kit/templates/restaurant/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  cafe-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: website-kit/templates/cafe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website-kit/templates/cafe/package-lock.json
+      - run: npm ci
+      - run: npm run build

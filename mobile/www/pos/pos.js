@@ -6,6 +6,7 @@ import { computeBill, round2, settle, upiLink } from './lib/bill.js';
 import { dayOf, daysAgo, storedZone, today } from './lib/calendar.js';
 import { currencyCode, formatMoney, saleCurrency, supportsUpi } from './lib/money.js';
 import { setupLanguage, setupText } from './lib/setup-language.js';
+import { menuMatchLocale, menuMatchText, menuMismatchReason, menuMatchSummary } from './lib/menu-match-i18n.js';
 import { suggestCurrency, suggestRegion } from './lib/region-currency.js';
 import { escposReceipt, htmlReceipt, toBase64 } from './lib/receipt.js';
 import { completeCheckout, events, reservations, expenses, kots, kv, newId, nextKotNumber, nextLocalNumber, nextOrderNumber, orders, readEverything, refunds, replaceEverything, sales, saveKotWithOrder, savePendingSale, shifts } from './lib/store.js';
@@ -13,6 +14,7 @@ import { agingBuckets, backupJson, buildCollection, buildExpense, buildRefund, c
 import { planTables } from './lib/tables.js';
 import { pushKey } from './lib/scanburst.js';
 import { buildChoice, defaultPicks, findByCode, lineKey, needsChoice } from './lib/options.js';
+import { reorderLines } from './lib/reorder.js';
 import { activePauseUntil, mergeMenuPauses, pausedAddition } from './lib/menu-pause.js';
 import { afterRight, afterWrong, hashPin, lockState, needsManager, pinTaken, validPin, weakPin, whoHasPin } from './lib/staff.js';
 import { KOT_NEXT, dayReport, kotDelta, markSent, minutesSince, newOrder, openOrders, saleNote, tableMap, tableTakenBy } from './lib/orders.js';
@@ -25,7 +27,7 @@ import { fetchMenuPauses, login, pullSnapshot, syncNow, retrySale } from './lib/
 import { checkAll } from './lib/net.js';
 import { createSession } from './lib/nearby.js';
 import { nearbyAcks, peerSales } from './lib/store.js';
-import { addOnsText, addSection, addTable, addTables, removeSection, removeTable, changeLocalPassword, checkLocalPassword, createLocalAccount, eraseLocalAccount, hasLocalAccount, remapSalesToServer, removeDish, saveLocalRegion, setSoldOut, upsertDish, useStock } from './lib/local.js';
+import { addOnsText, addSection, addTable, addTables, removeSection, removeTable, changeLocalPassword, checkLocalPassword, createLocalAccount, eraseLocalAccount, hasLocalAccount, remapSalesToServer, applyServerDishChoice, removeDish, saveLocalRegion, setSoldOut, upsertDish, useStock } from './lib/local.js';
 
 // Guards shared across sheet instances: closing a sheet must not let a second
 // one start the same money action while the first await is still pending.
@@ -59,6 +61,12 @@ const transactionTime = (value) => new Date(value).toLocaleString(undefined, { t
 const transactionDate = (value) => new Date(value).toLocaleDateString(undefined, { timeZone: restaurantZone() });
 const money = (value) => formatMoney(value, S.snap.restaurant.currency);
 const billMoney = (sale, value) => formatMoney(value, saleCurrency(sale, S.snap.restaurant));
+const matchLanguage = () => {
+  let saved;
+  try { saved = localStorage.getItem('nodedr-locale'); } catch { /* Device language still works when storage is blocked. */ }
+  return menuMatchLocale(saved, navigator.language);
+};
+const matchText = (key, values) => menuMatchText(matchLanguage(), key, values);
 const currencyLabel = (currency = S.snap.restaurant.currency) => currencyCode(currency) ? ` (${currencyCode(currency)})` : '';
 
 let SJ = null; // the open Stock journal form (see "stock journal" below); null when its sheet is closed
@@ -113,6 +121,11 @@ function toast(msg, ms = 2600, lang = document.documentElement.lang) {
   t.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (t.hidden = true), ms);
+  // The message lets taps through to the buttons under it (pos.css), so it cannot be
+  // tapped itself. The next touch anywhere puts it away instead, and still reaches its target.
+  document.removeEventListener('pointerdown', toast.away, true);
+  toast.away = () => { t.hidden = true; clearTimeout(toast.t); };
+  document.addEventListener('pointerdown', toast.away, { capture: true, once: true, passive: true });
 }
 
 // ------------------------------------------------------------------ sheets ---
@@ -799,7 +812,7 @@ function connectSheet(message) {
           closeSheet();
           S.snap = server;
           S.view = 'sync';
-          S.note = { text: `Connected. ${r.matched} sale${r.matched === 1 ? '' : 's'} ready to send${r.unmatched ? `, ${r.unmatched} with dishes the server does not have (see Sales)` : ''}.` };
+          S.note = { text: menuMatchSummary(r, matchLanguage()) };
           render();
         } catch (e) {
           let message = e.message;
@@ -836,7 +849,7 @@ function shell() {
     ...(S.snap.local ? [['menu', 'Menu', ICON.menu]] : []),
     ...(!S.snap.local ? [['shift', 'Shift', ICON.sync]] : []),
     ...(kitchenOn() ? [['kitchen', 'Kitchen', ICON.menu || ICON.sales]] : []),
-    ['sales', 'Sales', ICON.sales],
+    ['sales', matchText('sales'), ICON.sales],
     ['sync', 'Sync', ICON.sync],
   ];
   $('app').innerHTML = `
@@ -1140,6 +1153,11 @@ function setupCard() {
   if (!S.snap.local || S.setupDismissed) return '';
   const steps = setupSteps();
   if (steps[0].done && steps[1].done && steps[2].done) return '';
+  // Selling is the job: once there is a dish, the checklist shrinks to one line so the menu starts at the top.
+  if (steps[0].done && !S.setupOpen) {
+    const left = steps.filter((st) => !st.done && !st.last).length;
+    return `<div class="setup mini-setup"><button class="setup-line" id="setup-open" aria-expanded="false">Finish setup${left ? ` &middot; ${left} optional step${left > 1 ? 's' : ''} left` : ''}<span aria-hidden="true">&#9662;</span></button><button class="setup-x" id="setup-hide" aria-label="Hide this checklist">&times;</button></div>`;
+  }
   return `<section class="setup" aria-labelledby="setup-h"><div class="setup-head"><h2 id="setup-h">Get ready to sell</h2><button class="setup-x" id="setup-hide" aria-label="Hide this checklist">&times;</button></div>
     <ol>${steps
       .map((st, i) => `<li><button data-setup="${st.go}" aria-label="${esc(st.title)}${st.done ? ', done' : ''}">
@@ -1148,6 +1166,8 @@ function setupCard() {
 }
 function bindSetup() {
   document.querySelectorAll('[data-setup]').forEach((b) => (b.onclick = () => go(b.dataset.setup)));
+  const o = document.getElementById('setup-open');
+  if (o) o.onclick = () => ((S.setupOpen = true), viewSell());
   const h = document.getElementById('setup-hide');
   if (h) h.onclick = async () => ((S.setupDismissed = true), await kv.set('setupDismissed', 1), viewSell());
 }
@@ -1383,11 +1403,11 @@ function openCart() {
         ${S.type === 'DINE_IN' && tables.length ? `<label for="tb">Table</label><select id="tb"><option value="">No table</option>${tables.map((t) => `<option ${S.table === t.label ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>` : ''}
         <div style="margin-top:.6rem">${lines
           .map(
-            (l) => `<div class="row"><div class="grow"><b>${esc(l.item.name)}</b><br><small>${money(l.item.price)} each</small></div>
+            (l) => `<div class="row"><div class="grow"><b>${esc(l.item.name)}</b><br><small>${money(l.item.price)} each${l.sent ? ` &middot; ${l.sent} on a KOT` : ''}</small></div>
             <div class="qty"><button data-dec="${esc(l.key)}" aria-label="One less ${esc(l.item.name)}">&minus;</button><b>${l.qty}</b><button data-inc="${esc(l.key)}" aria-label="One more ${esc(l.item.name)}">+</button></div>
             <b style="min-width:5.5rem;text-align:right">${money(l.item.price * l.qty)}</b></div>
             ${allergenNotice(S.snap.items.find(i => i.id === l.item.id) || l.item, (l.mods || []).map(m => m.id))}
-            <div style="padding:.2rem 0 .5rem;border-bottom:1px solid var(--line)">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="chip sm" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Note'}</button>`}${l.sent ? ` <small class="mute">${l.sent} on a KOT</small>` : ''}</div>`,
+            <div class="lnote">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="notebtn" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Add note'}</button>`}</div>`,
           )
           .join('')}</div>
         <label for="dp">Discount %</label><input id="dp" type="number" inputmode="decimal" min="0" max="${esc(S.snap.restaurant.maxManualDiscountPercent)}" value="${S.discountPercent || ''}" placeholder="0">
@@ -1982,8 +2002,10 @@ async function viewTables() {
 // ------------------------------------------------------------------- sales ---
 async function viewSales() {
   const all = await sales.all();
-  const label = { pending: 'Waiting to sync', synced: 'Synced', refused: 'Needs attention', dismissed: 'Set aside' };
-  const nAttention = all.filter((x) => x.status === 'refused').length;
+  const label = Object.fromEntries(['pending', 'synced', 'refused', 'dismissed'].map(status => [status, matchText(status)]));
+  const attentionSales = all.filter((x) => x.status === 'refused');
+  const nAttention = attentionSales.length;
+  const attentionDishes = [...new Set(attentionSales.flatMap((x) => x.unmatchedDishes || []))];
   const nReview = all.filter((x) => x.review && x.review.length).length;
   const rep = dayReport(all, await orders.all(), undefined, restaurantZone());
   const rfs = await refunds.all();
@@ -2003,7 +2025,7 @@ async function viewSales() {
     ${owed.length ? `<button class="card mt owed" id="owed" style="width:100%;text-align:left"><b>Money owed</b> <span class="badge">${owed.length}</span><div class="tot big"><span>${owed.length} bill${owed.length === 1 ? '' : 's'} to collect</span><span>${money(owedTotal)}</span></div></button>` : ''}
     <button class="btn line block mt" id="books">Books &amp; backup: expenses, close the day, reports</button>
     ${S.pending ? `<div class="note warn" role="status">${S.pending} sale${S.pending > 1 ? 's' : ''} saved on this phone, not on the server yet.</div>` : ''}
-    ${nAttention ? `<div class="note bad" role="status">${nAttention} sale${nAttention > 1 ? 's were' : ' was'} refused by the server and still need${nAttention > 1 ? '' : 's'} a decision. Open ${nAttention > 1 ? 'each' : 'it'} to retry or set aside.</div>` : ''}
+    ${nAttention ? `<div class="note bad" role="status" lang="${matchLanguage()}">${esc(matchText(nAttention === 1 ? 'refusedOne' : 'refusedOther', { count: nAttention }))}${attentionDishes.length ? ` ${esc(matchText('attention', { names: attentionDishes.slice(0, 6).join(', ') + (attentionDishes.length > 6 ? '…' : '') }))}` : ''}</div>` : ''}
     ${nReview ? `<div class="note warn" role="status">${nReview} sale${nReview > 1 ? 's were' : ' was'} recorded at a price that differs from the server's menu. Open to see which.</div>` : ''}
     <div class="mt">${
       all
@@ -2024,10 +2046,11 @@ async function viewSales() {
           `<header><h2>${esc(s.localNumber)}</h2><button class="x" data-close aria-label="Close">&times;</button></header>
            <div class="body">
              <p><span class="status ${s.status}">${label[s.status]}</span> ${s.serverOrderNumber ? `Server order #${esc(s.serverOrderNumber)}` : ''}</p>
-             ${s.status === 'refused' ? `<div class="note bad"><b>${esc(REFUSAL_TITLE[s.refusedCode] || REFUSAL_TITLE.OTHER)}</b><br>${esc(s.refusedReason)}<br><small>The sale is still on this phone and nothing was lost. ${esc(REFUSAL_HELP[s.refusedCode] || REFUSAL_HELP.OTHER)}</small></div>
-               <button class="btn block mt" id="retry">Try sending again</button>
-               <button class="btn line block mt" id="aside">Set aside (keep a copy here)</button>` : ''}
-             ${s.status === 'dismissed' ? `<div class="note">Set aside on ${esc(transactionTime(s.dismissedAt))}. The server does not have this sale. It is kept here as a record.</div><button class="btn line block mt" id="retry">Try sending again</button>` : ''}
+             ${s.status === 'refused' ? `<div class="note bad"><b>${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('refusalTitle') : REFUSAL_TITLE[s.refusedCode] || REFUSAL_TITLE.OTHER)}</b><br>${esc(s.refusedCode === 'MENU_MISMATCH' ? menuMismatchReason(s, matchLanguage()) : s.refusedReason)}${unmatchedNote(s)}<br><small>${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('saved') : 'The sale is still on this phone; nothing was sent to the server.')} ${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('refusalHelp') : REFUSAL_HELP[s.refusedCode] || REFUSAL_HELP.OTHER)}</small></div>
+               <button class="btn block mt" id="retry">${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('retry') : 'Try sending again')}</button>
+               ${menuMatchPicker(s)}
+               <button class="btn line block mt" id="aside">${esc(s.refusedCode === 'MENU_MISMATCH' ? matchText('aside') : 'Set aside (keep a copy here)')}</button>` : ''}
+             ${s.status === 'dismissed' ? `<div class="note">${esc(matchText('asideNote', { date: transactionTime(s.dismissedAt) }))}</div><button class="btn line block mt" id="retry">${esc(matchText('retry'))}</button>` : ''}
              ${s.review && s.review.length ? `<div class="note warn"><b>Recorded at the price shown on this phone</b><br>${s.review.map((r) => `${esc(r.name)}: charged ${billMoney(s, r.phonePrice)}, server menu now ${billMoney(s, r.serverPrice)}`).join('<br>')}<br><small>The customer paid what the phone showed, so the receipt was not changed. The server order carries a review note.</small></div>` : ''}
              ${s.customer ? `<p class="mute">For ${esc([s.customer.name, s.customer.phone].filter(Boolean).join(' · '))}</p>` : ''}${s.staffName ? `<p class="mute">Taken by ${esc(s.staffName)}</p>` : ''}
              ${s.items.map((i) => `<div class="tot"><span>${i.quantity} &times; ${esc(i.name)}</span><span>${billMoney(s, i.price * i.quantity)}</span></div>`).join('')}
@@ -2037,17 +2060,34 @@ async function viewSales() {
              ${dueOf(s) > 0 ? `<div class="tot big" style="color:var(--warn)"><span>Still owed</span><span>${billMoney(s, dueOf(s))}</span></div><button class="btn block mt" id="collect">Collect payment</button>` : ''}
              ${refundedTotal(s, rfs) ? `<div class="tot" style="color:var(--bad)"><span>Refunded</span><span>&minus;${billMoney(s, refundedTotal(s, rfs))}</span></div>${rfs.filter((r) => r.saleId === s.id).map((r) => `<small class="mute">${esc(transactionTime(r.at))} &middot; ${esc(METHOD_LABEL[r.method] || r.method)} &middot; ${r.lines.map((l) => `${l.qty} &times; ${esc(l.name)}`).join(', ')}${r.reason ? ` &middot; ${esc(r.reason)}` : ''}</small>`).join('<br>')}` : ''}
              ${dueOf(s) === 0 && s.status !== 'refused' && s.status !== 'dismissed' && refundableLines(s, rfs).some((l) => l.left > 0) ? '<button class="btn line block mt" id="refund">Refund…</button>' : ''}
+             ${s.status !== 'refused' && s.status !== 'dismissed' && (s.items || []).length ? '<button class="btn ghost block mt" id="again">Order again</button>' : ''}
              <div class="mt">${printActions()}</div>
            </div>`,
           (p) => {
             bindPrint(p, s, false);
+            if (p.querySelector('#again')) p.querySelector('#again').onclick = () => orderAgain(s);
             if (p.querySelector('#refund')) p.querySelector('#refund').onclick = () => refundSheet(s.id);
             if (p.querySelector('#collect')) p.querySelector('#collect').onclick = () => collectSheet(s.id);
             const back = async () => (await refreshPending(), closeSheet(), render());
             if (p.querySelector('#retry')) p.querySelector('#retry').onclick = async () => ((await retrySale(s.id)), await back(), doSync());
+            const useBtn = p.querySelector('#use-dishes');
+            if (useBtn) useBtn.onclick = async () => {
+              const errorEl = p.querySelector('#match-error');
+              let error = '';
+              for (const sel of p.querySelectorAll('[data-dish-line]')) {
+                if (!sel.value) { error = matchText('everyLine'); break; }
+                const r = applyServerDishChoice(s, Number(sel.dataset.dishLine), sel.value, S.snap.items || []);
+                if (!r.ok) { error = matchText(r.errorCode, r.errorValues); break; }
+              }
+              if (error) { if (errorEl) errorEl.textContent = error; return; }
+              await sales.put(s);
+              await retrySale(s.id);
+              await back();
+              doSync();
+            };
             if (p.querySelector('#aside'))
               p.querySelector('#aside').onclick = async () => {
-                if (!confirm('Set this sale aside? It stays on this phone as a record but will not be sent to the server unless you try again.')) return;
+                if (!confirm(s.refusedCode === 'MENU_MISMATCH' ? matchText('confirmAside') : 'Set this sale aside? It stays on this phone as a record but will not be sent to the server unless you try again.')) return;
                 s.status = 'dismissed';
                 s.dismissedAt = new Date().toISOString();
                 await sales.put(s);
@@ -2057,6 +2097,20 @@ async function viewSales() {
         );
       }),
   );
+}
+
+/** A finished sale back into a new cart, at today's menu and prices. Dishes that cannot be sold now are named, not guessed. */
+function orderAgain(sale) {
+  if (cartCount() > 0) return toast('Finish or hold the order on Sell first, then order again.', 3800);
+  const { lines, skipped } = reorderLines(sale, S.snap.items, { isPaused: (d) => !!activePauseUntil(d) });
+  if (!lines.length) return toast(skipped.length ? `None of those dishes can be sold now: ${skipped.join(', ')}.` : 'Nothing to order again.', 4200);
+  resetCart();
+  for (const l of lines) S.cart.set(l.line.key, { ...l.line, baseName: l.item.name, qty: l.qty, note: l.note });
+  closeSheet();
+  S.view = 'sell';
+  render();
+  openCart();
+  if (skipped.length) toast(`Left out (not available now): ${skipped.join(', ')}.`, 5200);
 }
 
 // -------------------------------------------------------------- money owed ---
@@ -2523,6 +2577,24 @@ const REFUSAL_HELP = {
   SALE_TOO_OLD: 'Check this phone\'s date and time, then ask the owner to enter the sale by hand.',
   OTHER: 'Ask the owner, then try again or set it aside.',
 };
+
+/** Dish names the phone could not match, shown so the owner knows what to fix. */
+function unmatchedNote(s) {
+  return s.unmatchedDishes?.length ? `<br><b>${esc(matchText('missing', { names: s.unmatchedDishes.join(', ') }))}</b>` : '';
+}
+
+/** A picker for each refused line, so a rename or different spelling can be resolved on the phone. */
+function menuMatchPicker(s) {
+  if (s.refusedCode !== 'MENU_MISMATCH' || !s.unmatchedLines?.length) return '';
+  if (S.snap?.local) return ''; // no server menu to pick from while disconnected
+  const dishes = (S.snap.items || []).filter((i) => i.sellOffline !== false);
+  if (!dishes.length) return '';
+  return `<div class="note warn" lang="${matchLanguage()}"><b>${esc(matchText('title'))}</b><p class="mute">${esc(matchText('explanation'))}</p>
+    ${s.unmatchedLines.map((idx) => `<label style="display:block;margin-top:.5rem"><span class="mute">${esc(s.items[idx]?.name || matchText('dish'))}</span>
+      <select data-dish-line="${idx}" style="width:100%"><option value="">${esc(matchText('choose'))}</option>${dishes.map((i) => `<option value="${esc(i.id)}">${esc(i.name)} — ${money(i.price)}</option>`).join('')}</select></label>`).join('')}
+    <p class="mute" id="match-error" role="status"></p>
+    <button class="btn block mt" id="use-dishes">${esc(matchText('use'))}</button></div>`;
+}
 
 /** Local and online server cards: reachability, version, speed and what the server supports. */
 async function serverCards() {

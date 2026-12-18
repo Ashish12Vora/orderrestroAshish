@@ -1,22 +1,70 @@
-// The staff and QR language pickers use this list. Register each dictionary in context.tsx.
-export const LOCALES = ["en", "es", "fr", "it", "pt"] as const;
+// The staff, guest and kiosk language pickers use this list. Each language needs a
+// dictionary in ./dictionaries and a loader in context.tsx. A matching ./staff catalog
+// is optional: staff-only screens fall back to English, per message, until one exists.
+//
+// The twenty languages are the most widely spoken ones that restaurants serve, in
+// order of reach. Names are written in the language itself so a guest can find theirs.
+export const LOCALES = [
+  "en", "zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur",
+  "id", "de", "ja", "mr", "te", "tr", "ta", "vi", "ko", "it",
+] as const;
 export type Locale = (typeof LOCALES)[number];
 
+// BCP 47 tags used for dates, numbers, currency and the lang attribute. The -u-nu-latn
+// extension keeps Western digits where the regional default would switch scripts, so
+// prices, table numbers and printed receipts read the same as the figures staff type.
 export const LOCALE_TAGS: Record<Locale, string> = {
   en: "en-GB",
+  zh: "zh-CN",
+  hi: "hi-IN",
   es: "es-ES",
   fr: "fr-FR",
-  it: "it-IT",
+  ar: "ar-AE-u-nu-latn",
+  bn: "bn-IN-u-nu-latn",
   pt: "pt-BR",
+  ru: "ru-RU",
+  ur: "ur-PK",
+  id: "id-ID",
+  de: "de-DE",
+  ja: "ja-JP",
+  mr: "mr-IN-u-nu-latn",
+  te: "te-IN",
+  tr: "tr-TR",
+  ta: "ta-IN",
+  vi: "vi-VN",
+  ko: "ko-KR",
+  it: "it-IT",
 };
 
 export const LOCALE_LABELS: Record<Locale, string> = {
   en: "English",
+  zh: "中文（简体）",
+  hi: "हिन्दी",
   es: "Español",
   fr: "Français",
-  it: "Italiano",
+  ar: "العربية",
+  bn: "বাংলা",
   pt: "Português (Brasil)",
+  ru: "Русский",
+  ur: "اردو",
+  id: "Bahasa Indonesia",
+  de: "Deutsch",
+  ja: "日本語",
+  mr: "मराठी",
+  te: "తెలుగు",
+  tr: "Türkçe",
+  ta: "தமிழ்",
+  vi: "Tiếng Việt",
+  ko: "한국어",
+  it: "Italiano",
 };
+
+/** Languages written right to left; the page direction flips for them. */
+const RTL_LOCALES: readonly Locale[] = ["ar", "ur"];
+
+export function localeDirection(locale: Locale): "ltr" | "rtl" {
+  return RTL_LOCALES.includes(locale) ? "rtl" : "ltr";
+}
 
 export const DEFAULT_LOCALE: Locale = "en";
 

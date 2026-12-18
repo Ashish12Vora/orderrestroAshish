@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findItemByCode, pushKey, type ScanBuffer } from "./pos-scan.ts";
+import { findItemByCode, itemCodeMatches, pushKey, SCAN_MAX_GAP_MS, type ScanBuffer } from "./pos-scan.ts";
 
 const items = [
   { id: "a", isActive: true, barcode: "8901234567890", sku: null, stockIngredient: null },
@@ -20,6 +20,15 @@ test("ignores archived items, empty input and unknown codes", () => {
   assert.equal(findItemByCode(items, ""), undefined);
   assert.equal(findItemByCode(items, "nope"), undefined);
   assert.equal(findItemByCode(undefined, "a"), undefined);
+});
+
+test("substring code matching finds partial barcodes and SKUs", () => {
+  assert.equal(itemCodeMatches(items[0], "901234"), true);
+  assert.equal(itemCodeMatches(items[1], "cola"), true);
+  assert.equal(itemCodeMatches(items[1], "COLA-5"), true);
+  assert.equal(itemCodeMatches(items[2], "0000996"), true);
+  assert.equal(itemCodeMatches(items[0], "9999"), false);
+  assert.equal(itemCodeMatches(items[0], ""), false);
 });
 
 function type(text: string, gap: number, start = 1000) {

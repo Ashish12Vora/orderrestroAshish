@@ -34,7 +34,7 @@ export interface DuesFilters {
   to: string;
 }
 
-export function useDues(branchId: string | null, f: DuesFilters) {
+export function useDues(branchId: string | null, f: DuesFilters, opts?: { staleTimeMs?: number }) {
   const qs = new URLSearchParams({ branchId: branchId ?? "", status: f.status });
   if (f.customerId) qs.set("customerId", f.customerId);
   if (f.from) qs.set("from", new Date(`${f.from}T00:00:00`).toISOString());
@@ -43,8 +43,10 @@ export function useDues(branchId: string | null, f: DuesFilters) {
     queryKey: ["dues", branchId, f],
     queryFn: () => api.get<DuesResponse>(`/orders/dues?${qs.toString()}`),
     enabled: !!branchId,
-    // Balances change from other tills; never show a cached ledger.
-    staleTime: 0,
+    // Balances change from other tills; never show a cached ledger by
+    // default. Compact callers (the POS customer chip) may pass a short
+    // staleTime to avoid refetching on every mount.
+    staleTime: opts?.staleTimeMs ?? 0,
     refetchOnMount: "always",
   });
 }

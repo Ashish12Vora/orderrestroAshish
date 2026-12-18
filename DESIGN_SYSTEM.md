@@ -86,10 +86,10 @@ phone viewport before it was caught and fixed; do not repeat that here,
 verify at ~375px/~768px/desktop with real screenshots before calling any
 layout done).
 
-The compact desktop sidebar previews as an overlay on hover or keyboard
-focus. Its pin control must remain visible and clickable outside that overlay,
-including while moving the pointer to the control. Only the explicit toggle
-changes the browser's saved expanded/compact preference.
+The desktop sidebar never opens by itself: not on hover and not on keyboard
+focus. In the compact rail every icon is a normal link (its name is the
+tooltip and accessible label). Only the toggle in the top bar changes the
+browser's saved expanded/compact preference.
 
 Dashboard uses a bento-grid layout where it fits (mixed card sizes, not a
 uniform 3-column grid of identical boxes).

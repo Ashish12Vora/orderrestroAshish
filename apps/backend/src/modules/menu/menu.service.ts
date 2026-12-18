@@ -40,6 +40,7 @@ export class MenuService {
   listCategories(branchId: string) {
     return this.prisma.menuCategory.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { sortOrder: 'asc' },
       include: { _count: { select: { items: true } } },
     });
@@ -74,7 +75,10 @@ export class MenuService {
   // --- Kitchen stations -----------------------------------------------------
 
   listStations(branchId: string) {
-    return this.prisma.kitchenStation.findMany({ where: { branchId } });
+    return this.prisma.kitchenStation.findMany({
+      where: { branchId },
+      take: 500,
+    });
   }
 
   createStation(branchId: string, name: string, printerName?: string) {
@@ -83,11 +87,76 @@ export class MenuService {
     });
   }
 
+  // --- Courses (course pacing, #199) ---------------------------------------
+  // Readable by anyone who can view the menu (the POS needs the list to
+  // assign lines); managed with menu.manage like stations.
+
+  listCourses(branchId: string) {
+    return this.prisma.branchCourse.findMany({
+      where: { branchId },
+      take: 500,
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  createCourse(
+    branchId: string,
+    dto: { name: string; sortOrder?: number; isActive?: boolean },
+  ) {
+    return this.prisma.branchCourse.create({
+      data: {
+        branchId,
+        name: dto.name,
+        sortOrder: dto.sortOrder ?? 0,
+        isActive: dto.isActive ?? true,
+      },
+    });
+  }
+
+  async updateCourse(
+    branchId: string,
+    id: string,
+    dto: { name?: string; sortOrder?: number; isActive?: boolean },
+  ) {
+    const course = await this.prisma.branchCourse.findFirst({
+      where: { id, branchId },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+    return this.prisma.branchCourse.update({ where: { id }, data: dto });
+  }
+
+  async deleteCourse(branchId: string, id: string) {
+    const course = await this.prisma.branchCourse.findFirst({
+      where: { id, branchId },
+    });
+    if (!course) throw new NotFoundException('Course not found');
+    // Menu items defaulting to it and past order lines/tickets lose the
+    // link (SET NULL); their name snapshots keep history readable.
+    return this.prisma.branchCourse.delete({ where: { id } });
+  }
+
+  private async assertDefaultCourseInBranch(
+    branchId: string,
+    courseId: string | null | undefined,
+  ) {
+    if (!courseId) return;
+    const course = await this.prisma.branchCourse.findFirst({
+      where: { id: courseId, branchId },
+      select: { id: true },
+    });
+    if (!course) {
+      throw new BadRequestException(
+        'Default course is invalid for this branch',
+      );
+    }
+  }
+
   // --- Menu items -----------------------------------------------------------
 
   listItems(branchId: string, categoryId?: string) {
     return this.prisma.menuItem.findMany({
       where: { branchId, ...(categoryId ? { categoryId } : {}) },
+      take: 500,
       orderBy: { sortOrder: 'asc' },
       include: {
         category: true,
@@ -114,8 +183,35 @@ export class MenuService {
     return item;
   }
 
+  /**
+   * Weighed items need a positive per-kg price and cannot also be combos
+   * or portioned items: the charge is computed from the weighed grams,
+   * so a half portion or combo bundle would make the price meaningless.
+   */
+  private assertWeightedItem(input: {
+    soldByWeight?: boolean | null;
+    weightPricePerKg?: number | null;
+    halfPrice?: number | null;
+    isCombo?: boolean | null;
+  }) {
+    if (!input.soldByWeight) return;
+    if (input.weightPricePerKg == null || !(input.weightPricePerKg > 0)) {
+      throw new BadRequestException(
+        'Weighed items need a per-kg price above zero',
+      );
+    }
+    if (input.halfPrice != null) {
+      throw new BadRequestException('Weighed items cannot have half portions');
+    }
+    if (input.isCombo) {
+      throw new BadRequestException('Combos cannot be sold by weight');
+    }
+  }
+
   async createItem(branchId: string, dto: MenuItemDto) {
     const { modifierGroupIds, ...rest } = dto;
+    this.assertWeightedItem(rest);
+    await this.assertDefaultCourseInBranch(branchId, rest.defaultCourseId);
     await this.assertModifierGroupsInBranch(branchId, modifierGroupIds);
     return this.prisma.menuItem.create({
       data: {
@@ -141,6 +237,25 @@ export class MenuService {
     const existing = await this.getItem(branchId, id);
     // Editors may send an entire cached item. Only the pause endpoint changes the pause.
     const { modifierGroupIds, pausedUntil: _pause, ...rest } = dto; // eslint-disable-line @typescript-eslint/no-unused-vars
+    this.assertWeightedItem({
+      soldByWeight: rest.soldByWeight ?? existing.soldByWeight,
+      weightPricePerKg:
+        rest.weightPricePerKg !== undefined
+          ? rest.weightPricePerKg
+          : existing.weightPricePerKg == null
+            ? null
+            : Number(existing.weightPricePerKg),
+      halfPrice:
+        rest.halfPrice !== undefined
+          ? rest.halfPrice
+          : existing.halfPrice == null
+            ? null
+            : Number(existing.halfPrice),
+      isCombo: existing.isCombo,
+    });
+    if (rest.defaultCourseId !== undefined) {
+      await this.assertDefaultCourseInBranch(branchId, rest.defaultCourseId);
+    }
     if (modifierGroupIds) {
       await this.assertModifierGroupsInBranch(branchId, modifierGroupIds);
     }
@@ -311,15 +426,20 @@ export class MenuService {
     await this.getItem(branchId, id);
 
     // Order and allergen histories retain the original product identity.
-    const [orderedCount, evidence] = await Promise.all([
+    // A component sold only through choice-combo snapshots counts too:
+    // those rows keep its id, so hard-deleting would orphan the history.
+    const [orderedCount, snapshotCount, evidence] = await Promise.all([
       this.prisma.orderItem.count({ where: { menuItemId: id } }),
+      this.prisma.orderItemComboComponent.count({
+        where: { componentItemId: id },
+      }),
       this.prisma.allergenSubject.findUnique({
         where: { menuItemId: id },
         select: { id: true },
       }),
     ]);
 
-    if (orderedCount > 0 || evidence) {
+    if (orderedCount > 0 || snapshotCount > 0 || evidence) {
       // Hide retained products without deleting receipts or declaration history.
       await this.prisma.menuItem.update({
         where: { id },
@@ -342,14 +462,22 @@ export class MenuService {
         where: { OR: [{ comboItemId: id }, { componentItemId: id }] },
       });
 
-      // Clear isCombo on combos that now have 0 components
-      for (const parent of parentCombos) {
-        const remaining = await tx.comboComponent.count({
-          where: { comboItemId: parent.comboItemId },
+      // Clear isCombo on combos that now have 0 components. Batched: one
+      // groupBy finds which parents still have components, one updateMany
+      // clears the flag on the rest (previously a count+update per parent).
+      const parentIds = [...new Set(parentCombos.map((p) => p.comboItemId))];
+      if (parentIds.length) {
+        const stillCombo = await tx.comboComponent.groupBy({
+          by: ['comboItemId'],
+          where: { comboItemId: { in: parentIds } },
+          _count: { _all: true },
         });
-        if (remaining === 0) {
-          await tx.menuItem.update({
-            where: { id: parent.comboItemId },
+        const emptied = parentIds.filter(
+          (pid) => !stillCombo.some((g) => g.comboItemId === pid),
+        );
+        if (emptied.length) {
+          await tx.menuItem.updateMany({
+            where: { id: { in: emptied } },
             data: { isCombo: false },
           });
         }
@@ -368,6 +496,7 @@ export class MenuService {
     return this.prisma.modifierGroup.findMany({
       where: { branchId },
       orderBy: { name: 'asc' },
+      take: 500,
       include: ACTIVE_MODIFIERS,
     });
   }
@@ -513,8 +642,22 @@ export class MenuService {
     branchId: string,
     comboItemId: string,
     components: { componentItemId: string; quantity: number }[],
+    bounds?: { minSelect?: number; maxSelect?: number },
   ) {
-    await this.getItem(branchId, comboItemId);
+    const comboItem = await this.getItem(branchId, comboItemId);
+    if (comboItem.soldByWeight && components.length > 0) {
+      throw new BadRequestException('Weighed items cannot be combos');
+    }
+    const minSelect = bounds?.minSelect ?? comboItem.comboMinSelect;
+    const maxSelect = bounds?.maxSelect ?? comboItem.comboMaxSelect;
+    if (minSelect < 0 || maxSelect < 0 || minSelect > maxSelect) {
+      throw new BadRequestException('Combo pick minimum cannot exceed maximum');
+    }
+    if (maxSelect > 0 && components.length === 0) {
+      throw new BadRequestException(
+        'A choice combo needs at least one component to pick from',
+      );
+    }
     if (components.some((c) => c.componentItemId === comboItemId)) {
       throw new BadRequestException(
         'A combo cannot include itself as a component',
@@ -541,12 +684,24 @@ export class MenuService {
       }
       await tx.menuItem.update({
         where: { id: comboItemId },
-        data: { isCombo: components.length > 0 },
+        data: {
+          isCombo: components.length > 0,
+          comboMinSelect: minSelect,
+          comboMaxSelect: maxSelect,
+        },
       });
       return tx.comboComponent.findMany({
         where: { comboItemId },
         include: {
-          componentItem: { select: { id: true, name: true, price: true } },
+          componentItem: {
+            select: {
+              id: true,
+              name: true,
+              price: true,
+              isActive: true,
+              pausedUntil: true,
+            },
+          },
         },
       });
     });
@@ -557,7 +712,15 @@ export class MenuService {
     return this.prisma.comboComponent.findMany({
       where: { comboItemId },
       include: {
-        componentItem: { select: { id: true, name: true, price: true } },
+        componentItem: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+            isActive: true,
+            pausedUntil: true,
+          },
+        },
       },
     });
   }

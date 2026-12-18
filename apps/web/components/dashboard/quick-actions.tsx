@@ -1,29 +1,32 @@
-"use client";
-
-import { useI18n } from "@/lib/i18n/context";
-import { CalendarPlus, ChefHat, LayoutGrid, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { CalendarPlus, ChefHat, LayoutGrid, Plus, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 const ACTIONS = [
-  { href: "/pos", label: "New order", icon: ShoppingCart },
+  { href: "/pos", label: "New Order", icon: Plus, primary: true },
   { href: "/tables", label: "Tables", icon: LayoutGrid },
-  { href: "/reservations", label: "New reservation", icon: CalendarPlus },
-  { href: "/kds", label: "Kitchen display", icon: ChefHat },
+  { href: "/kds", label: "Kitchen Display", icon: ChefHat },
+  { href: "/reservations", label: "Reservations", icon: CalendarPlus },
   { href: "/menu", label: "Menu", icon: UtensilsCrossed },
 ];
 
-// One-tap jumps into the flows staff reach for most during service — sits
-// right under the header so it's the first thing visible, not buried below
-// the stat cards.
 export function QuickActions() {
-  const { t } = useI18n();
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none sm:flex-wrap">
       {ACTIONS.map((action) => (
-        <Button key={action.href} variant="outline" size="sm" nativeButton={false} render={<Link href={action.href} />}>
+        <Button
+          key={action.href}
+          variant={action.primary ? "default" : "outline"}
+          size="sm"
+          className={
+            action.primary
+              ? "h-11 sm:h-9 min-h-[44px] sm:min-h-0 shrink-0 rounded-xl px-4 text-xs font-semibold shadow-xs transition active:scale-97 gap-1.5"
+              : "h-11 sm:h-9 min-h-[44px] sm:min-h-0 shrink-0 rounded-xl border-border/80 bg-card px-3.5 text-xs text-foreground hover:bg-secondary transition active:scale-97 gap-1.5"
+          }
+          render={<Link href={action.href} />}
+        >
           <action.icon className="h-4 w-4" />
-          {t(action.label)}
+          <span>{action.label}</span>
         </Button>
       ))}
     </div>

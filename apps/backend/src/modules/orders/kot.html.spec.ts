@@ -12,6 +12,7 @@ const order = {
       quantity: 2,
       kitchenNote: 'no peanuts',
       modifiers: [{ nameSnapshot: 'Extra lime' }],
+      comboComponents: [{ nameSnapshot: 'Onion Pizza', quantity: 3 }],
     },
   ],
 };
@@ -24,6 +25,7 @@ describe('buildKotHtml', () => {
     });
     expect(html).toContain('ORDER NOTE: Allergy: tree nuts (table 4)');
     expect(html.indexOf('ORDER NOTE')).toBeLessThan(html.indexOf('Pad Thai'));
+    expect(html).toContain('3x Onion Pizza');
     expect(html).toContain('Note: no peanuts');
   });
 

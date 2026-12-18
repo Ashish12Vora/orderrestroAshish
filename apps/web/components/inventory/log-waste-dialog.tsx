@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { IngredientUnit, WasteReason } from "@nodedr-restaurant/types";
@@ -67,7 +68,7 @@ export function LogWasteDialog({ branchId }: { branchId: string | null }) {
         ingredientId: item, quantity: qty, unit: (unit || chosen?.unit) as IngredientUnit, reason,
         shift: shift || undefined, note: note || undefined, photoUrl,
         includedInProduction: inProd, productionEntryId: inProd ? prodId : undefined,
-        idempotencyKey: `web-${crypto.randomUUID()}`,
+        idempotencyKey: `web-${uuid()}`,
       },
       {
         onSuccess: (r) => {

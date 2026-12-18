@@ -41,7 +41,7 @@ Review **Regional settings** during signup. A browser configured for Brazilian P
 
 You land on the **Dashboard**: today's revenue, orders, occupied tables, kitchen queue, a 14-day revenue chart and food-waste cost. Light and dark mode are both supported, and it works on a phone.
 
-On desktop, navigation starts as a compact icon rail. Hover over it or use the keyboard to preview the full menu. Use **Expand navigation** in the top bar to keep it open, or **Collapse navigation** to return to the compact rail. This choice is remembered in the same browser across page changes and reloads. Below the desktop breakpoint, **Open navigation** opens a temporary drawer without changing that preference.
+On desktop, navigation starts as a compact icon rail. The icons are links: click one to go straight to that page. The menu never opens by itself. Use **Expand navigation** in the top bar to keep it open, or **Collapse navigation** to return to the compact rail. This choice is remembered in the same browser across page changes and reloads. Below the desktop breakpoint, **Open navigation** opens a temporary drawer without changing that preference.
 
 ![Dashboard](docs/screenshots/tutorial/dashboard.png)
 
@@ -331,4 +331,4 @@ Questions or bugs: [open an issue](https://github.com/Raktim94/nodedr-restaurant
 
 ---
 
-<sub>OrderRestro is developed by [NodeDR Infotech Private Limited](https://www.nodedr.com/) · [nodedr.com](https://www.nodedr.com/)</sub>
+<sub>OrderRestro is developed by [Raktim Ranjit](https://raktimranjit.com/) · [nodedr.com](https://www.nodedr.com/)</sub>

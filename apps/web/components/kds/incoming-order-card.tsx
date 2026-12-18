@@ -70,6 +70,11 @@ export function IncomingOrderCard({ order, branchId }: { order: IncomingOrder; b
                 {item.modifiers.map((m) => m.nameSnapshot).join(", ")}
               </span>
             )}
+            {(item.comboComponents?.length ?? 0) > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                {item.comboComponents!.map((c) => `${c.quantity * item.quantity}× ${c.nameSnapshot}`).join(", ")}
+              </span>
+            )}
             {item.kitchenNote && <span className="block text-xs text-warning">{item.kitchenNote}</span>}
           </li>
         ))}

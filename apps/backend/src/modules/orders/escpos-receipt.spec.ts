@@ -85,6 +85,7 @@ const order = {
       lineTotal: 25,
       taxRateSnapshot: 10,
       modifiers: [{ nameSnapshot: 'Sin gluten', priceAdjSnapshot: 0 }],
+      comboComponents: [{ nameSnapshot: 'Onion Pizza', quantity: 2 }],
     },
     {
       nameSnapshot: 'Crema Catalana',
@@ -130,6 +131,7 @@ describe('receipt job', () => {
       'Paella Valenciana con mariscos y azafrán de La Mancha',
     );
     expect(text).toContain('+ Sin gluten');
+    expect(text).toContain('2x Onion Pizza');
     expect(text).toContain('2 x €12.50');
     expect(text).toContain('€25.00');
     expect(text).toContain('IVA');
@@ -140,6 +142,26 @@ describe('receipt job', () => {
     // a bitmap job would contain GS v 0 / ESC * raster commands
     expect(job.buffer.includes(Buffer.from([0x1d, 0x76, 0x30]))).toBe(false);
     expect(job.buffer.includes(Buffer.from([0x1b, 0x2a]))).toBe(false);
+  });
+
+  it('prints the delivery address and pincode on a delivery bill', () => {
+    const job = buildReceiptEscPosJob({
+      restaurantName: 'Cafe',
+      currency: 'INR',
+      branch,
+      order: {
+        ...order,
+        type: 'DELIVERY',
+        deliveryAddress: '12 MG Road, Flat 4B',
+        deliveryPincode: '700001',
+      },
+      ...fmt,
+    });
+    const { text } = readJob(job.buffer);
+    expect(text.replace(/\n/g, ' ')).toContain(
+      'Deliver to: 12 MG Road, Flat 4B',
+    );
+    expect(text).toContain('700001');
   });
 
   it('prints reais on a thermal receipt', () => {
@@ -223,6 +245,7 @@ describe('kitchen ticket job', () => {
         quantity: 2,
         kitchenNote: 'Sin azafrán, alergia',
         modifiers: [{ nameSnapshot: 'Sin gluten' }],
+        comboComponents: [{ nameSnapshot: 'Onion Pizza', quantity: 4 }],
       },
       {
         nameSnapshot: 'Crema Catalana',
@@ -245,6 +268,7 @@ describe('kitchen ticket job', () => {
     expect(text).toContain('18/10/2026');
     expect(text).toContain('2 x Paella Valenciana');
     expect(text).toContain('+ Sin gluten');
+    expect(text).toContain('4x Onion Pizza');
     expect(text).toContain('NOTE: Sin azafrán, alergia');
     expect(text).toContain('1 x Crema Catalana');
     expect(text).toContain('2 line(s), 3 item(s)');
@@ -283,6 +307,29 @@ describe('kitchen ticket job', () => {
     );
     expect(text.indexOf('ORDER NOTE: Nut allergy')).toBeGreaterThan(-1);
     expect(text.indexOf('ORDER NOTE')).toBeLessThan(text.indexOf('Paella'));
+  });
+
+  it('prints a per-diner ALLERGY line above the affected item only', () => {
+    const { text } = readJob(
+      buildKotEscPosJob({
+        branchName: 'Casa',
+        order: {
+          ...kot,
+          items: [
+            { ...kot.items[0], seatNumber: 2, allergyNote: 'nut allergy' },
+            { ...kot.items[1], seatNumber: 4, allergyNote: null },
+          ],
+        },
+        ...fmt,
+      }).buffer,
+    );
+    // Wrapped at the paper width, em-dashes fall back to '-' in CP858.
+    expect(text).toContain('ALLERGY - Seat 2: nut allergy - please confirm');
+    expect(text).toContain('with server');
+    expect(text.indexOf('ALLERGY')).toBeLessThan(text.indexOf('Paella'));
+    expect(text).toContain('Seat 4');
+    // The plain item carries no allergy banner of its own.
+    expect(text.match(/ALLERGY/g)).toHaveLength(1);
   });
 
   it('builds a sample kitchen ticket for the test print', () => {

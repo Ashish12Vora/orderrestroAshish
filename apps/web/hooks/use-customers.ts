@@ -2,7 +2,9 @@
 
 import type { CustomerAddressDto, CustomerDto } from "@nodedr-restaurant/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { phoneDigits } from "@/lib/phone";
 
 export interface Customer {
   id: string;
@@ -143,6 +145,64 @@ export interface CustomerRewards {
   pointsFromReferrals: number;
   referredBy: "PENDING" | "REWARDED" | null;
   history: { delta: number; reason: string; createdAt: string }[];
+}
+
+/** One customer as returned by the by-phone till lookup (addresses inline). */
+export interface PhoneLookupCustomer {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  loyaltyPoints: number;
+  walletBalance: number;
+  status: "ACTIVE" | "INACTIVE";
+  allergies: string | null;
+  addresses: CustomerAddress[];
+}
+
+export interface PhoneLookupResponse {
+  /** Exact normalized matches for the full typed number. */
+  customers: PhoneLookupCustomer[];
+  /** Prefix suggestions while the number is still being typed. */
+  suggestions: PhoneLookupCustomer[];
+}
+
+/**
+ * Phone-first lookup for the POS: from 4 digits it returns prefix
+ * suggestions (names/addresses to tap), and fires immediately once a
+ * full 10-digit number is complete so a returning customer appears the
+ * moment the last digit lands. Matching (normalized last-10-digits for
+ * exact hits, phoneKey prefix for suggestions) happens server-side.
+ */
+export function useCustomerByPhone(branchId: string | null, phone: string) {
+  const digits = phoneDigits(phone);
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const t = setTimeout(
+      () => setDebounced(digits.length >= 4 ? digits : ""),
+      digits.length >= 10 ? 0 : 200,
+    );
+    return () => clearTimeout(t);
+  }, [digits]);
+  const query = useQuery({
+    queryKey: ["customers", branchId, "by-phone", debounced],
+    queryFn: () =>
+      api.get<PhoneLookupResponse>(
+        `/customers/by-phone?branchId=${branchId}&phone=${encodeURIComponent(debounced)}`,
+      ),
+    enabled: !!branchId && debounced.length >= 4,
+    // No keepPreviousData: while a new number is being typed the previous
+    // number's matches must not linger and risk attaching the wrong person.
+  });
+  // During the debounce window `debounced` still holds the PREVIOUS number,
+  // so its cached result must not be presented as the match for the digits
+  // now in the field (a quick submit could otherwise attach the old
+  // customer to a changed/blanked number). Only surface results once the
+  // debounced digits are the current digits again.
+  return {
+    ...query,
+    data: query.data && debounced === digits ? query.data : undefined,
+  };
 }
 
 export function useCustomerRewards(branchId: string | null, id: string | null) {

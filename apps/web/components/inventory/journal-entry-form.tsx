@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat, type StaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { IngredientUnit, StockJournalType, WasteReason } from "@nodedr-restaurant/types";
@@ -100,7 +101,7 @@ export function JournalEntryForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const key = useRef(`web-sj-${crypto.randomUUID()}`); // one key per form: a double click or retry saves once
+  const key = useRef(`web-sj-${uuid()}`); // one key per form: a double click or retry saves once
 
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
   const activePlaces = (places ?? []).filter((p) => p.isActive);
@@ -359,7 +360,7 @@ export function JournalEntryForm({
               const it = byId.get(r.ingredientId);
               const eff = effects.find((x) => x.r.key === r.key);
               return (
-                <li key={r.key} className="rounded-xl border border-border bg-card p-3 sm:p-4">
+                <li key={r.key} className="rounded-2xl border border-border/80 bg-card shadow-2xs p-3 sm:p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-medium text-muted-foreground">{t("Item")} {idx + 1}</span>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Remove item {value}", { value: idx + 1 })} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 className="size-4" /></Button>

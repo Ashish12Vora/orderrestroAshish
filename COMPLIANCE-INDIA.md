@@ -8,7 +8,7 @@ This document explains how OrderRestro is built with reference to Indian law, so
 
 ## Who is the "data fiduciary"?
 
-OrderRestro is self-hosted software, not a cloud service Nodedr Infotech operates on your behalf. When a restaurant deploys OrderRestro on its own server, **that restaurant is the Data Fiduciary** under the Digital Personal Data Protection Act, 2023 (DPDP Act) for the customer and staff personal data it collects through the app — the same way a restaurant using a paper register or a locally-run spreadsheet would be. Nodedr Infotech does not receive, store, or process that data on its own infrastructure in a self-hosted deployment.
+OrderRestro is self-hosted software, not a cloud service Raktim Ranjit operates on your behalf. When a restaurant deploys OrderRestro on its own server, **that restaurant is the Data Fiduciary** under the Digital Personal Data Protection Act, 2023 (DPDP Act) for the customer and staff personal data it collects through the app — the same way a restaurant using a paper register or a locally-run spreadsheet would be. Raktim Ranjit does not receive, store, or process that data on its own infrastructure in a self-hosted deployment.
 
 This has a practical upside: because the entire stack (Postgres, API, and web app) runs on hardware the restaurant controls, data residency and cross-border transfer questions under the DPDP Act are largely avoided by construction — the data simply never leaves the deploying operator's own server unless they choose to move it.
 

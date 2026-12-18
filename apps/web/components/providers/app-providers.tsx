@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { persistOfflineCache, restoreOfflineCache } from "@/lib/offline-cache";
 import { I18nProvider } from "@/lib/i18n/context";
 
-export function AppProviders({ children }: { children: React.ReactNode }) {
+export function AppProviders({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -25,7 +25,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider nonce={nonce} attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <I18nProvider>
         <QueryClientProvider client={queryClient}>
           {children}

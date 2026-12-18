@@ -11,6 +11,7 @@ const branch = {
   isActive: true,
   kioskDineInEnabled: true,
   kioskTakeawayEnabled: true,
+  customerOrderingPaused: false,
   restaurant: { currency: 'EUR' },
 };
 
@@ -28,10 +29,15 @@ const storedOrder = {
   createdById: 'staff-1',
 };
 
-function build() {
+function build(branchOver: Record<string, unknown> = {}) {
   const prisma = {
-    branch: { findUnique: jest.fn().mockResolvedValue(branch) },
-    order: { findFirst: jest.fn().mockResolvedValue(null) },
+    branch: {
+      findUnique: jest.fn().mockResolvedValue({ ...branch, ...branchOver }),
+    },
+    order: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(1),
+    },
     menuItem: {
       findMany: jest
         .fn()
@@ -49,10 +55,14 @@ function build() {
   const publicMenu = {
     menuCategoriesForBranch: jest.fn().mockResolvedValue([]),
   };
+  const notifications = {
+    notifyByPermission: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new PublicKioskService(
     prisma as never,
     ordersService as never,
     publicMenu as never,
+    notifications as never,
   );
   return { service, prisma, ordersService, publicMenu };
 }
@@ -97,6 +107,16 @@ describe('PublicKioskService', () => {
   });
 
   describe('createOrder', () => {
+    it('refuses new orders while customer ordering is paused (staff POS unaffected)', async () => {
+      const { service, ordersService } = build({
+        customerOrderingPaused: true,
+      });
+      await expect(service.createOrder(TOKEN, dto())).rejects.toThrow(
+        /temporarily paused/,
+      );
+      expect(ordersService.createOrder).not.toHaveBeenCalled();
+    });
+
     it('creates a KIOSK order via the shared order rules, keyed by requestId', async () => {
       const { service, ordersService } = build();
       await service.createOrder(TOKEN, dto());
@@ -106,11 +126,43 @@ describe('PublicKioskService', () => {
       expect(branchId).toBe('b1');
       expect(actor).toBe('staff-1');
       expect(order).toMatchObject({ type: 'KIOSK', notes: 'Kiosk · Takeaway' });
-      // goes straight to the kitchen: no acceptance gate requested
+      // Acceptance gate like QR orders: waits in the Incoming strip unless
+      // the branch auto-confirms (a leaked kiosk URL can't cook unreviewed).
       expect(options).toEqual({
         channel: 'ONLINE',
         clientRequestId: REQUEST_ID,
+        requireAcceptance: true,
       });
+    });
+
+    it('carries weighed fields through to the shared order rules', async () => {
+      const { service, ordersService } = build();
+      await service.createOrder(
+        TOKEN,
+        dto({
+          items: [
+            {
+              menuItemId: 'i1',
+              quantity: 1,
+              modifierIds: [],
+              weightGrams: 500,
+              grossWeightGrams: 520,
+              tareWeightGrams: 20,
+            },
+          ],
+        }),
+      );
+      const [, , order] = ordersService.createOrder.mock.calls[0];
+      expect(order.items).toEqual([
+        {
+          menuItemId: 'i1',
+          quantity: 1,
+          modifierIds: [],
+          weightGrams: 500,
+          grossWeightGrams: 520,
+          tareWeightGrams: 20,
+        },
+      ]);
     });
 
     it('returns only public fields (no internal ids, staff or payment data)', async () => {
@@ -125,6 +177,7 @@ describe('PublicKioskService', () => {
         taxAmount: '1',
         totalAmount: '11',
         paid: false,
+        acceptance: 'CONFIRMED',
       });
     });
 

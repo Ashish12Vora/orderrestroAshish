@@ -10,7 +10,8 @@ import { NativeBridge } from "@/components/native/native-bridge";
 import { BtPrinterDialog } from "@/components/native/bt-printer-dialog";
 import { NAV_ITEMS } from "@/components/layout/nav-items";
 import { canOpen, firstAllowedHref } from "@/lib/route-access";
-import { setUnauthorizedHandler } from "@/lib/api";
+import { ApiError, setUnauthorizedHandler } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import { StaffLocaleProvider } from "@/lib/i18n/staff-provider";
 import { useI18n } from "@/lib/i18n/context";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,16 +39,20 @@ function StaffDashboard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const queryClient = useQueryClient();
-  const { data, isLoading, isError } = useCurrentUser();
+  const { data, isLoading, isError, error, refetch, isFetching } = useCurrentUser();
+  // Only the server saying "not signed in" ends the session. A dropped connection
+  // must not: /login cannot load without the server, so the phone would land on a
+  // browser error page and lose its place.
+  const sessionEnded = isError && error instanceof ApiError && (error.status === 401 || error.status === 403);
   const permissions = data?.user.permissions;
   const allowed = !permissions || canOpen(pathname ?? "", permissions, NAV_ITEMS);
   const fallback = permissions ? firstAllowedHref(permissions, NAV_ITEMS) : undefined;
 
   useEffect(() => {
-    if (!isLoading && isError) {
+    if (!isLoading && sessionEnded) {
       router.replace("/login");
     }
-  }, [isLoading, isError, router]);
+  }, [isLoading, sessionEnded, router]);
 
   // Any authenticated query getting 401 means the session ended. Clear the
   // cached identity too, or the shell would keep claiming we are signed in.
@@ -69,8 +74,20 @@ function StaffDashboard({ children }: { children: React.ReactNode }) {
     return <div className="flex min-h-screen items-center justify-center bg-background" />;
   }
 
-  if (isError || !data) {
+  if (sessionEnded) {
     return null;
+  }
+
+  if (!data) {
+    // No saved sign-in to show and the server cannot be reached.
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+        <p className="text-base font-medium text-foreground">{t("Can't reach the restaurant server")}</p>
+        <Button type="button" onClick={() => void refetch()} disabled={isFetching}>
+          {isFetching ? t("Trying…") : t("Retry now")}
+        </Button>
+      </div>
+    );
   }
 
   if (!allowed) {

@@ -17,7 +17,9 @@ const q = `?branchId=${BRANCH}`;
 const API = '/api/v1/integrations';
 const tag = String(Date.now()).slice(-6);
 // Distinct numbers so reruns never collide with earlier customers.
-const phone = (n: number) => `+91 98${tag}${n}0`.replace(/\s/g, ' ');
+// Canonical form (no spaces): customer phones are stored normalized, so
+// these exact-match lookups must use the stored representation.
+const phone = (n: number) => `+9198${tag}${n}0`;
 
 run('Referral rewards (e2e)', () => {
   let app: INestApplication<App>;

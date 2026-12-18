@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { updateSchemaOf } from "./partial";
 import { paymentMethodSchema } from "./orders";
 
 export const ingredientUnitSchema = z.enum([
@@ -19,8 +20,7 @@ export const unitConversionSchema = z.object({
   per: z.coerce.number().positive().max(1e9),
 });
 
-export const ingredientSchema = z
-  .object({
+const ingredientBase = z.object({
     name: z.string().trim().min(1),
     sku: z.string().trim().optional(),
     unit: ingredientUnitSchema,
@@ -36,10 +36,15 @@ export const ingredientSchema = z
     wasteApprovalQty: z.coerce.number().positive().nullable().optional(),
     // Stock to order back up to; blank = twice the minimum.
     parLevel: z.coerce.number().positive().nullable().optional(),
-  })
-  .superRefine((v, ctx) => {
+});
+
+function checkConversions(
+  v: { unit?: string; conversions?: { unit: string }[] },
+  ctx: z.RefinementCtx,
+) {
+  {
     const seen = new Set<string>();
-    for (const [i, c] of v.conversions.entries()) {
+    for (const [i, c] of (v.conversions ?? []).entries()) {
       if (c.unit === v.unit) {
         ctx.addIssue({ code: "custom", path: ["conversions", i, "unit"], message: "Same as the stock unit" });
       }
@@ -48,7 +53,32 @@ export const ingredientSchema = z
       }
       seen.add(c.unit);
     }
-  });
+  }
+}
+
+export const ingredientSchema = ingredientBase.superRefine(checkConversions);
+
+// Editing an existing item: every field optional (no defaults, so an omitted field is left alone),
+// plus a manual cost-per-unit correction.
+export const ingredientUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    sku: z.string().trim().nullable().optional(),
+    unit: ingredientUnitSchema.optional(),
+    reorderLevel: z.coerce.number().nonnegative().optional(),
+    isActive: z.boolean().optional(),
+    kind: z.enum(["PURCHASED", "PREPARED"]).optional(),
+    category: z.string().trim().max(60).nullable().optional(),
+    storageLocation: z.string().trim().max(80).nullable().optional(),
+    purchaseUnit: ingredientUnitSchema.nullable().optional(),
+    conversions: z.array(unitConversionSchema).max(8).optional(),
+    wasteApprovalQty: z.coerce.number().positive().nullable().optional(),
+    parLevel: z.coerce.number().positive().nullable().optional(),
+    costPerUnit: z.coerce.number().nonnegative().optional(),
+  })
+  .strict()
+  .superRefine(checkConversions);
+export type IngredientUpdateDto = z.infer<typeof ingredientUpdateSchema>;
 export type IngredientDto = z.infer<typeof ingredientSchema>;
 
 export const stockAdjustmentSchema = z.object({
@@ -95,6 +125,7 @@ export const supplierSchema = z.object({
   isActive: z.boolean().default(true),
 });
 export type SupplierDto = z.infer<typeof supplierSchema>;
+export const updateSupplierSchema = updateSchemaOf(supplierSchema);
 
 export const purchaseOrderItemSchema = z.object({
   ingredientId: z.string(),

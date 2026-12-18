@@ -8,6 +8,7 @@ import {
   changeQuantity,
   lineKey,
   removeItems,
+  removeLine,
   toInclusiveUnitPrice,
   toOrderItems,
 } from "./kiosk-basket.ts";
@@ -64,6 +65,30 @@ test("removing unavailable items drops every line of that item", () => {
     removeItems(b, ["pizza"]).map((l) => l.menuItemId),
     ["cola"],
   );
+});
+
+const weighed = { ...pizza, weightGrams: 500, grossWeightGrams: 520, tareWeightGrams: 20 };
+
+test("weighed lines cannot be incremented past quantity 1", () => {
+  const b = addToBasket([], weighed);
+  assert.equal(b[0].quantity, 1);
+  assert.deepEqual(changeQuantity(b, b[0].key, 1), b);
+  assert.equal(changeQuantity(b, b[0].key, 1)[0].quantity, 1);
+  // Decrement still removes the (quantity-1) weighed line.
+  assert.deepEqual(changeQuantity(b, b[0].key, -1), []);
+});
+
+test("repeated identical weighings get distinct keys so removal hits one line only", () => {
+  let b = addToBasket([], weighed);
+  b = addToBasket(b, weighed);
+  b = addToBasket(b, weighed);
+  assert.equal(b.length, 3);
+  assert.equal(new Set(b.map((l) => l.key)).size, 3);
+  assert.equal(b[0].key, lineKey(weighed.menuItemId, weighed.modifierIds, weighed));
+  assert.ok(b.every((l) => l.quantity === 1));
+  const afterRemove = removeLine(b, b[1].key);
+  assert.equal(afterRemove.length, 2);
+  assert.ok(!afterRemove.some((l) => l.key === b[1].key));
 });
 
 test("order payload carries only ids and quantities, never prices", () => {

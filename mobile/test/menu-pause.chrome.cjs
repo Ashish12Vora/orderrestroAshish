@@ -58,10 +58,25 @@ async function run() {
 
     async function updatePause(active) {
       paused = active;
-      const response = page.waitForResponse((r) => r.url().includes('/menu-pauses'));
-      await page.clock.fastForward(15001);
-      await response;
-      await page.waitForFunction((value) => document.querySelector('[data-add="soup"]').disabled === value, active);
+      // The app polls pauses on a 15s timer. A poll already in flight when
+      // the mock flips can answer with the previous state, and no further
+      // poll is scheduled until the next tick - so keep advancing the fake
+      // clock until the button really flips, instead of trusting the first
+      // response (this raced intermittently in CI).
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const response = page.waitForResponse((r) => r.url().includes('/menu-pauses')).catch(() => null);
+        await page.clock.fastForward(15001);
+        await response;
+        const matches = (value) => document.querySelector('[data-add="soup"]')?.disabled === value;
+        if (await page.evaluate(matches, active)) return;
+        try {
+          await page.waitForFunction(matches, active, { timeout: 3000 });
+          return;
+        } catch {
+          // Stale in-flight poll answered; advance the clock and poll again.
+        }
+      }
+      throw new Error(`pause state did not become ${active}`);
     }
 
     await page.locator('#q').focus();
@@ -172,6 +187,13 @@ async function run() {
     assert.equal(result.resumed.staffName, firstSale.staffName);
     assert.equal(result.resumed.staffServerId, firstSale.staffServerId);
     assert.equal(result.resumed.payLater, undefined);
+    // The reload's snapshot pull is the last step of its sync; under the
+    // fake clock it lands only once timers advance far enough. Wait for
+    // it instead of asserting the count mid-flight.
+    for (let i = 0; i < 20 && fullSnapshots < 2; i++) {
+      await page.clock.fastForward(5000);
+      await page.waitForTimeout(100);
+    }
     assert.equal(fullSnapshots, 2); // One full snapshot per launch, including the explicit reload.
 
     // Fail the real final transaction after the sale has committed. The same bill must finish once on restart.

@@ -114,6 +114,11 @@ run('Finished order deletion', () => {
         where: { restaurantId: user.restaurantId },
       })
     ).id;
+    // A gateway only works for a branch in its own country.
+    await db.branch.update({
+      where: { id: branchId },
+      data: { country: 'US' },
+    });
     await db.paymentGatewayConnection.create({
       data: {
         restaurantId: user.restaurantId,

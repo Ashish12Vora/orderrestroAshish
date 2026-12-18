@@ -231,6 +231,9 @@ run('Sales drive inventory (e2e)', () => {
       (o: { orderNumber: string }) => o.orderNumber === placed.body.orderNumber,
     );
     expect(kiosk).toBeDefined();
+    // Kiosk orders wait for acceptance (Incoming strip) before payment —
+    // checkout refuses an unaccepted order with 409 by design.
+    await owner.post(`/api/v1/orders/${kiosk.id}/accept${q}`).expect(201);
     await pay(kiosk).expect(201);
     expect(await stockOf(id.cola)).toBe(before - 2);
   });

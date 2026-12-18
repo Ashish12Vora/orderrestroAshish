@@ -41,8 +41,14 @@ export function MenuScreen({
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
   const [picking, setPicking] = useState<KioskMenuItem | null>(null);
 
-  const unit = (item: KioskMenuItem, extra = 0) =>
-    toInclusiveUnitPrice(Number(item.price) + extra, Number(item.taxRatePercent), menu.taxMode);
+  const unit = (item: KioskMenuItem, extra = 0, weightGrams?: number) =>
+    toInclusiveUnitPrice(
+      (weightGrams
+        ? Math.round((Number(item.weightPricePerKg ?? 0) * weightGrams) / 1000 * 100) / 100
+        : Number(item.price)) + extra,
+      Number(item.taxRatePercent),
+      menu.taxMode,
+    );
 
   const visible = useMemo(() => {
     if (deferredQuery) {
@@ -61,7 +67,7 @@ export function MenuScreen({
     basket.filter((l) => l.menuItemId === itemId).reduce((s, l) => s + l.quantity, 0);
 
   const add = (item: KioskMenuItem) => {
-    if (item.modifierGroups.length > 0) setPicking(item);
+    if (item.soldByWeight || item.modifierGroups.length > 0 || (item.comboMaxSelect ?? 0) > 0) setPicking(item);
     else onAdd({ allergenInformation: item.allergenInformation, menuItemId: item.id, name: item.name, modifierIds: [], modifierLabel: "", unitPrice: unit(item) });
   };
   const addWithChoice = (item: KioskMenuItem, c: ModifierChoice) => {
@@ -70,8 +76,14 @@ export function MenuScreen({
       menuItemId: item.id,
       name: item.name,
       modifierIds: c.modifierIds,
-      modifierLabel: c.label,
-      unitPrice: unit(item, c.extra),
+      modifierLabel: c.weightGrams
+        ? [c.label, `${c.weightGrams} g`].filter(Boolean).join(" · ")
+        : c.label,
+      unitPrice: unit(item, c.extra, c.weightGrams),
+      weightGrams: c.weightGrams,
+      grossWeightGrams: c.grossWeightGrams,
+      tareWeightGrams: c.tareWeightGrams,
+      ...(c.comboSelections?.length ? { comboSelections: c.comboSelections } : {}),
     });
     setPicking(null);
   };
@@ -171,7 +183,11 @@ export function MenuScreen({
                           <p className="line-clamp-2 text-[0.95rem] leading-snug text-muted-foreground">{item.description}</p>
                         )}
                         <div className="mt-auto flex items-center justify-between gap-3 pt-3">
-                          <span className="text-[1.35rem] font-bold tabular-nums">{fmt(unit(item))}</span>
+                          <span className="text-[1.35rem] font-bold tabular-nums">
+                            {item.soldByWeight
+                              ? `${fmt(toInclusiveUnitPrice(Number(item.weightPricePerKg ?? 0), Number(item.taxRatePercent), menu.taxMode))} / kg`
+                              : fmt(unit(item))}
+                          </span>
                           <KButton disabled={pauseLabels.has(item.id)} onClick={() => add(item)} aria-label={`${t("kiosk.menu.add")} ${item.name}`}>
                             <Plus className="h-5 w-5" aria-hidden />
                             {t("kiosk.menu.add")}

@@ -30,6 +30,7 @@ export interface KioskConfirmation {
   taxAmount: string;
   totalAmount: string;
   paid: false;
+  acceptance?: string;
   serviceType: ServiceType;
 }
 

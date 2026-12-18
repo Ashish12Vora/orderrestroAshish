@@ -6,6 +6,7 @@ import {
 } from '@nodedr-restaurant/types';
 import { allowedUnits } from '../modules/inventory/units';
 import { assertSaleCurrency, SaleCurrencyMismatch } from '../common/money';
+import { phoneKey } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   computeOrderTotals,
@@ -100,6 +101,14 @@ export class StandaloneService {
           taxRatePercent: true,
           isVeg: true,
           isCombo: true,
+          comboMinSelect: true,
+          comboMaxSelect: true,
+          comboComponents: {
+            select: {
+              componentItemId: true,
+              componentItem: { select: { name: true } },
+            },
+          },
           barcode: true,
           sku: true,
           modifierGroups: {
@@ -233,6 +242,9 @@ export class StandaloneService {
         timezone: r.timezone,
         upiVpa: r.upiVpa,
         upiPayeeName: r.upiPayeeName ?? r.name,
+        qrScheme: r.qrScheme,
+        qrAccount: r.qrAccount,
+        qrPayeeCity: r.qrPayeeCity,
         maxManualDiscountPercent: Number(r.maxManualDiscountPercent),
         requireDiscountReason: r.requireDiscountReason,
       },
@@ -274,6 +286,12 @@ export class StandaloneService {
         halfPrice: i.halfPrice == null ? null : Number(i.halfPrice),
         taxRate: Number(i.taxRatePercent),
         isVeg: i.isVeg,
+        comboMinSelect: i.comboMinSelect,
+        comboMaxSelect: i.comboMaxSelect,
+        comboComponents: i.comboComponents.map((c) => ({
+          componentItemId: c.componentItemId,
+          name: c.componentItem.name,
+        })),
         barcode: i.barcode || null,
         sku: i.sku || null,
         options: i.modifierGroups
@@ -620,6 +638,9 @@ export class StandaloneService {
           modifierIds: m.modifierIds,
           ...(m.portion ? { portion: m.portion } : {}),
           ...(m.note ? { kitchenNote: m.note } : {}),
+          ...(m.comboSelections?.length
+            ? { comboSelections: m.comboSelections }
+            : {}),
         })),
       },
       {
@@ -709,7 +730,12 @@ export class StandaloneService {
       return found.id;
     }
     const made = await this.prisma.customer.create({
-      data: { branchId, phone, name: c.name || null },
+      data: {
+        branchId,
+        phone,
+        phoneKey: phoneKey(phone),
+        name: c.name || null,
+      },
       select: { id: true },
     });
     return made.id;

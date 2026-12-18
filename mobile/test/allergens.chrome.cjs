@@ -66,7 +66,18 @@ async function run() {
     const enriched = { ...snapshot, items: [{ ...dish, allergenInformation: evidence('DECLARED_ABSENT'), options: [{ id: 'extra', name: 'Extras', min: 0, max: 1, choices: [{ id: 'cream', name: 'Cream', price: 2, allergenInformation: evidence('PRESENT') }] }] }] };
     Object.assign(snapshot, enriched);
     await page.evaluate(async snap => (await import('/lib/store.js')).kv.set('snapshot', snap), enriched);
+    // Reload boots from the cached enriched snapshot and renders immediately, then the boot
+    // sync's pull finishes and afterSync re-renders the dish grid, replacing the button node.
+    // Clicking before that settles can dispatch on the detached pre-sync button (same race
+    // as menu-pause #309). The heartbeat is the last step of syncNow (lib/sync.js), after
+    // the snapshot pull, so pre-register it before reloading and await it here: settling
+    // is proven by the sync completing, without advancing the fake clock past requests
+    // still in flight (their abort timers would fire first).
+    const syncedAfterReload = page.waitForResponse((r) => r.url().includes('/heartbeat')).catch(() => null);
     await page.reload();
+    await syncedAfterReload;
+    assert.equal(fullSnapshots, 2);
+    await add.waitFor();
     await add.click();
     await page.getByRole('heading', { name: 'Soup', exact: true }).waitFor();
     const sheet = page.locator('#sheet');

@@ -6,6 +6,7 @@ import { allergenSettingsSchema } from "@nodedr-restaurant/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/context";
+import { allergenSettingsErrorKey } from "@/lib/allergen-settings-error";
 import { useAllergenWrite, type AllergenSettings as Settings } from "@/hooks/use-allergens";
 
 export function AllergenSettings({ branchId, settings }: { branchId: string; settings: Settings | null }) {
@@ -17,11 +18,11 @@ export function AllergenSettings({ branchId, settings }: { branchId: string; set
   const save = useAllergenWrite(branchId);
   return <details open={!settings?.enabled} className="rounded-2xl border border-border bg-card p-5">
     <summary className="cursor-pointer font-medium">{t("Branch allergen list and settings")}</summary>
-    <form className="mt-5 flex flex-col gap-4" onSubmit={async e => {
+    <form noValidate className="mt-5 flex flex-col gap-4" onSubmit={async e => {
       e.preventDefault(); setError("");
       const parsed = allergenSettingsSchema.safeParse({ enabled, expectedVersion: settings?.version ?? null, catalog, reference });
-      if (!parsed.success) { setError(t(parsed.error.issues[0].message)); return; }
-      try { await save.mutateAsync({ kind: "settings", data: parsed.data }); } catch (e) { setError(e instanceof Error ? t(e.message) : t("Could not save")); }
+      if (!parsed.success) { setError(allergenSettingsErrorKey(parsed.error.issues[0])); return; }
+      try { await save.mutateAsync({ kind: "settings", data: parsed.data }); } catch (e) { setError(e instanceof Error ? e.message : "Could not save"); }
     }}>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />{t("Enable allergen declarations for this branch")}</label>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("Choose the list with your food-safety professional. Country and language do not establish which allergens you must track.")}</p>
@@ -33,8 +34,8 @@ export function AllergenSettings({ branchId, settings }: { branchId: string; set
       <Button type="button" variant="outline" className="self-start" onClick={() => setCatalog([...catalog, { code: "", name: "" }])}><Plus className="mr-2 h-4 w-4" />{t("Add allergen")}</Button>
       <label className="flex flex-col gap-1 text-sm">{t("List source or local requirements")}<Input value={reference} onChange={e => setReference(e.target.value)} /></label>
       <p className="text-xs text-muted-foreground">{t("Changing this list requires declarations to be reviewed again. Existing history is retained.")}</p>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button disabled={save.isPending} className="self-start">{t("Save settings")}</Button>
+      {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+      <Button type="submit" disabled={save.isPending} className="self-start">{t("Save settings")}</Button>
     </form>
   </details>;
 }

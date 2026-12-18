@@ -24,6 +24,9 @@ export interface BillInput {
   loyaltyDiscountRequested?: number;
   tip?: number;
   deliveryFee?: number;
+  /** Branch service charge snapshotted on the order (percent + flat). */
+  serviceChargePercent?: number;
+  serviceChargeFlat?: number;
 }
 
 export interface Bill {
@@ -37,7 +40,9 @@ export interface Bill {
   loyaltyDiscountAmount: number;
   tipAmount: number;
   deliveryFee: number;
-  /** What the guest owes: subtotal - discounts - loyalty + tip + delivery. */
+  /** Service charge on the discounted subtotal (inside totalAmount). */
+  serviceChargeAmount: number;
+  /** What the guest owes: subtotal - discounts + service charge - loyalty + tip + delivery. */
   totalDue: number;
 }
 
@@ -46,6 +51,8 @@ export function computeBill(input: BillInput): Bill {
     input.lines,
     input.discountPercent ?? 0,
     (input.discountFlat ?? 0) + (input.autoDiscount ?? 0),
+    input.serviceChargePercent ?? 0,
+    input.serviceChargeFlat ?? 0,
   );
   const loyaltyDiscountAmount = round2(
     Math.min(
@@ -70,6 +77,7 @@ export function computeBill(input: BillInput): Bill {
     loyaltyDiscountAmount,
     tipAmount,
     deliveryFee,
+    serviceChargeAmount: totals.serviceChargeAmount,
     totalDue: round2(
       totals.totalAmount - loyaltyDiscountAmount + tipAmount + deliveryFee,
     ),

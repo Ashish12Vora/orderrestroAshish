@@ -1,0 +1,145 @@
+{
+  "_comment": "Example menu for the Marigold Cafe template. Names and prices match app/site.js; replace with the real menu.",
+  "categories": [
+    {
+      "name": "Tea & Coffee",
+      "items": [
+        {
+          "name": "Masala Chai",
+          "price": 20,
+          "isVeg": true
+        },
+        {
+          "name": "Filter Coffee",
+          "price": 45,
+          "isVeg": true
+        },
+        {
+          "name": "Lemon Tea",
+          "price": 25,
+          "isVeg": true
+        },
+        {
+          "name": "Ginger Tea",
+          "price": 25,
+          "isVeg": true
+        },
+        {
+          "name": "Cold Coffee",
+          "price": 80,
+          "isVeg": true
+        }
+      ]
+    },
+    {
+      "name": "Starters",
+      "items": [
+        {
+          "name": "Veg Momo",
+          "price": 60,
+          "isVeg": true
+        },
+        {
+          "name": "Chicken Momo",
+          "price": 90,
+          "isVeg": false
+        },
+        {
+          "name": "Chili Momo",
+          "price": 110,
+          "isVeg": false
+        },
+        {
+          "name": "Crispy Corn",
+          "price": 100,
+          "isVeg": true
+        },
+        {
+          "name": "Chicken Wings (4 pcs)",
+          "price": 140,
+          "isVeg": false
+        }
+      ]
+    },
+    {
+      "name": "Coolers",
+      "items": [
+        {
+          "name": "Mint Mojito",
+          "price": 90,
+          "isVeg": true
+        },
+        {
+          "name": "Blue Lagoon",
+          "price": 99,
+          "isVeg": true
+        },
+        {
+          "name": "Virgin Mojito",
+          "price": 90,
+          "isVeg": true
+        },
+        {
+          "name": "Green Apple Fizz",
+          "price": 99,
+          "isVeg": true
+        }
+      ]
+    },
+    {
+      "name": "Noodles",
+      "items": [
+        {
+          "name": "Veg Chowmein",
+          "price": 90,
+          "isVeg": true
+        },
+        {
+          "name": "Egg Chowmein",
+          "price": 110,
+          "isVeg": false
+        },
+        {
+          "name": "Chicken Chowmein",
+          "price": 130,
+          "isVeg": false
+        }
+      ]
+    },
+    {
+      "name": "Rolls",
+      "items": [
+        {
+          "name": "Egg Roll",
+          "price": 60,
+          "isVeg": false
+        },
+        {
+          "name": "Chicken Roll",
+          "price": 90,
+          "isVeg": false
+        },
+        {
+          "name": "Paneer Roll",
+          "price": 90,
+          "isVeg": true
+        }
+      ]
+    },
+    {
+      "name": "Kebabs",
+      "items": [
+        {
+          "name": "Seekh Kebab",
+          "price": 120,
+          "isVeg": false
+        },
+        {
+          "name": "Chicken Tikka",
+          "price": 150,
+          "isVeg": false
+        }
+      ]
+    }
+  ]
+}

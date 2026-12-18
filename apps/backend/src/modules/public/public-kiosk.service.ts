@@ -7,6 +7,7 @@ import {
 import { resolveTaxLabel, type KioskOrderDto } from '@nodedr-restaurant/types';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { assertMenuItemsAvailable } from '../menu/item-availability';
 import { OrdersService } from '../orders/orders.service';
 import { PublicMenuService } from './public-menu.service';
@@ -27,6 +28,7 @@ export class PublicKioskService {
     private readonly prisma: PrismaService,
     private readonly ordersService: OrdersService,
     private readonly publicMenu: PublicMenuService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async resolveBranch(kioskToken: string) {
@@ -55,6 +57,8 @@ export class PublicKioskService {
       timezone: storedTimeZone(branch.restaurant.timezone),
       country: branch.country,
       taxMode: branch.taxMode,
+      serviceChargePercent: branch.serviceChargePercent,
+      serviceChargeFlat: branch.serviceChargeFlat,
       taxLabel: resolveTaxLabel(branch.taxRegime, branch.taxLabel),
       services: {
         dineIn: branch.kioskDineInEnabled,
@@ -67,6 +71,13 @@ export class PublicKioskService {
 
   async createOrder(kioskToken: string, dto: KioskOrderDto) {
     const branch = await this.resolveBranch(kioskToken);
+    // Emergency stop (Settings → Pause customer ordering): no new kiosk
+    // orders while paused; staff POS is unaffected.
+    if (branch.customerOrderingPaused) {
+      throw new BadRequestException(
+        'Online ordering is temporarily paused. Please order at the counter.',
+      );
+    }
     if (
       (dto.serviceType === 'DINE_IN' && !branch.kioskDineInEnabled) ||
       (dto.serviceType === 'TAKEAWAY' && !branch.kioskTakeawayEnabled)
@@ -94,13 +105,29 @@ export class PublicKioskService {
               menuItemId: i.menuItemId,
               quantity: i.quantity,
               modifierIds: i.modifierIds,
+              ...(i.weightGrams != null ? { weightGrams: i.weightGrams } : {}),
+              ...(i.grossWeightGrams != null
+                ? { grossWeightGrams: i.grossWeightGrams }
+                : {}),
+              ...(i.tareWeightGrams != null
+                ? { tareWeightGrams: i.tareWeightGrams }
+                : {}),
+              ...(i.comboSelections?.length
+                ? { comboSelections: i.comboSelections }
+                : {}),
             })),
           },
           // ONLINE channel => category visibility + guest modifier limits
-          // are enforced. No requireAcceptance: a kiosk order goes straight
-          // to the KDS, payment is taken separately at the counter.
-          { channel: 'ONLINE', clientRequestId: dto.requestId },
+          // are enforced. Acceptance gate like QR orders: the order waits in
+          // the Incoming strip unless the branch auto-confirms, so a leaked
+          // kiosk URL can never fire kitchen tickets unreviewed.
+          {
+            channel: 'ONLINE',
+            clientRequestId: dto.requestId,
+            requireAcceptance: true,
+          },
         );
+        await this.alertOnBurst(branch.id, order.orderNumber);
         return this.present(order, branch.restaurant.currency);
       } catch (err) {
         if (
@@ -115,6 +142,51 @@ export class PublicKioskService {
         }
         throw err;
       }
+    }
+  }
+
+  /**
+   * Burst alert: many unauthenticated kiosk orders in a few minutes usually
+   * means the kiosk URL leaked or a script is firing orders. Staff get one
+   * notification (and can hit Settings → Pause customer ordering in one tap);
+   * the created-order throttle already bounds the rate itself.
+   */
+  private async alertOnBurst(branchId: string, latestOrderNumber: string) {
+    try {
+      const since = new Date(Date.now() - 5 * 60_000);
+      const recent = await this.prisma.order.count({
+        where: { branchId, type: 'KIOSK', createdAt: { gt: since } },
+      });
+      // Alert once per burst, not on every later order while the sliding
+      // window stays above the threshold. A plain `recent === 10` check
+      // can be skipped entirely when concurrent submissions all commit
+      // before any count runs, so also require that no burst alert was
+      // sent recently.
+      if (recent >= 10) {
+        const alreadyAlerted = await this.prisma.notification.findFirst({
+          where: {
+            branchId,
+            type: 'kiosk.burst',
+            createdAt: { gt: new Date(Date.now() - 30 * 60_000) },
+          },
+          select: { id: true },
+        });
+        if (!alreadyAlerted) {
+          await this.notifications.notifyByPermission(
+            branchId,
+            'settings.manage',
+            {
+              type: 'kiosk.burst',
+              title: 'Unusual burst of kiosk orders',
+              body: `${recent} kiosk orders in the last 5 minutes (latest ${latestOrderNumber}). If these look wrong, pause customer ordering in Settings.`,
+              entity: 'Branch',
+              entityId: branchId,
+            },
+          );
+        }
+      }
+    } catch {
+      // Best-effort: the order itself already succeeded.
     }
   }
 
@@ -168,10 +240,12 @@ export class PublicKioskService {
       totalAmount: Prisma.Decimal;
       createdAt: Date;
       notes: string | null;
+      acceptance?: string | null;
       items: {
         nameSnapshot: string;
         quantity: number;
         lineTotal: Prisma.Decimal;
+        comboComponents?: { nameSnapshot: string; quantity: number }[];
       }[];
     },
     currency: string,
@@ -184,12 +258,23 @@ export class PublicKioskService {
         name: i.nameSnapshot,
         quantity: i.quantity,
         lineTotal: i.lineTotal.toString(),
+        ...(i.comboComponents?.length
+          ? {
+              comboComponents: i.comboComponents.map((c) => ({
+                name: c.nameSnapshot,
+                quantity: c.quantity,
+              })),
+            }
+          : {}),
       })),
       subtotal: order.subtotal.toString(),
       taxAmount: order.taxAmount.toString(),
       totalAmount: order.totalAmount.toString(),
       // Kiosk orders are never paid by the kiosk itself.
       paid: false,
+      // PENDING when the branch requires staff acceptance: the guest
+      // confirmation must say the order awaits acceptance, not "sent".
+      acceptance: order.acceptance ?? 'CONFIRMED',
     };
   }
 }

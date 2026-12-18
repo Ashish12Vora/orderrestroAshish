@@ -82,6 +82,7 @@ export class IntegrationApiKeysService {
       where: { restaurantId: actor.restaurantId },
       include: { branch: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
+      take: 500,
     });
     return keys.map((key) => ({
       id: key.id,

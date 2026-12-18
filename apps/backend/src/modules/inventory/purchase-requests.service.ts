@@ -30,6 +30,10 @@ export class PurchaseRequestsService {
         approvedBy: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 requests (with items): every raised request adds rows
+      // forever, so the branch-wide list needs the same cap as the other
+      // history lists.
+      take: 500,
     });
   }
 

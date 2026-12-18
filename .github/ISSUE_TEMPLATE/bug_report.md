@@ -23,11 +23,10 @@ If applicable — especially for anything visual, or a server-side error
 (include the relevant backend log lines, not just the frontend toast).
 
 **Environment**
-- Setup: Docker / local dev (see `CONTRIBUTING.md`)
-- Node version:
-- pnpm version:
-- Postgres version (if not using the bundled Docker service):
-- Browser (if a frontend bug):
+- OrderRestro version:
+- Install method: Docker / Debian package / CasaOS / TrueNAS / Android / Windows / local dev
+- Browser or device (if a frontend or app bug):
+- Server OS and Postgres version (if not the bundled one):
 
 **Is this a money-correctness or RBAC bug?**
 (e.g. a total that doesn't match line items, a permission that doesn't

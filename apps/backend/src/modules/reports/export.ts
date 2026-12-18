@@ -86,7 +86,9 @@ export function buildPdf(r: ReportResult, subtitle: string): Promise<Buffer> {
         : v instanceof Date
           ? v.toISOString().slice(0, 10)
           : typeof v === 'number'
-            ? String(Math.round(v * 100) / 100)
+            ? String(
+                r.key === 'production-variance' ? v : Math.round(v * 100) / 100,
+              )
             : String(v);
 
     doc.fontSize(16).font('Helvetica-Bold').text(r.title);

@@ -1128,6 +1128,7 @@ export class McpToolsBuilder {
               spiceLevel: spiceLevel as never,
               allergens: [],
               isActive: true,
+              soldByWeight: false,
               modifierGroupIds: [],
             }),
           );

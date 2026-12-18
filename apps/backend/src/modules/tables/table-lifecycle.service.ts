@@ -115,7 +115,9 @@ export class TableLifecycleService {
         openOrders: mine.length,
         ordersInKitchen: mine.filter((o) =>
           o.kots.some((k) =>
-            ['NEW', 'ACCEPTED', 'PREPARING', 'READY'].includes(k.status),
+            ['NEW', 'HELD', 'ACCEPTED', 'PREPARING', 'READY'].includes(
+              k.status,
+            ),
           ),
         ).length,
         paymentInFlight: myPayments.some(

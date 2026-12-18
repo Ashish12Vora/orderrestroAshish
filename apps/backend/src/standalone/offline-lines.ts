@@ -10,6 +10,25 @@ export interface PhoneLine {
   modifierIds: string[];
   portion?: 'HALF' | 'FULL';
   note?: string;
+  comboSelections?: { componentItemId: string; quantity: number }[];
+}
+
+/** Aggregate repeated picks of one component and order by component id,
+ * so the same choice made in any shape merges into one line. */
+function normalisePicks(
+  picks?: { componentItemId: string; quantity: number }[],
+): { componentItemId: string; quantity: number }[] | undefined {
+  if (!picks?.length) return undefined;
+  const byId = new Map<string, number>();
+  for (const p of picks)
+    byId.set(
+      p.componentItemId,
+      (byId.get(p.componentItemId) ?? 0) + p.quantity,
+    );
+  return [...byId.entries()]
+    .filter(([, q]) => q > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([componentItemId, quantity]) => ({ componentItemId, quantity }));
 }
 
 export interface MergedLine extends PhoneLine {
@@ -23,8 +42,13 @@ export function lineKey(l: {
   menuItemId: string;
   portion?: string | null;
   modifierIds: string[];
+  comboSelections?: { componentItemId: string; quantity: number }[];
 }): string {
-  return `${l.menuItemId}|${l.portion ?? ''}|${[...l.modifierIds].sort().join(',')}`;
+  const picks =
+    normalisePicks(l.comboSelections)
+      ?.map((s) => `${s.componentItemId}x${s.quantity}`)
+      .join(',') ?? '';
+  return `${l.menuItemId}|${l.portion ?? ''}|${[...l.modifierIds].sort().join(',')}|${picks}`;
 }
 
 /** Merge repeated lines. The same dish+portion+add-ons at two different prices in one sale is a conflict. */
@@ -49,6 +73,10 @@ export function mergeLines(items: PhoneLine[]): MergedLine[] {
       modifierIds: [...l.modifierIds].sort(),
       ...(l.portion ? { portion: l.portion } : {}),
       ...(notes.length ? { note: notes.join('; ').slice(0, 200) } : {}),
+      ...(() => {
+        const picks = normalisePicks(l.comboSelections);
+        return picks?.length ? { comboSelections: picks } : {};
+      })(),
     });
   }
   return [...out.values()];

@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-orange: #ff6a00;
+  --color-charcoal: #171411;
+  --color-near-black: #0c0a08;
+  --color-brown: #5a321d;
+  --color-gold: #c6924a;
+  --color-ivory: #f7f2ea;
+  --color-paper: #ffffff;
+  --color-muted: #756d65;
+
+  --font-display: var(--font-playfair), Georgia, serif;
+  --font-body: var(--font-inter), Arial, sans-serif;
+
+  --animate-marquee: marquee 42s linear infinite;
+  --animate-fade-up: fade-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-ivory);
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--color-ivory);
+    color: var(--color-charcoal);
+    font-family: var(--font-body);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--color-orange);
+    color: var(--color-ivory);
+  }
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: 3px;
+  }
+}
+
+@layer utilities {
+  .container-editorial {
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+    padding-inline: 20px;
+  }
+  @media (min-width: 640px) {
+    .container-editorial {
+      padding-inline: 40px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .container-editorial {
+      padding-inline: 64px;
+    }
+  }
+  @media (min-width: 1440px) {
+    .container-editorial {
+      padding-inline: 96px;
+    }
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .rule-thin {
+    height: 1px;
+    background: currentColor;
+    opacity: 0.2;
+  }
+
+  .rule-orange {
+    height: 2px;
+    width: 56px;
+    background: var(--color-orange);
+  }
+}
+
+@keyframes scaleY {
+  0%,
+  100% {
+    transform: scaleY(0);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

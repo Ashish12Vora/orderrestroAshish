@@ -31,7 +31,6 @@ services:
     # the in-app "Update now" button (see the `updater` service below) pulls
     # the published image of a newer version under it.
     image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:${APP_VERSION:-dev}
-    pull_policy: never
     container_name: nodedr-restaurant-backend
     restart: unless-stopped
     environment:
@@ -70,13 +69,8 @@ services:
       # In-app updates (Settings > Updates): the backend asks the `updater`
       # container below to pull the latest published images. Unset these two
       # and the Update button simply says this install can't update itself.
-      #
-      # LEFT OFF ON PURPOSE for this local build: this stack runs the `:dev`
-      # images built from this checkout, and an in-app update would replace them
-      # with a published release. To turn in-app updates back on, uncomment both
-      # lines and start the updater with `--profile updates`.
-      # UPDATER_URL: "http://updater:8080"
-      # UPDATER_TOKEN: "${UPDATER_TOKEN:-nodedr-restaurant-updater}"
+      UPDATER_URL: "http://updater:8080"
+      UPDATER_TOKEN: "${UPDATER_TOKEN:-nodedr-restaurant-updater}"
       # Optional: S3 backup config can also be set from Settings > Backup
       # (persisted to the `backup_config` DB row, which takes priority over
       # these). Uncomment for a headless/CasaOS-style deployment that
@@ -150,14 +144,7 @@ services:
   # volumes untouched, rolled back if it fails). It needs the Docker socket,
   # which is why it is its own container on the internal network (no
   # published port) instead of privilege handed to the app backend.
-  #
-  # DISABLED ON THIS INSTALL: the service sits behind the `updates` profile, so
-  # `docker compose up -d` does not start it. With UPDATER_URL unset above the
-  # backend cannot reach it anyway, so an in-app update cannot replace the
-  # locally built :dev images with a published release. Start it deliberately
-  # with `docker compose --profile updates up -d` if you ever want that.
   updater:
-    profiles: ["updates"]
     build:
       context: ./updater
     image: ghcr.io/raktim94/nodedr-restaurant-pos-updater:latest

@@ -110,6 +110,7 @@ export class WebhooksService {
   list(restaurantId: string) {
     return this.prisma.webhookEndpoint.findMany({
       where: { restaurantId },
+      take: 500,
       select: {
         id: true,
         url: true,

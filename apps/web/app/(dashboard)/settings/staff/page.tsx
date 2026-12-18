@@ -157,7 +157,8 @@ export default function StaffPage() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                          title={t("Delete staff account")}
+                          aria-label={t("Delete staff account {name}", { name: member.name })}
+                          title={t("Delete staff account {name}", { name: member.name })}
                           onClick={() => onDelete(member)}
                         >
                           <Trash2 className="h-4 w-4" />

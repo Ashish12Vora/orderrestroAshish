@@ -47,7 +47,14 @@ export function KButton({
         className,
       )}
     >
-      {loading && <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden />}
+      {/* Always-mounted spinner slot: toggling `loading` must only flip
+          visibility, never insert/remove a node before {children}. A
+          conditional first child made React insert the loader before the
+          label's text node in the same commit that changed the label,
+          which threw NotFoundError (insertBefore) on the review screen. */}
+      <span aria-hidden className={cn("inline-flex", !loading && "hidden")}>
+        <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+      </span>
       {children}
     </button>
   );

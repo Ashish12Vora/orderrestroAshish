@@ -28,6 +28,17 @@ export const offlineSaleSchema = z
           unitPrice: money,
           /** Add-ons chosen on the phone (the server's modifier ids). */
           modifierIds: z.array(z.string().min(1).max(64)).max(30).default([]),
+          /** Picks on a quantity-selectable choice combo, as chosen on the
+           * phone; the server re-validates them against the combo. */
+          comboSelections: z
+            .array(
+              z.object({
+                componentItemId: z.string().min(1).max(64),
+                quantity: z.number().int().positive().max(999),
+              }),
+            )
+            .max(50)
+            .optional(),
           portion: z.enum(['HALF', 'FULL']).optional(),
           /** What the kitchen was told for this dish ("no onion"). */
           note: z.string().trim().max(200).optional(),

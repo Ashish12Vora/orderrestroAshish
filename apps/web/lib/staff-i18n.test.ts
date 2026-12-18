@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { DEFAULT_LOCALE, LOCALES } from "./i18n/locales.ts";
 
-const staffLocales = LOCALES.filter((locale) => locale !== DEFAULT_LOCALE);
+// A language may ship a staff catalog later than its guest dictionary; until then staff-only
+// screens read English per message. Every catalog that does exist must be complete.
+const staffLocales = LOCALES.filter(
+  (locale) => locale !== DEFAULT_LOCALE && existsSync(new URL(`./i18n/staff/${locale}.json`, import.meta.url)),
+);
 
 function catalog(locale: string): Record<string, string> {
   const url = new URL(`./i18n/staff/${locale}.json`, import.meta.url);
@@ -26,20 +30,35 @@ test("the staff language choices cover the same UI messages and keep their named
   }
 });
 
-test("every guest language covers the public, kiosk and regional setup messages and preserves their values", () => {
+test("every language covers every public, kiosk, sign-in and regional setup message and preserves its values", () => {
   const read = (locale: string): Record<string, string> =>
     JSON.parse(readFileSync(new URL(`./i18n/dictionaries/${locale}.json`, import.meta.url), "utf8"));
-  const english = read(DEFAULT_LOCALE);
-  const parameters = (text: string) => text.match(/\{\w+\}/g)?.sort() ?? [];
+  const english = read("en");
+  const parameters = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
   for (const locale of LOCALES.filter((l) => l !== DEFAULT_LOCALE)) {
     const messages = read(locale);
-    // A guest screen shows one dictionary, so a key missing here falls back to
-    // English and leaves that language half-translated.
-    assert.deepEqual(Object.keys(messages).sort(), Object.keys(english).sort(), locale);
+    // Extra keys are allowed: some UI strings are looked up by their English text.
     for (const [key, source] of Object.entries(english)) {
-      assert.ok(messages[key].trim(), locale + ": " + key);
-      assert.deepEqual(parameters(messages[key]), parameters(source), locale + ": " + key);
+      assert.ok(messages[key]?.trim(), `${locale}: missing ${key}`);
+      assert.deepEqual(parameters(messages[key]), parameters(source), `${locale}: ${key}`);
     }
+  }
+});
+
+test("the picker lists twenty distinct languages, each with a tag, a native name and a text direction", async () => {
+  const { LOCALE_LABELS, LOCALE_TAGS, localeDirection } = await import("./i18n/locales.ts");
+  assert.equal(LOCALES.length, 20);
+  assert.equal(new Set(LOCALES).size, 20);
+  assert.equal(new Set(Object.values(LOCALE_LABELS)).size, 20);
+  for (const locale of LOCALES) {
+    assert.ok(LOCALE_LABELS[locale].trim(), locale);
+    assert.equal(Intl.getCanonicalLocales(LOCALE_TAGS[locale]).length, 1, locale);
+    assert.equal(localeDirection(locale), locale === "ar" || locale === "ur" ? "rtl" : "ltr", locale);
+  }
+  // Prices and times keep Western digits in every language, so staff and guests read the same figures.
+  for (const locale of LOCALES) {
+    const rendered = new Intl.NumberFormat(LOCALE_TAGS[locale]).format(1234.5);
+    assert.match(rendered, /^[\d.,\s\u00a0\u202f']+$/, `${locale}: ${rendered}`);
   }
 });
 

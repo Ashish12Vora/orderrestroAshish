@@ -46,7 +46,7 @@ export function BasketLines({
             <span className="w-8 text-center text-[1.35rem] font-bold tabular-nums" aria-live="polite">
               {l.quantity}
             </span>
-            <IconButton label={t("kiosk.basket.more", { name: l.name })} disabled={locked || pauseLabels.has(l.menuItemId)} onClick={() => onChange(l.key, 1)}>
+            <IconButton label={t("kiosk.basket.more", { name: l.name })} disabled={locked || l.weightGrams != null || pauseLabels.has(l.menuItemId)} onClick={() => onChange(l.key, 1)}>
               <Plus className="h-5 w-5" aria-hidden />
             </IconButton>
           </div>

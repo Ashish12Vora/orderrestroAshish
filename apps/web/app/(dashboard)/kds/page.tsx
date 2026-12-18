@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import { useKdsSound } from "@/hooks/use-kds-sound";
+import { useDisplaySettings } from "@/hooks/use-settings";
 import { useKdsIncoming, useKdsStations, useKdsTickets, useKdsTicketsWithPending, type KotTicket } from "@/hooks/use-kds";
 import { useKdsStationPreference } from "@/hooks/use-kds-station";
 import { useKdsAnnouncements } from "@/hooks/use-kds-announcements";
@@ -27,6 +28,9 @@ import { cn } from "@/lib/utils";
 
 const COLUMNS: { status: KotStatusDto; label: string }[] = [
   { status: "NEW", label: "New" },
+  // Course pacing: tickets waiting to be fired. Only shown when a ticket is
+  // actually held, so branch layouts without course pacing look unchanged.
+  { status: "HELD", label: "Held" },
   { status: "ACCEPTED", label: "Accepted" },
   { status: "PREPARING", label: "Preparing" },
   { status: "READY", label: "Ready" },
@@ -44,6 +48,8 @@ export default function KdsPage() {
   const pref = useKdsStationPreference(branchId);
   const { active: activeStation, stale, ready } = resolveStation(pref.saved, stations, stationsFailed);
   const canFetch = pref.ready && ready;
+  const { data: displaySettings } = useDisplaySettings(branchId);
+  const kdsFastFlow = displaySettings?.branch.kdsFastFlow ?? false;
   const tickets = useKdsTickets(branchId, activeStation, canFetch);
   const incoming = useKdsIncoming(branchId, canAnswer);
   useKdsSound(branchId);
@@ -55,6 +61,9 @@ export default function KdsPage() {
   // Fetching failed but an earlier copy is on screen: say how old it is.
   const showingSaved = tickets.isError && !!tickets.data;
   const byStatus = (status: KotStatusDto): KotTicket[] => shown.filter((t) => t.status === status);
+  // The Held column only appears when something is actually held, so a board
+  // in a restaurant that never uses course pacing is unchanged.
+  const columns = COLUMNS.filter((c) => c.status !== "HELD" || byStatus("HELD").length > 0);
   const pendingOrders = incoming.data ?? [];
   // One persistent live region per urgency level. Always mounted (never
   // inserted with text) so screen readers reliably announce updates.
@@ -169,8 +178,13 @@ export default function KdsPage() {
           retrying={tickets.isFetching}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-hidden xl:grid-cols-4">
-          {COLUMNS.map((col) => (
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-hidden",
+            columns.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4",
+          )}
+        >
+          {columns.map((col) => (
             <div key={col.status} className="flex w-[85%] shrink-0 snap-center flex-col gap-3 overflow-hidden rounded-2xl bg-secondary/40 p-3 sm:w-auto sm:shrink">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-sm font-semibold text-foreground">{translate(col.label)}</h2>
@@ -184,7 +198,7 @@ export default function KdsPage() {
                     <Skeleton key={i} className="h-32 rounded-2xl" />
                   ))}
                 {byStatus(col.status).map((ticket) => (
-                  <TicketCard key={ticket.id} ticket={ticket} branchId={branchId} />
+                  <TicketCard key={ticket.id} ticket={ticket} branchId={branchId} fastFlow={kdsFastFlow} />
                 ))}
                 {canFetch && !tickets.isLoading && byStatus(col.status).length === 0 && (
                   <p className="py-6 text-center text-xs text-muted-foreground">{translate("No tickets")}</p>

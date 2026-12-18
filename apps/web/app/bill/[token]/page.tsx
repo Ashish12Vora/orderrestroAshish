@@ -2,6 +2,7 @@
 
 import { Receipt, ReceiptText } from "lucide-react";
 import { use } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,9 @@ interface PublicBillResponse {
     discountAmount: number;
     taxAmount: number;
     tipAmount: number;
+    deliveryAddress?: string | null;
+    deliveryPincode?: string | null;
+    serviceChargeAmount?: number;
     loyaltyDiscountAmount: number;
     totalAmount: number;
     isProvisional: boolean;
@@ -37,10 +41,13 @@ interface PublicBillResponse {
       unitPriceSnapshot: number;
       lineTotal: number;
       modifiers: { nameSnapshot: string; priceAdjSnapshot: number }[];
+      comboComponents?: { nameSnapshot: string; quantity: number }[];
     }[];
     payments: { method: string; amount: number }[];
   };
   upi: { vpa: string; payeeName: string } | null;
+  /** Any country's scan-to-pay link (Pix, SEPA, QRIS, UPI), built by the server. */
+  qr?: { uri: string; label: string; amountText: string; payee: string | null } | null;
 }
 
 // Guest-facing page behind the bill QR. No login: the signed token in the URL
@@ -73,7 +80,9 @@ export default function PublicBillPage({ params }: { params: Promise<{ token: st
   const order = data?.order;
   const money = (amount: number) => formatCurrency(amount, data?.currency, localeTag);
   const upiUri =
-    data?.upi && order && order.balanceDue > 0
+    data?.qr && order && order.balanceDue > 0
+      ? data.qr.uri
+      : data?.upi && order && order.balanceDue > 0
       ? buildUpiUri({
           currency: data.currency,
           vpa: data.upi.vpa,
@@ -148,6 +157,11 @@ export default function PublicBillPage({ params }: { params: Promise<{ token: st
                             + {m.nameSnapshot}
                           </div>
                         ))}
+                        {(item.comboComponents ?? []).map((c, j) => (
+                          <div key={`c-${j}`} className="text-xs text-muted-foreground">
+                            {c.quantity * item.quantity}x {c.nameSnapshot}
+                          </div>
+                        ))}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">
                         {item.quantity}
@@ -178,6 +192,15 @@ export default function PublicBillPage({ params }: { params: Promise<{ token: st
               {order.tipAmount > 0 && (
                 <Row label="Tip" value={money(order.tipAmount)} />
               )}
+              {order.deliveryAddress && (
+                <Row
+                  label="Delivery address"
+                  value={[order.deliveryAddress, order.deliveryPincode].filter(Boolean).join(" · ")}
+                />
+              )}
+              {(order.serviceChargeAmount ?? 0) > 0 && (
+                <Row label="Service charge" value={money(order.serviceChargeAmount ?? 0)} />
+              )}
               <div className="my-1 border-t border-border" />
               <Row
                 label={order.isProvisional ? "Total due" : "Grand total"}
@@ -196,14 +219,28 @@ export default function PublicBillPage({ params }: { params: Promise<{ token: st
               )}
             </div>
 
-            {upiUri && (
+            {upiUri && upiUri.startsWith("upi:") && (
               <a
                 href={upiUri}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground print:hidden"
               >
                 <Receipt className="h-4 w-4" />
-                Pay {money(order.balanceDue)} via UPI
+                Pay {money(order.balanceDue)} via {data?.qr?.label ?? "UPI"}
               </a>
+            )}
+            {upiUri && !upiUri.startsWith("upi:") && (
+              // Pix, SEPA and QRIS are not tappable links: show the code, and for Pix the copy-and-paste text.
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-white p-4 print:hidden">
+                <QRCodeSVG value={upiUri} size={176} level="M" marginSize={1} />
+                <p className="text-xs font-medium text-[#17251d]">
+                  Scan with your {data?.qr?.label} app · {money(order.balanceDue)}
+                </p>
+                {data?.qr?.label === "Pix" && (
+                  <Button variant="outline" size="sm" onClick={() => void navigator.clipboard?.writeText(upiUri)}>
+                    Copy Pix code
+                  </Button>
+                )}
+              </div>
             )}
 
             <Button variant="outline" className="h-11 print:hidden" onClick={() => window.print()}>

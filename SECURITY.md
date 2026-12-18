@@ -28,8 +28,11 @@ volume, social engineering, and issues requiring an already-compromised server.
 - The API sends helmet headers (CSP, HSTS, nosniff), restricts CORS to
   `CORS_ORIGIN`, and rate-limits (300 req/min, 5/min on login and sign-up).
 - The web server adds nosniff, frame, referrer, permissions and HSTS headers.
-  A Content-Security-Policy for the web pages is not set yet (needs a nonce
-  middleware).
+  Web pages also send a nonce-based **report-only** Content Security Policy;
+  it observes violations and does not yet block them. Nonces match dynamically
+  rendered HTML and the theme initializer. A bounded same-origin receiver logs
+  only sanitized violation categories. See [the CSP rollout guide](docs/WEB-CSP.md)
+  for the cache tradeoff, compatibility exceptions, checks and enforcement gate.
 - Audit log: append-only. There is no edit or delete route, and a database trigger refuses `UPDATE` and `DELETE` on `audit_logs` (the only allowed change is clearing the actor when a staff account is removed). Exporting it needs `audit_log.view` and `data.export`, and each export is itself logged.
 - Dependencies: `pnpm audit --prod` reports no known vulnerabilities and CI fails on a moderate or higher advisory.
 

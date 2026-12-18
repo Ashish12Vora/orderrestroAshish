@@ -19,11 +19,13 @@ import {
   type CreateOrderDto,
   type RefundDto,
   type SessionUser,
+  type TransferOrderItemsDto,
   type UpdateOrderDto,
   type UpdateOrderItemDto,
 } from '@nodedr-restaurant/types';
 import { AuditService } from '../../audit/audit.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { CustomersService } from '../customers/customers.service';
 import { GiftCardsService } from '../gift-cards/gift-cards.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { MarketingService } from '../marketing/marketing.service';
@@ -32,6 +34,7 @@ import { resolveProfile } from './escpos/encoder';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertMenuItemsAvailable } from '../menu/item-availability';
 import { assertSaleCurrency, moneyFormatter } from '../../common/money';
+import { normalisePhone } from '../../common/phone';
 import { zonedRange } from '../../common/time';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import {
@@ -60,11 +63,77 @@ import { VerifactuService } from '../verifactu/verifactu.service';
 import { fromMinor } from '../../payment-gateways/money';
 
 const KOT_FORWARD_STATUSES = [
+  'HELD',
   'ACCEPTED',
   'PREPARING',
   'READY',
   'SERVED',
 ] as const;
+
+export interface KotPlanItem {
+  id: string;
+  menuItemId: string;
+  courseId?: string | null;
+  courseNameSnapshot?: string | null;
+}
+
+export interface KotGroup<T extends KotPlanItem> {
+  stationId: string | null;
+  courseId: string | null;
+  courseNameSnapshot: string | null;
+  /** Later courses start HELD until fired (course pacing, #199/#236). */
+  held: boolean;
+  items: T[];
+}
+
+/**
+ * Group order items into kitchen tickets by station + course. The first
+ * course present (lowest sortOrder, then name/id for determinism) and
+ * un-coursed lines fire immediately (NEW, exactly as before courses
+ * existed); every later course starts HELD. Pure and exported so the
+ * grouping rules are unit-testable without a database.
+ */
+export function planKotGroups<T extends KotPlanItem>(
+  items: T[],
+  stationByMenuItem: Map<string, string | null>,
+  courses: { id: string; name: string; sortOrder: number }[],
+): KotGroup<T>[] {
+  const byCourseId = new Map(courses.map((c) => [c.id, c]));
+  const present = [
+    ...new Set(
+      items.map((i) => i.courseId).filter((id): id is string => id != null),
+    ),
+  ].sort((a, b) => {
+    const ca = byCourseId.get(a);
+    const cb = byCourseId.get(b);
+    const byOrder = (ca?.sortOrder ?? 0) - (cb?.sortOrder ?? 0);
+    if (byOrder !== 0) return byOrder;
+    const byName = (ca?.name ?? a).localeCompare(cb?.name ?? b);
+    return byName !== 0 ? byName : a.localeCompare(b);
+  });
+  const firstCourseId = present[0] ?? null;
+  const groups = new Map<string, KotGroup<T>>();
+  for (const item of items) {
+    const stationId = stationByMenuItem.get(item.menuItemId) ?? null;
+    const courseId = item.courseId ?? null;
+    const key = `${stationId ?? ''}::${courseId ?? ''}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        stationId,
+        courseId,
+        courseNameSnapshot:
+          item.courseNameSnapshot ??
+          (courseId ? (byCourseId.get(courseId)?.name ?? null) : null),
+        held: courseId != null && courseId !== firstCourseId,
+        items: [],
+      };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  return [...groups.values()];
+}
 
 @Injectable()
 export class OrdersService {
@@ -81,12 +150,17 @@ export class OrdersService {
     private readonly webhooks: WebhooksService,
     private readonly verifactu: VerifactuService,
     private readonly referrals: ReferralsService,
+    private readonly customers: CustomersService,
   ) {}
 
   async listOpen(branchId: string, tableId?: string) {
     return this.prisma.order.findMany({
       where: { branchId, status: 'OPEN', ...(tableId ? { tableId } : {}) },
-      include: { table: true, items: true, customer: true },
+      include: {
+        table: true,
+        items: { include: { modifiers: true, comboComponents: true } },
+        customer: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -97,7 +171,9 @@ export class OrdersService {
       include: {
         table: true,
         customer: true,
-        items: { include: { modifiers: true, menuItem: true } },
+        items: {
+          include: { modifiers: true, comboComponents: true, menuItem: true },
+        },
         kots: { include: { items: true, station: true } },
         payments: true,
       },
@@ -128,7 +204,7 @@ export class OrdersService {
       include: {
         table: true,
         customer: true,
-        items: { include: { modifiers: true } },
+        items: { include: { modifiers: true, comboComponents: true } },
         payments: true,
         branch: { include: { restaurant: true } },
       },
@@ -218,6 +294,8 @@ export class OrdersService {
       select: {
         taxMode: true,
         autoConfirmOrders: true,
+        serviceChargePercent: true,
+        serviceChargeFlat: true,
         restaurant: { select: { currency: true } },
       },
     });
@@ -300,6 +378,12 @@ export class OrdersService {
       }
     }
 
+    const recipeVersionByStockIng = await this.recipeVersionByStockIngredient(
+      branchId,
+      menuItemById,
+    );
+    const courseById = await this.coursesById(branchId);
+    const comboByCombo = await this.comboComponentsFor(branchId, menuItemById);
     const lineInputs = dto.items.map((cartItem) =>
       this.buildLine(
         cartItem,
@@ -307,9 +391,27 @@ export class OrdersService {
         modifierById,
         taxMode,
         channel !== 'ONLINE',
+        recipeVersionByStockIng,
+        courseById,
+        comboByCombo,
       ),
     );
-    const totals = computeOrderTotals(lineInputs.map((l) => l.priced));
+    await this.attachFrozenComboExpansions(branchId, lineInputs);
+    // Historical (offline-synced) sales keep a zero charge: they already
+    // happened under whatever settings applied then.
+    const chargePercent = options.historical
+      ? 0
+      : Number(branch.serviceChargePercent);
+    const chargeFlat = options.historical
+      ? 0
+      : Number(branch.serviceChargeFlat);
+    const totals = computeOrderTotals(
+      lineInputs.map((l) => l.priced),
+      0,
+      0,
+      chargePercent,
+      chargeFlat,
+    );
     if (options.minOrderAmount && totals.subtotal < options.minOrderAmount) {
       const money = moneyFormatter(currency);
       throw new BadRequestException(
@@ -343,7 +445,7 @@ export class OrdersService {
         })) > 0;
       if (hasZones && !dto.delivery) {
         throw new BadRequestException(
-          'Delivery orders need an address, pincode and phone',
+          'Delivery orders need an address and phone',
         );
       }
       delivery = {
@@ -353,9 +455,14 @@ export class OrdersService {
         deliveryLng: dto.delivery?.lng,
         deliveryPlace: dto.delivery?.place,
         deliveryPincode: dto.delivery?.pincode,
-        deliveryPhone: dto.delivery?.phone,
+        deliveryPhone: dto.delivery?.phone
+          ? normalisePhone(dto.delivery.phone)
+          : dto.delivery?.phone,
       };
-      if (hasZones && dto.delivery) {
+      // Zone fee/minimum apply only when a pincode was given: pincode is
+      // optional on staff-created deliveries (address + phone can be
+      // enough for a counter that knows its own area).
+      if (hasZones && dto.delivery?.pincode) {
         const zone = await this.prisma.deliveryZone.findFirst({
           where: {
             branchId,
@@ -406,6 +513,19 @@ export class OrdersService {
       // The number is chosen inside the transaction under a per-branch, per-day lock. Choosing it before (read the latest,
       // add one) let simultaneous orders pick the same number, and all but one were refused with a conflict.
       const orderNumber = await this.nextOrderNumber(branchId, tx);
+      // Phone-first identity: an explicit customerId wins; otherwise a
+      // unique phone match links (and a named first-timer is enrolled)
+      // inside this transaction, after every validation above has passed.
+      // skipCustomerResolution is the cashier's explicit cart removal:
+      // the typed phone stays on the order as guest contact detail, but
+      // resolution/enrollment (and therefore save-back below) is skipped.
+      const resolvedCustomerId = dto.skipCustomerResolution
+        ? (dto.customerId ?? null)
+        : await this.customers.resolveForOrder(tx, branchId, {
+            customerId: dto.customerId ?? null,
+            phone: dto.guestPhone ?? dto.delivery?.phone ?? null,
+            name: dto.guestName ?? null,
+          });
       const created = await tx.order.create({
         data: {
           branchId,
@@ -417,8 +537,11 @@ export class OrdersService {
           heldForPayment: options.heldForPayment ?? false,
           tableId: dto.tableId,
           guestCount: dto.guestCount,
-          customerId: dto.customerId,
+          customerId: resolvedCustomerId,
           guestName: dto.guestName,
+          guestPhone: dto.guestPhone
+            ? normalisePhone(dto.guestPhone)
+            : dto.guestPhone,
           notes: dto.notes,
           clientRequestId: options.clientRequestId,
           ...(options.historical
@@ -433,7 +556,10 @@ export class OrdersService {
           subtotal: totals.subtotal,
           taxAmount: totals.taxAmount,
           discountAmount: 0,
-          totalAmount: totals.subtotal,
+          serviceChargeAmount: totals.serviceChargeAmount,
+          serviceChargePercentSnapshot: chargePercent,
+          serviceChargeFlatSnapshot: chargeFlat,
+          totalAmount: totals.totalAmount,
           scheduledFor,
           ...(delivery
             ? {
@@ -455,9 +581,24 @@ export class OrdersService {
               nameSnapshot: line.menuItem.name,
               unitPriceSnapshot: line.menuItem.price,
               taxRateSnapshot: line.menuItem.taxRatePercent,
+              recipeVersion: line.menuItem.recipeVersion,
+              weightGrams: line.weighted?.weightGrams ?? null,
+              weightPricePerKgSnapshot: line.weighted?.weightPricePerKg ?? null,
+              // Nested create validates as the checked input (menuItem is
+              // a connect), which takes the course relation, not the FK
+              // scalar — passing courseId here is a runtime validation
+              // error even when null.
+              ...(line.course
+                ? { course: { connect: { id: line.course.id } } }
+                : {}),
+              courseNameSnapshot: line.course?.name ?? null,
+              grossWeightGrams: line.weighted?.grossWeightGrams ?? null,
+              tareWeightGrams: line.weighted?.tareWeightGrams ?? null,
               quantity: line.cartItem.quantity,
               lineTotal: line.priced.lineTotal,
               kitchenNote: line.cartItem.kitchenNote,
+              seatNumber: line.seat.seatNumber,
+              allergyNote: line.seat.allergyNote,
               // Half / Full / Custom as ordered (the name also says it); kept so a line can be told apart later.
               portion: line.cartItem.portion ?? null,
               modifiers: {
@@ -467,11 +608,60 @@ export class OrdersService {
                   priceAdjSnapshot: m.priceAdjustment,
                 })),
               },
+              ...(line.comboSelections?.length
+                ? {
+                    comboComponents: {
+                      create: line.comboSelections.map((s) => ({
+                        componentItemId: s.componentItemId,
+                        nameSnapshot: s.nameSnapshot,
+                        quantity: s.quantity,
+                        expandedComponents: s.expandedComponents ?? undefined,
+                      })),
+                    },
+                  }
+                : {}),
             })),
           },
         },
         include: { items: true },
       });
+
+      // Save-back: a delivery address typed at the till becomes a saved
+      // address on the linked customer (once, deduped), so the next order
+      // from this number offers it instead of re-typing. Past orders keep
+      // their own snapshot copies either way.
+      if (
+        channel === 'STAFF' &&
+        resolvedCustomerId &&
+        dto.type === 'DELIVERY' &&
+        dto.delivery?.address
+      ) {
+        // Serialize save-back per customer (explicit-customer orders skip
+        // the resolve lock) so concurrent tills cannot both pass the
+        // dedupe check and save the same address twice.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'customer:' + resolvedCustomerId}))`;
+        const existing = await tx.customerAddress.findMany({
+          where: { customerId: resolvedCustomerId },
+          select: { line1: true, pincode: true },
+        });
+        const norm = (s: string) => s.trim().toLowerCase();
+        const dtoPin = dto.delivery.pincode ?? '';
+        const dup = existing.some(
+          (a) =>
+            norm(a.line1) === norm(dto.delivery!.address) &&
+            ((a.pincode ?? '') === dtoPin || !a.pincode || !dtoPin),
+        );
+        if (!dup) {
+          await tx.customerAddress.create({
+            data: {
+              customerId: resolvedCustomerId,
+              line1: dto.delivery.address,
+              pincode: dto.delivery.pincode ?? null,
+              isDefault: existing.length === 0,
+            },
+          });
+        }
+      }
 
       if (dto.tableId && !options.historical) {
         await tx.table.update({
@@ -599,6 +789,12 @@ export class OrdersService {
       throw new BadRequestException('One or more modifiers are invalid');
     }
 
+    const recipeVersionByStockIng = await this.recipeVersionByStockIngredient(
+      branchId,
+      menuItemById,
+    );
+    const courseById = await this.coursesById(branchId);
+    const comboByCombo = await this.comboComponentsFor(branchId, menuItemById);
     const lineInputs = items.map((cartItem) =>
       this.buildLine(
         cartItem,
@@ -606,8 +802,12 @@ export class OrdersService {
         modifierById,
         taxMode,
         !options.websiteOnly && !options.enforceModifierLimits,
+        recipeVersionByStockIng,
+        courseById,
+        comboByCombo,
       ),
     );
+    await this.attachFrozenComboExpansions(branchId, lineInputs);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.assertOrderEditableInTx(tx, orderId);
@@ -621,9 +821,18 @@ export class OrdersService {
               nameSnapshot: line.menuItem.name,
               unitPriceSnapshot: line.menuItem.price,
               taxRateSnapshot: line.menuItem.taxRatePercent,
+              recipeVersion: line.menuItem.recipeVersion,
+              weightGrams: line.weighted?.weightGrams ?? null,
+              weightPricePerKgSnapshot: line.weighted?.weightPricePerKg ?? null,
+              courseId: line.course?.id ?? null,
+              courseNameSnapshot: line.course?.name ?? null,
+              grossWeightGrams: line.weighted?.grossWeightGrams ?? null,
+              tareWeightGrams: line.weighted?.tareWeightGrams ?? null,
               quantity: line.cartItem.quantity,
               lineTotal: line.priced.lineTotal,
               kitchenNote: line.cartItem.kitchenNote,
+              seatNumber: line.seat.seatNumber,
+              allergyNote: line.seat.allergyNote,
               // Half / Full / Custom as ordered (the name also says it); kept so a line can be told apart later.
               portion: line.cartItem.portion ?? null,
               modifiers: {
@@ -633,6 +842,18 @@ export class OrdersService {
                   priceAdjSnapshot: m.priceAdjustment,
                 })),
               },
+              ...(line.comboSelections?.length
+                ? {
+                    comboComponents: {
+                      create: line.comboSelections.map((s) => ({
+                        componentItemId: s.componentItemId,
+                        nameSnapshot: s.nameSnapshot,
+                        quantity: s.quantity,
+                        expandedComponents: s.expandedComponents ?? undefined,
+                      })),
+                    },
+                  }
+                : {}),
             },
           }),
         ),
@@ -645,14 +866,21 @@ export class OrdersService {
           taxRatePercent: Number(item.taxRateSnapshot),
         }),
       );
-      const totals = computeOrderTotals(allLines);
+      const totals = computeOrderTotals(
+        allLines,
+        0,
+        0,
+        Number(order.serviceChargePercentSnapshot),
+        Number(order.serviceChargeFlatSnapshot),
+      );
 
       const result = await tx.order.update({
         where: { id: orderId },
         data: {
           subtotal: totals.subtotal,
           taxAmount: totals.taxAmount,
-          totalAmount: totals.subtotal,
+          serviceChargeAmount: totals.serviceChargeAmount,
+          totalAmount: totals.totalAmount,
         },
       });
 
@@ -677,9 +905,13 @@ export class OrdersService {
   async listForManagement(
     branchId: string,
     filters: {
-      tab?: 'pending' | 'active' | 'history';
+      tab?: 'pending' | 'active' | 'history' | 'all';
       channel?: 'STAFF' | 'ONLINE';
       type?: string;
+      /** One table's bills (all statuses when tab is 'all'). */
+      tableId?: string;
+      /** Pagination offset for tab=all fetches (table history "load more"). */
+      skip?: number;
       /** History tab: a custom date window (YYYY-MM-DD, inclusive) instead of the last 7 days. */
       from?: string;
       to?: string;
@@ -705,24 +937,27 @@ export class OrdersService {
     const statusWhere: Prisma.OrderWhereInput =
       tab === 'pending'
         ? { status: 'OPEN', acceptance: 'PENDING' }
-        : tab === 'active'
-          ? {
-              status: { in: ['OPEN', 'BILLED'] },
-              acceptance: { not: 'PENDING' },
-            }
-          : {
-              OR: [
-                { status: { in: ['PAID', 'CANCELLED'] } },
-                { acceptance: 'REJECTED' },
-              ],
-              createdAt: window,
-            };
+        : tab === 'all'
+          ? {}
+          : tab === 'active'
+            ? {
+                status: { in: ['OPEN', 'BILLED'] },
+                acceptance: { not: 'PENDING' },
+              }
+            : {
+                OR: [
+                  { status: { in: ['PAID', 'CANCELLED'] } },
+                  { acceptance: 'REJECTED' },
+                ],
+                createdAt: window,
+              };
     return this.prisma.order.findMany({
       where: {
         branchId,
         ...statusWhere,
         ...(filters.channel ? { channel: filters.channel } : {}),
         ...(filters.type ? { type: filters.type as never } : {}),
+        ...(filters.tableId ? { tableId: filters.tableId } : {}),
         ...(tab === 'history' && q
           ? {
               OR: [
@@ -739,7 +974,8 @@ export class OrdersService {
       },
       include: { table: true, customer: true, items: true },
       orderBy: { createdAt: 'desc' },
-      take: tab === 'history' ? 500 : 200,
+      take: tab === 'history' || tab === 'all' ? 500 : 200,
+      skip: Math.max(0, Math.floor(filters.skip ?? 0) || 0),
     });
   }
 
@@ -1011,6 +1247,7 @@ export class OrdersService {
         printerConnection: true,
         printerHost: true,
         printerPort: true,
+        printerName: true,
       },
     });
     return (
@@ -1018,6 +1255,7 @@ export class OrdersService {
         printerConnection: 'USB',
         printerHost: null,
         printerPort: 9100,
+        printerName: null,
       }
     );
   }
@@ -1208,7 +1446,16 @@ export class OrdersService {
   }
 
   private async recomputeTotals(tx: Prisma.TransactionClient, orderId: string) {
-    const items = await tx.orderItem.findMany({ where: { orderId } });
+    const [items, order] = await Promise.all([
+      tx.orderItem.findMany({ where: { orderId } }),
+      tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          serviceChargePercentSnapshot: true,
+          serviceChargeFlatSnapshot: true,
+        },
+      }),
+    ]);
     const totals = computeOrderTotals(
       items.map((item) =>
         priceLine({
@@ -1217,13 +1464,18 @@ export class OrdersService {
           taxRatePercent: Number(item.taxRateSnapshot),
         }),
       ),
+      0,
+      0,
+      Number(order?.serviceChargePercentSnapshot ?? 0),
+      Number(order?.serviceChargeFlatSnapshot ?? 0),
     );
     await tx.order.update({
       where: { id: orderId },
       data: {
         subtotal: totals.subtotal,
         taxAmount: totals.taxAmount,
-        totalAmount: totals.subtotal,
+        serviceChargeAmount: totals.serviceChargeAmount,
+        totalAmount: totals.totalAmount,
       },
     });
   }
@@ -1465,6 +1717,315 @@ export class OrdersService {
     return this.getOrder(branchId, orderId);
   }
 
+  // Move selected lines (or part of a line) from one open bill to another
+  // existing open bill in the same branch — the split-a-table flow when
+  // the receiving bill already exists. Guardrails mirror bill edits:
+  // both bills OPEN with no payments yet, lines the kitchen has not
+  // started, weighed lines move whole only, and at least one item always
+  // stays on the source bill. Stock/loyalty move at checkout (neither
+  // bill can have either yet), so nothing else needs reversing.
+  async transferOrderItems(
+    branchId: string,
+    sourceOrderId: string,
+    userId: string,
+    dto: TransferOrderItemsDto,
+  ) {
+    if (dto.targetOrderId === sourceOrderId) {
+      throw new BadRequestException('Choose a different bill to transfer to');
+    }
+    const source = await this.editableOrder(branchId, sourceOrderId);
+    const target = await this.editableOrder(branchId, dto.targetOrderId);
+    for (const [label, order] of [
+      ['source', source],
+      ['destination', target],
+    ] as const) {
+      if (order.type === 'DELIVERY' || order.channel === 'ONLINE') {
+        throw new BadRequestException(
+          `Delivery and online orders cannot take part in a transfer (the ${label} bill)`,
+        );
+      }
+    }
+
+    const live = source.items.filter((i) => i.status !== 'CANCELLED');
+    const byId = new Map(live.map((i) => [i.id, i]));
+    const want = new Map<string, number>();
+    for (const l of dto.items)
+      want.set(l.itemId, (want.get(l.itemId) ?? 0) + l.quantity);
+    for (const [id, q] of want) {
+      const item = byId.get(id);
+      if (!item) throw new BadRequestException('A line is not on this bill');
+      if (q > item.quantity)
+        throw new BadRequestException(
+          `Only ${item.quantity} of ${item.nameSnapshot} on this bill`,
+        );
+      if (item.weightGrams != null && q !== item.quantity)
+        throw new BadRequestException(
+          'Weighed items can only move as a whole line',
+        );
+    }
+    const staying = live.reduce(
+      (n, i) => n + (i.quantity - (want.get(i.id) ?? 0)),
+      0,
+    );
+    if (staying === 0)
+      throw new BadRequestException(
+        'Leave at least one item on the original bill',
+      );
+
+    await this.prisma.$transaction(async (tx) => {
+      // Lock both bills in id order so opposite-direction transfers
+      // cannot deadlock each other.
+      const [first, second] =
+        sourceOrderId < dto.targetOrderId
+          ? [sourceOrderId, dto.targetOrderId]
+          : [dto.targetOrderId, sourceOrderId];
+      await this.assertOrderEditableInTx(tx, first);
+      await this.assertOrderEditableInTx(tx, second);
+
+      const fresh = await tx.orderItem.findMany({
+        where: { id: { in: [...want.keys()] }, orderId: sourceOrderId },
+        include: { modifiers: true },
+      });
+      const freshById = new Map(fresh.map((i) => [i.id, i]));
+
+      // Revalidate against the locked state: another cashier may have
+      // shrunk or removed lines between the pre-checks above and the
+      // lock, and two racing transfers could both pass the stale
+      // "leave at least one item" check and empty the source bill.
+      const freshLive = await tx.orderItem.findMany({
+        where: { orderId: sourceOrderId, status: { not: 'CANCELLED' } },
+        select: {
+          id: true,
+          quantity: true,
+          nameSnapshot: true,
+          weightGrams: true,
+        },
+      });
+      const freshLiveById = new Map(freshLive.map((i) => [i.id, i]));
+      for (const [id, q] of want) {
+        const cur = freshLiveById.get(id);
+        if (!cur) throw new BadRequestException('A line is not on this bill');
+        if (q > cur.quantity)
+          throw new BadRequestException(
+            `Only ${cur.quantity} of ${cur.nameSnapshot} on this bill`,
+          );
+        if (cur.weightGrams != null && q !== cur.quantity)
+          throw new BadRequestException(
+            'Weighed items can only move as a whole line',
+          );
+      }
+      const freshStaying = freshLive.reduce(
+        (n, i) => n + (i.quantity - (want.get(i.id) ?? 0)),
+        0,
+      );
+      if (freshStaying === 0)
+        throw new BadRequestException(
+          'Leave at least one item on the original bill',
+        );
+
+      // Batch the per-line kitchen reads: the started-line guard and the
+      // ticket items for every wanted line load in two queries here instead
+      // of two per line inside the loop below. (Inside the lock, so the
+      // snapshot cannot go stale before the writes.)
+      const wantedIds = [...want.keys()];
+      const startedRows = await tx.kotItem.findMany({
+        where: {
+          orderItemId: { in: wantedIds },
+          OR: [
+            { status: { in: ['PREPARING', 'READY', 'SERVED'] } },
+            { kot: { status: { in: ['PREPARING', 'READY', 'SERVED'] } } },
+          ],
+        },
+        select: { orderItemId: true },
+        distinct: ['orderItemId'],
+      });
+      if (startedRows.length) {
+        throw new ConflictException(
+          'The kitchen has already started this item - it can no longer be changed here',
+        );
+      }
+      const allKotItems = await tx.kotItem.findMany({
+        where: { orderItemId: { in: wantedIds } },
+        include: { kot: true },
+      });
+      const kotItemsByItem = new Map<string, typeof allKotItems>();
+      for (const ki of allKotItems) {
+        const list = kotItemsByItem.get(ki.orderItemId) ?? [];
+        list.push(ki);
+        kotItemsByItem.set(ki.orderItemId, list);
+      }
+
+      // Destination ticket per (course, station), found or created once:
+      // transferred lines' pending ticket items move onto it so the
+      // kitchen sees them under the destination bill.
+      const destKotByKey = new Map<string, string>();
+      let destTicketSeq: number | null = null;
+      const destKotFor = async (sourceKot: {
+        courseId: string | null;
+        stationId: string | null;
+        courseNameSnapshot: string | null;
+        status: string;
+      }) => {
+        const cacheKey = `${sourceKot.courseId ?? ''}|${sourceKot.stationId ?? ''}`;
+        const cached = destKotByKey.get(cacheKey);
+        if (cached) return cached;
+        const existing = await tx.kot.findFirst({
+          where: {
+            orderId: dto.targetOrderId,
+            courseId: sourceKot.courseId,
+            stationId: sourceKot.stationId,
+            status: { in: ['NEW', 'ACCEPTED', 'HELD'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (existing) {
+          destKotByKey.set(cacheKey, existing.id);
+          return existing.id;
+        }
+        destTicketSeq ??=
+          (await tx.kot.count({ where: { orderId: dto.targetOrderId } })) + 1;
+        const createdKot = await tx.kot.create({
+          data: {
+            orderId: dto.targetOrderId,
+            stationId: sourceKot.stationId ?? undefined,
+            courseId: sourceKot.courseId ?? undefined,
+            courseNameSnapshot: sourceKot.courseNameSnapshot ?? undefined,
+            ...(sourceKot.status === 'HELD'
+              ? { status: 'HELD' as const, heldAt: new Date() }
+              : {}),
+            ticketNumber: `${dto.targetOrderId.slice(-6)}-${destTicketSeq++}`,
+          },
+          select: { id: true },
+        });
+        destKotByKey.set(cacheKey, createdKot.id);
+        return createdKot.id;
+      };
+
+      for (const [id, q] of want) {
+        const item = freshById.get(id);
+        if (!item) throw new BadRequestException('A line is not on this bill');
+        const kotItems = kotItemsByItem.get(id) ?? [];
+        if (q === item.quantity) {
+          await tx.orderItem.update({
+            where: { id },
+            data: { orderId: dto.targetOrderId },
+          });
+          // Pending ticket items follow the item onto the destination
+          // bill's matching ticket (source ticket may empty below).
+          for (const ki of kotItems) {
+            const destKotId = await destKotFor(ki.kot);
+            await tx.kotItem.update({
+              where: { id: ki.id },
+              data: { kotId: destKotId },
+            });
+          }
+          continue;
+        }
+        // Part of the line: the moved share is rounded to cents, the
+        // original keeps the exact remainder (same rule as splitOrder).
+        const total = new Prisma.Decimal(item.lineTotal);
+        const moved = total.mul(q).div(item.quantity).toDecimalPlaces(2);
+        await tx.orderItem.update({
+          where: { id },
+          data: { quantity: item.quantity - q, lineTotal: total.minus(moved) },
+        });
+        const createdItem = await tx.orderItem.create({
+          data: {
+            orderId: dto.targetOrderId,
+            menuItemId: item.menuItemId,
+            nameSnapshot: item.nameSnapshot,
+            unitPriceSnapshot: item.unitPriceSnapshot,
+            taxRateSnapshot: item.taxRateSnapshot,
+            recipeVersion: item.recipeVersion,
+            weightGrams: item.weightGrams,
+            weightPricePerKgSnapshot: item.weightPricePerKgSnapshot,
+            grossWeightGrams: item.grossWeightGrams,
+            tareWeightGrams: item.tareWeightGrams,
+            quantity: q,
+            lineTotal: moved,
+            kitchenNote: item.kitchenNote,
+            seatNumber: item.seatNumber,
+            allergyNote: item.allergyNote,
+            status: item.status,
+            portion: item.portion,
+            portionRatio: item.portionRatio,
+            // Mirrors splitOrder's partial-line copy: the course name
+            // snapshot travels, the course relation is not re-linked.
+            courseNameSnapshot: item.courseNameSnapshot,
+            modifiers: {
+              create: item.modifiers.map((m) => ({
+                modifier: { connect: { id: m.modifierId } },
+                nameSnapshot: m.nameSnapshot,
+                priceAdjSnapshot: m.priceAdjSnapshot,
+              })),
+            },
+          },
+        });
+        // The moved share needs its own ticket item on the destination
+        // bill (the source ticket keeps the remaining share).
+        for (const ki of kotItems) {
+          const destKotId = await destKotFor(ki.kot);
+          await tx.kotItem.create({
+            data: {
+              kotId: destKotId,
+              orderItemId: createdItem.id,
+              status: ki.status,
+            },
+          });
+        }
+      }
+
+      // A source ticket left with nothing on it is cancelled, not
+      // left dangling (same rule as removeOrderItem).
+      const empty = await tx.kot.findMany({
+        where: {
+          orderId: sourceOrderId,
+          items: { none: {} },
+          status: { not: 'CANCELLED' },
+        },
+        select: { id: true },
+      });
+      if (empty.length > 0) {
+        await tx.kot.updateMany({
+          where: { id: { in: empty.map((k) => k.id) } },
+          data: { status: 'CANCELLED' },
+        });
+      }
+
+      await this.recomputeTotals(tx, sourceOrderId);
+      await this.recomputeTotals(tx, dto.targetOrderId);
+    });
+
+    this.realtime.emitToBranch(branchId, 'order.updated', {
+      id: sourceOrderId,
+    });
+    this.realtime.emitToBranch(branchId, 'order.updated', {
+      id: dto.targetOrderId,
+    });
+    this.realtime.emitToBranch(branchId, 'kot.updated', {
+      orderId: sourceOrderId,
+    });
+    this.realtime.emitToBranch(branchId, 'kot.updated', {
+      orderId: dto.targetOrderId,
+    });
+    await this.audit.record({
+      userId,
+      action: 'order.items_transferred',
+      entity: 'Order',
+      entityId: sourceOrderId,
+      metadata: {
+        fromOrderNumber: source.orderNumber,
+        toOrderNumber: target.orderNumber,
+        items: [...want.entries()].map(([id, q]) => ({
+          name: byId.get(id)?.nameSnapshot,
+          quantity: q,
+        })),
+      },
+    });
+    return this.getOrder(branchId, dto.targetOrderId);
+  }
+
   async previewDiscount(
     branchId: string,
     orderId: string,
@@ -1539,6 +2100,7 @@ export class OrdersService {
         loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
         tipAmount: Number(order.tipAmount),
         deliveryFee: Number(order.deliveryFee),
+        serviceChargeAmount: Number(order.serviceChargeAmount),
         totalDue: Number(order.totalAmount),
       };
       return {
@@ -1598,6 +2160,8 @@ export class OrdersService {
       loyaltyDiscountRequested: 0,
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
+      serviceChargePercent: Number(order.serviceChargePercentSnapshot),
+      serviceChargeFlat: Number(order.serviceChargeFlatSnapshot),
     });
     // computeBill caps the *currency* discount, but the caller then debits the
     // raw point count. Cap the points themselves to what the bill is worth so
@@ -1615,6 +2179,8 @@ export class OrdersService {
       loyaltyDiscountRequested: pointsToRedeem * pointValue,
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
+      serviceChargePercent: Number(order.serviceChargePercentSnapshot),
+      serviceChargeFlat: Number(order.serviceChargeFlatSnapshot),
     });
     return { bill, locked, paid, auto, pointsToRedeem, branch };
   }
@@ -1651,6 +2217,7 @@ export class OrdersService {
         loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
         tipAmount: Number(order.tipAmount),
         deliveryFee: Number(order.deliveryFee),
+        serviceChargeAmount: Number(order.serviceChargeAmount),
         totalDue: total,
         amountPaid: total,
         balanceDue: 0,
@@ -1712,6 +2279,7 @@ export class OrdersService {
         deliveryFee: view.deliveryFee,
         loyaltyPointsRedeemed: view.loyaltyPointsRedeemed,
         loyaltyDiscountAmount: view.loyaltyDiscountAmount,
+        serviceChargeAmount: view.serviceChargeAmount,
         totalAmount: view.totalDue,
         amountPaid: view.amountPaid,
         balanceDue: view.balanceDue,
@@ -1744,7 +2312,11 @@ export class OrdersService {
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, branchId },
-      include: { items: true, customer: true, payments: true },
+      include: {
+        items: { include: { comboComponents: true } },
+        customer: true,
+        payments: true,
+      },
     });
     if (!order) throw new NotFoundException('Order not found');
 
@@ -2016,6 +2588,7 @@ export class OrdersService {
                 ? (dto.discountReason?.trim() ?? null)
                 : null,
               taxAmount: bill.taxAmount,
+              serviceChargeAmount: bill.serviceChargeAmount,
               couponCode: auto.couponCode ?? null,
               promotionName: auto.promotionName ?? null,
               loyaltyPointsRedeemed: actualPointsRedeemed,
@@ -2044,6 +2617,13 @@ export class OrdersService {
           order.items.map((item) => ({
             menuItemId: item.menuItemId,
             quantity: item.quantity,
+            weightGrams: item.weightGrams ?? undefined,
+            comboSelections: item.comboComponents.map((c) => ({
+              componentItemId: c.componentItemId,
+              quantity: c.quantity,
+              expandedComponents: (c.expandedComponents ?? undefined) as
+                { menuItemId: string; quantity: number }[] | undefined,
+            })),
           })),
         );
         stockSkipped = deduction.skipped;
@@ -2647,10 +3227,15 @@ export class OrdersService {
       if (dto.returnedItems?.length) {
         const items = await tx.orderItem.findMany({
           where: { orderId },
-          include: { stockReturns: true },
+          include: { stockReturns: true, comboComponents: true },
         });
         const byId = new Map(items.map((i) => [i.id, i]));
-        const lines: { menuItemId: string; quantity: number }[] = [];
+        const lines: {
+          menuItemId: string;
+          quantity: number;
+          weightGrams?: number | null;
+          comboSelections?: { componentItemId: string; quantity: number }[];
+        }[] = [];
         for (const ret of dto.returnedItems) {
           const item = byId.get(ret.orderItemId);
           if (!item) {
@@ -2675,7 +3260,26 @@ export class OrdersService {
             },
           });
           item.stockReturns.push({ quantity: ret.quantity } as never);
-          lines.push({ menuItemId: item.menuItemId, quantity: ret.quantity });
+          lines.push({
+            menuItemId: item.menuItemId,
+            quantity: ret.quantity,
+            // Refund restores the same share of the recorded grams that
+            // is being returned (weighed lines are quantity 1, so a
+            // whole-line return restores the full recorded weight).
+            weightGrams:
+              item.weightGrams != null && item.quantity > 0
+                ? Math.round((item.weightGrams * ret.quantity) / item.quantity)
+                : undefined,
+            // Frozen picks are per combo unit; the stock plan multiplies
+            // them by the returned quantity itself, so pass them as-is.
+            // (Scaling here too would restore only ret/item of the share.)
+            comboSelections: item.comboComponents.map((c) => ({
+              componentItemId: c.componentItemId,
+              quantity: c.quantity,
+              expandedComponents: (c.expandedComponents ?? undefined) as
+                { menuItemId: string; quantity: number }[] | undefined,
+            })),
+          });
         }
         await this.inventory.restoreForReturn(
           tx,
@@ -2775,7 +3379,13 @@ export class OrdersService {
       );
       // Discount is intentionally not recomputed here — it's re-entered at
       // checkout time for the merged bill, same as any other order.
-      const totals = computeOrderTotals(lines);
+      const totals = computeOrderTotals(
+        lines,
+        0,
+        0,
+        Number(target.serviceChargePercentSnapshot),
+        Number(target.serviceChargeFlatSnapshot),
+      );
 
       // The source's items (and any allergy warning written on its order) now live
       // on the target; the kitchen only reads the target's notes from here on.
@@ -2784,7 +3394,8 @@ export class OrdersService {
         data: {
           subtotal: totals.subtotal,
           taxAmount: totals.taxAmount,
-          totalAmount: totals.subtotal,
+          serviceChargeAmount: totals.serviceChargeAmount,
+          totalAmount: totals.totalAmount,
           ...(source.notes?.trim()
             ? {
                 notes: joinOrderNotes(
@@ -2854,7 +3465,7 @@ export class OrdersService {
       const order = await tx.order.findFirst({
         where: { id: orderId, branchId },
         include: {
-          items: { include: { modifiers: true } },
+          items: { include: { modifiers: true, comboComponents: true } },
           payments: { select: { id: true } },
         },
       });
@@ -2901,12 +3512,15 @@ export class OrdersService {
           guestCount: order.guestCount,
           customerId: order.customerId,
           guestName: order.guestName,
+          guestPhone: order.guestPhone,
           notes: joinOrderNotes(order.notes, `Split from ${order.orderNumber}`),
           clientRequestId: `split:${dto.requestId}`,
           createdById: userId,
           subtotal: 0,
           taxAmount: 0,
           discountAmount: 0,
+          serviceChargePercentSnapshot: order.serviceChargePercentSnapshot,
+          serviceChargeFlatSnapshot: order.serviceChargeFlatSnapshot,
           totalAmount: 0,
         },
       });
@@ -2934,9 +3548,16 @@ export class OrdersService {
             nameSnapshot: item.nameSnapshot,
             unitPriceSnapshot: item.unitPriceSnapshot,
             taxRateSnapshot: item.taxRateSnapshot,
+            recipeVersion: item.recipeVersion,
+            weightGrams: item.weightGrams,
+            weightPricePerKgSnapshot: item.weightPricePerKgSnapshot,
+            grossWeightGrams: item.grossWeightGrams,
+            tareWeightGrams: item.tareWeightGrams,
             quantity: q,
             lineTotal: moved,
             kitchenNote: item.kitchenNote,
+            seatNumber: item.seatNumber,
+            allergyNote: item.allergyNote,
             status: item.status,
             portion: item.portion,
             portionRatio: item.portionRatio,
@@ -2947,6 +3568,22 @@ export class OrdersService {
                 priceAdjSnapshot: m.priceAdjSnapshot,
               })),
             },
+            ...(item.comboComponents.length > 0
+              ? {
+                  comboComponents: {
+                    create: item.comboComponents.map((c) => ({
+                      componentItemId: c.componentItemId,
+                      nameSnapshot: c.nameSnapshot,
+                      quantity: c.quantity,
+                      ...(c.expandedComponents
+                        ? {
+                            expandedComponents: c.expandedComponents,
+                          }
+                        : {}),
+                    })),
+                  },
+                }
+              : {}),
           },
         });
       }
@@ -2963,13 +3600,18 @@ export class OrdersService {
               taxRatePercent: Number(r.taxRateSnapshot),
             }),
           ),
+          0,
+          0,
+          Number(order.serviceChargePercentSnapshot),
+          Number(order.serviceChargeFlatSnapshot),
         );
         await tx.order.update({
           where: { id },
           data: {
             subtotal: totals.subtotal,
             taxAmount: totals.taxAmount,
-            totalAmount: totals.subtotal,
+            serviceChargeAmount: totals.serviceChargeAmount,
+            totalAmount: totals.totalAmount,
           },
         });
       }
@@ -2981,21 +3623,160 @@ export class OrdersService {
     return this.getOrder(branchId, created.id);
   }
 
+  /** All of a branch's courses keyed by id, fetched once per order (like
+   * the recipe-version map below) so buildLine stays pure. */
+  private async coursesById(branchId: string) {
+    const courses = await this.prisma.branchCourse.findMany({
+      where: { branchId },
+      select: { id: true, name: true, sortOrder: true, isActive: true },
+    });
+    return new Map(courses.map((c) => [c.id, c]));
+  }
+
+  /**
+   * One query for every stock ingredient on the cart: the active
+   * ProductRecipe version per stock ingredient id, snapped onto each order
+   * line at sale time (null when the item has no stock ingredient or no
+   * active recipe). Batched here so buildLine stays pure and order creation
+   * does not issue one recipe query per cart line.
+   */
+  private async recipeVersionByStockIngredient(
+    branchId: string,
+    menuItemById: Map<string, Prisma.MenuItemGetPayload<Record<string, never>>>,
+  ): Promise<Map<string, number>> {
+    const ids = [
+      ...new Set(
+        [...menuItemById.values()]
+          .map((m) => m.stockIngredientId)
+          .filter((id): id is string => id != null),
+      ),
+    ];
+    const byStock = new Map<string, number>();
+    if (!ids.length) return byStock;
+    const recipes = await this.prisma.productRecipe.findMany({
+      where: { branchId, outputIngredientId: { in: ids }, isActive: true },
+      select: { outputIngredientId: true, version: true },
+      orderBy: [{ outputIngredientId: 'asc' }, { version: 'desc' }],
+    });
+    for (const r of recipes) {
+      if (!byStock.has(r.outputIngredientId))
+        byStock.set(r.outputIngredientId, r.version);
+    }
+    return byStock;
+  }
+
   private buildLine(
     cartItem: CartItemDto,
     menuItemById: Map<string, Prisma.MenuItemGetPayload<Record<string, never>>>,
     modifierById: Map<string, Prisma.ModifierGetPayload<Record<string, never>>>,
     taxMode: TaxMode,
     allowCustomPortion: boolean,
+    recipeVersionByStockIng: Map<string, number> = new Map(),
+    courseById: Map<
+      string,
+      { id: string; name: string; sortOrder: number; isActive: boolean }
+    > = new Map(),
+    comboByCombo: Map<
+      string,
+      { componentItemId: string; name: string; available?: boolean }[]
+    > = new Map(),
   ) {
     const menuItem = menuItemById.get(cartItem.menuItemId);
     if (!menuItem) throw new BadRequestException('Menu item not found');
+
+    // Course for this line: an explicit cart choice must be a live course
+    // of this branch (anything else is a stale/forged id — reject it);
+    // the item's default course is a convenience that silently drops to
+    // no course if it was deactivated since it was set.
+    let course: { id: string; name: string } | null = null;
+    if (cartItem.courseId) {
+      const picked = courseById.get(cartItem.courseId);
+      if (!picked || !picked.isActive) {
+        throw new BadRequestException('Course is invalid for this branch');
+      }
+      course = { id: picked.id, name: picked.name };
+    } else if (menuItem.defaultCourseId) {
+      const fallback = courseById.get(menuItem.defaultCourseId);
+      if (fallback?.isActive) {
+        course = { id: fallback.id, name: fallback.name };
+      }
+    }
 
     // Portion decides the base price and a label baked into the name
     // snapshot, so KOTs, receipts, KDS and reports all show "(Half)" etc.
     let portionBase = Number(menuItem.price);
     let portionSuffix = '';
-    if (cartItem.portion === 'HALF' || cartItem.portion === 'FULL') {
+    let weighted: {
+      weightGrams: number;
+      weightPricePerKg: number;
+      grossWeightGrams: number | null;
+      tareWeightGrams: number | null;
+    } | null = null;
+    if (menuItem.soldByWeight) {
+      // Weighed lines price from the scale/manual weight, never from a
+      // client-sent price: charge = per-kg price x grams, rounded once
+      // here (the same round2 the rest of pricing uses), then treated
+      // exactly like a portion base below (modifier gross-up etc.).
+      if (cartItem.portion) {
+        throw new BadRequestException(
+          `${menuItem.name} is sold by weight and has no portions`,
+        );
+      }
+      if (cartItem.quantity !== 1) {
+        throw new BadRequestException(
+          `${menuItem.name} is sold by weight as one weighed line`,
+        );
+      }
+      if (menuItem.weightPricePerKg == null) {
+        throw new BadRequestException(
+          `${menuItem.name} has no per-kg price configured`,
+        );
+      }
+      // Gross/tare capture: when a gross weight is sent, net is derived
+      // server-side as gross - tare and must agree with any net sent.
+      let grams = cartItem.weightGrams;
+      let grossWeightGrams: number | null = null;
+      let tareWeightGrams: number | null = null;
+      if (cartItem.grossWeightGrams != null) {
+        const tare = cartItem.tareWeightGrams ?? 0;
+        if (tare < 0 || tare >= cartItem.grossWeightGrams) {
+          throw new BadRequestException(
+            `${menuItem.name}: tare must be less than the gross weight`,
+          );
+        }
+        const net = cartItem.grossWeightGrams - tare;
+        if (grams != null && grams !== net) {
+          throw new BadRequestException(
+            `${menuItem.name}: net weight must equal gross minus tare (${net} g)`,
+          );
+        }
+        grams = net;
+        grossWeightGrams = cartItem.grossWeightGrams;
+        tareWeightGrams = tare;
+      } else if (cartItem.tareWeightGrams != null) {
+        throw new BadRequestException(
+          `${menuItem.name}: tare needs a gross weight`,
+        );
+      }
+      if (grams == null) {
+        throw new BadRequestException(`${menuItem.name} needs a weight`);
+      }
+      const perKg = Number(menuItem.weightPricePerKg);
+      portionBase = round2((perKg * grams) / 1000);
+      weighted = {
+        weightGrams: grams,
+        weightPricePerKg: perKg,
+        grossWeightGrams,
+        tareWeightGrams,
+      };
+      portionSuffix = ` (${grams} g)`;
+    } else if (
+      cartItem.weightGrams != null ||
+      cartItem.grossWeightGrams != null ||
+      cartItem.tareWeightGrams != null
+    ) {
+      throw new BadRequestException(`${menuItem.name} is not sold by weight`);
+    } else if (cartItem.portion === 'HALF' || cartItem.portion === 'FULL') {
       if (menuItem.halfPrice == null) {
         throw new BadRequestException(
           `${menuItem.name} has no half/full portions`,
@@ -3016,6 +3797,58 @@ export class OrdersService {
       }
       portionBase = cartItem.customPrice;
       portionSuffix = ` (${cartItem.customLabel || 'Custom'})`;
+    }
+
+    // Choice-combo picks: validated against the combo's own components
+    // and its min/max total, then snapshotted onto the line. Fixed-recipe
+    // combos (comboMaxSelect = 0) take no picks.
+    let comboSelections:
+      | {
+          componentItemId: string;
+          quantity: number;
+          nameSnapshot: string;
+          expandedComponents?: { menuItemId: string; quantity: number }[];
+        }[]
+      | null = null;
+    const requestedPicks = cartItem.comboSelections ?? [];
+    if (menuItem.comboMaxSelect > 0) {
+      const allowed = comboByCombo.get(menuItem.id) ?? [];
+      const aggregated = new Map<string, number>();
+      for (const sel of requestedPicks) {
+        aggregated.set(
+          sel.componentItemId,
+          (aggregated.get(sel.componentItemId) ?? 0) + sel.quantity,
+        );
+      }
+      const total = [...aggregated.values()].reduce((n, q) => n + q, 0);
+      if (total < menuItem.comboMinSelect || total > menuItem.comboMaxSelect) {
+        throw new BadRequestException(
+          `Choose between ${menuItem.comboMinSelect} and ${menuItem.comboMaxSelect} items for ${menuItem.name}`,
+        );
+      }
+      comboSelections = [...aggregated.entries()].map(
+        ([componentItemId, quantity]) => {
+          const component = allowed.find(
+            (c) => c.componentItemId === componentItemId,
+          );
+          if (!component) {
+            throw new BadRequestException(
+              'A combo pick is not part of this combo',
+            );
+          }
+          if (component.available === false) {
+            throw new BadRequestException(
+              `${component.name} is not available right now`,
+            );
+          }
+          return { componentItemId, quantity, nameSnapshot: component.name };
+        },
+      );
+      if (comboSelections.length === 0) comboSelections = null;
+    } else if (requestedPicks.length > 0) {
+      throw new BadRequestException(
+        `${menuItem.name} does not take combo picks`,
+      );
     }
 
     const selectedModifiers = cartItem.modifierIds.map((id) => {
@@ -3060,10 +3893,172 @@ export class OrdersService {
         // names are printed under the item, so they are not double-counted.
         price: unitPriceInclusive,
         taxRatePercent,
+        // Active recipe version for this item's stock ingredient, looked up
+        // once per order (batched); null when there is none.
+        recipeVersion: menuItem.stockIngredientId
+          ? (recipeVersionByStockIng.get(menuItem.stockIngredientId) ?? null)
+          : null,
       },
       selectedModifiers,
       priced,
+      // Per-diner assignment (#203), passed through for persistence.
+      // Trimmed here so whitespace-only notes store as null.
+      seat: {
+        seatNumber: cartItem.seatNumber ?? null,
+        allergyNote: cartItem.allergyNote?.trim() || null,
+      },
+      weighted,
+      course,
+      comboSelections,
     };
+  }
+
+  // Combo definitions for the combo items in a cart, fetched once per
+  // order (like recipe versions) so buildLine stays pure. Keyed by the
+  // combo menu item id; each entry is a pickable component.
+  private async comboComponentsFor(
+    branchId: string,
+    menuItemById: Map<string, { id: string; isCombo: boolean }>,
+  ): Promise<
+    Map<string, { componentItemId: string; name: string; available: boolean }[]>
+  > {
+    const comboIds = [...menuItemById.values()]
+      .filter((m) => m.isCombo)
+      .map((m) => m.id);
+    if (comboIds.length === 0) return new Map();
+    const rows = await this.prisma.comboComponent.findMany({
+      where: { comboItemId: { in: comboIds }, comboItem: { branchId } },
+      include: {
+        componentItem: {
+          select: { name: true, isActive: true, pausedUntil: true },
+        },
+      },
+    });
+    const now = new Date();
+    const map = new Map<
+      string,
+      { componentItemId: string; name: string; available: boolean }[]
+    >();
+    for (const r of rows) {
+      const c = r.componentItem;
+      const list = map.get(r.comboItemId) ?? [];
+      list.push({
+        componentItemId: r.componentItemId,
+        name: c.name,
+        // Same availability rule as top-level items (item-availability).
+        available: c.isActive && !(c.pausedUntil && c.pausedUntil > now),
+      });
+      map.set(r.comboItemId, list);
+    }
+    return map;
+  }
+
+  // Freeze each pick's leaf expansion (one unit of the picked component)
+  // onto its snapshot row at sale time. Checkout deduction and refund
+  // restore read stock from this frozen expansion, so editing a nested
+  // combo's definition after the sale cannot change what that sale
+  // consumed or what a return restores. Nested fixed combos expand
+  // recursively (cycle-guarded); nested choice combos stay leaves, as in
+  // the stock planner — picks exist only at the top level a buyer ordered.
+  private async attachFrozenComboExpansions(
+    branchId: string,
+    lines: {
+      comboSelections?:
+        | {
+            componentItemId: string;
+            quantity: number;
+            expandedComponents?: { menuItemId: string; quantity: number }[];
+          }[]
+        | null;
+    }[],
+  ) {
+    const pickIds = [
+      ...new Set(
+        lines.flatMap((l) =>
+          (l.comboSelections ?? []).map((s) => s.componentItemId),
+        ),
+      ),
+    ];
+    if (!pickIds.length) return;
+    const itemById = new Map<
+      string,
+      { isCombo: boolean; comboMaxSelect: number }
+    >();
+    const compsByCombo = new Map<
+      string,
+      { componentItemId: string; quantity: number }[]
+    >();
+    const seen = new Set<string>();
+    let frontier = pickIds;
+    while (frontier.length) {
+      const fresh = frontier.filter((id) => !seen.has(id));
+      if (!fresh.length) break;
+      fresh.forEach((id) => seen.add(id));
+      const items = await this.prisma.menuItem.findMany({
+        where: { id: { in: fresh }, branchId },
+        select: { id: true, isCombo: true, comboMaxSelect: true },
+      });
+      const fixedIds: string[] = [];
+      for (const m of items) {
+        itemById.set(m.id, m);
+        if (m.isCombo && !(m.comboMaxSelect > 0)) fixedIds.push(m.id);
+      }
+      if (!fixedIds.length) break;
+      const rows = await this.prisma.comboComponent.findMany({
+        where: { comboItemId: { in: fixedIds }, comboItem: { branchId } },
+        select: {
+          comboItemId: true,
+          componentItemId: true,
+          quantity: true,
+        },
+      });
+      for (const r of rows) {
+        const list = compsByCombo.get(r.comboItemId) ?? [];
+        list.push({
+          componentItemId: r.componentItemId,
+          quantity: Number(r.quantity),
+        });
+        compsByCombo.set(r.comboItemId, list);
+      }
+      frontier = rows.map((r) => r.componentItemId);
+    }
+    const expandUnit = (
+      id: string,
+      seenPath: ReadonlySet<string>,
+    ): { menuItemId: string; quantity: number }[] => {
+      const it = itemById.get(id);
+      if (it?.isCombo && !(it.comboMaxSelect > 0) && !seenPath.has(id)) {
+        const comps = compsByCombo.get(id) ?? [];
+        if (comps.length) {
+          const next = new Set(seenPath).add(id);
+          const agg = new Map<string, number>();
+          for (const c of comps) {
+            for (const leaf of expandUnit(c.componentItemId, next)) {
+              agg.set(
+                leaf.menuItemId,
+                (agg.get(leaf.menuItemId) ?? 0) + leaf.quantity * c.quantity,
+              );
+            }
+          }
+          return [...agg.entries()].map(([menuItemId, quantity]) => ({
+            menuItemId,
+            quantity,
+          }));
+        }
+      }
+      return [{ menuItemId: id, quantity: 1 }];
+    };
+    const cache = new Map<string, { menuItemId: string; quantity: number }[]>();
+    for (const line of lines) {
+      for (const s of line.comboSelections ?? []) {
+        let frozen = cache.get(s.componentItemId);
+        if (!frozen) {
+          frozen = expandUnit(s.componentItemId, new Set());
+          cache.set(s.componentItemId, frozen);
+        }
+        s.expandedComponents = frozen;
+      }
+    }
   }
 
   // Next number for today: highest existing sequence + 1, not a row count. A
@@ -3167,14 +4162,19 @@ export class OrdersService {
       },
       include: { items: true },
     });
+    if (due.length === 0) return 0;
+    const branches = await this.prisma.branch.findMany({
+      where: { id: { in: [...new Set(due.map((o) => o.branchId))] } },
+      select: { id: true, ticketMode: true },
+    });
+    const ticketModeByBranch = new Map(
+      branches.map((b) => [b.id, b.ticketMode]),
+    );
     for (const order of due) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: order.branchId },
-        select: { ticketMode: true },
-      });
-      // BILL_ONLY branches have no kitchen to release to for counter-service
-      // (staff POS) orders — skip them so they don't get re-processed.
-      if (branch?.ticketMode === 'BILL_ONLY' && order.channel === 'STAFF') {
+      const branch = { ticketMode: ticketModeByBranch.get(order.branchId) };
+      // BILL_ONLY (counter-only) branches have no kitchen to release to, for
+      // every channel — skip them so they don't get re-processed.
+      if (branch?.ticketMode === 'BILL_ONLY') {
         // Clear scheduledFor so this order isn't re-evaluated every run.
         await this.prisma.order.update({
           where: { id: order.id },
@@ -3214,20 +4214,16 @@ export class OrdersService {
     tx: Prisma.TransactionClient,
     orderId: string,
     branchId: string,
-    orderItems: { id: string; menuItemId: string }[],
+    orderItems: KotPlanItem[],
   ): Promise<boolean> {
-    // Branches that do not run a Kitchen Display opt out of kitchen tickets
-    // for counter-service (staff POS) orders: those are bills only. QR, kiosk
-    // and online orders still reach the kitchen so food gets prepared.
+    // Counter-only (BILL_ONLY) branches have no kitchen at all: no channel —
+    // staff, QR, kiosk or online — generates kitchen tickets there. Orders
+    // are bills only, end to end.
     const branch = await tx.branch.findUnique({
       where: { id: branchId },
       select: { ticketMode: true },
     });
-    const order = await tx.order.findUnique({
-      where: { id: orderId },
-      select: { channel: true },
-    });
-    if (branch?.ticketMode === 'BILL_ONLY' && order?.channel === 'STAFF') {
+    if (branch?.ticketMode === 'BILL_ONLY') {
       return false;
     }
     const stationLookup = await tx.menuItem.findMany({
@@ -3237,31 +4233,37 @@ export class OrdersService {
     const stationByMenuItem = new Map(
       stationLookup.map((m) => [m.id, m.stationId]),
     );
-
-    const itemsByStation = new Map<string | null, typeof orderItems>();
-    for (const item of orderItems) {
-      const stationId = stationByMenuItem.get(item.menuItemId) ?? null;
-      const bucket = itemsByStation.get(stationId) ?? [];
-      bucket.push(item);
-      itemsByStation.set(stationId, bucket);
-    }
+    const courses = await tx.branchCourse.findMany({
+      where: { branchId },
+      select: { id: true, name: true, sortOrder: true },
+    });
+    const groups = planKotGroups(orderItems, stationByMenuItem, courses);
 
     // Start after any KOTs this order already has — addItems() can call this
     // a second time for a later round, and ticket numbers must stay unique
     // per order for kitchen staff to tell rounds apart.
     let ticketSeq = (await tx.kot.count({ where: { orderId } })) + 1;
-    for (const [stationId, items] of itemsByStation) {
+    for (const group of groups) {
       const kot = await tx.kot.create({
         data: {
           orderId,
-          stationId: stationId ?? undefined,
+          stationId: group.stationId ?? undefined,
+          courseId: group.courseId ?? undefined,
+          courseNameSnapshot: group.courseNameSnapshot ?? undefined,
+          // Later courses wait until fired (existing #236 hold/fire flow).
+          ...(group.held
+            ? { status: 'HELD' as const, heldAt: new Date() }
+            : {}),
           ticketNumber: `${orderId.slice(-6)}-${ticketSeq++}`,
-          items: { create: items.map((item) => ({ orderItemId: item.id })) },
+          items: {
+            create: group.items.map((item) => ({ orderItemId: item.id })),
+          },
         },
       });
       this.realtime.emitToBranch(branchId, 'kot.created', {
         id: kot.id,
-        stationId,
+        stationId: group.stationId,
+        courseId: group.courseId,
       });
     }
     return true;
@@ -3299,7 +4301,19 @@ export class OrdersService {
     });
     if (!kot) throw new NotFoundException('KOT not found');
     if (kot.status === target) return kot;
-    if (!canTransitionKot(kot.status, target)) {
+    // Fast kitchen flow (branch opt-in): a NEW ticket may jump straight to
+    // PREPARING ("Start cooking") instead of ACCEPTED first. Everywhere else
+    // the shared state machine still applies unchanged.
+    const fastJump =
+      target === 'PREPARING' &&
+      (kot.status === 'NEW' || kot.status === 'HELD') &&
+      (
+        await this.prisma.branch.findUnique({
+          where: { id: branchId },
+          select: { kdsFastFlow: true },
+        })
+      )?.kdsFastFlow === true;
+    if (!fastJump && !canTransitionKot(kot.status, target)) {
       throw new ConflictException(
         `This ticket is ${kot.status.toLowerCase()} - it cannot move to ${target.toLowerCase()}. Refresh to see its current state.`,
       );
@@ -3307,6 +4321,7 @@ export class OrdersService {
 
     const now = new Date();
     const stamps: Prisma.KotUpdateManyMutationInput = {};
+    if (target === 'HELD') stamps.heldAt = now;
     if (target === 'ACCEPTED') stamps.acceptedAt = now;
     if (target === 'READY') stamps.readyAt = now;
     if (target === 'SERVED') stamps.servedAt = now;
@@ -3325,10 +4340,14 @@ export class OrdersService {
           'This ticket was just updated by someone else - refresh to see its current state',
         );
       }
-      await tx.kotItem.updateMany({
-        where: { kotId },
-        data: { status: target },
-      });
+      // KotItems have no HELD status: they stay NEW while the ticket waits on
+      // hold and advance when it is fired.
+      if (target !== 'HELD') {
+        await tx.kotItem.updateMany({
+          where: { kotId },
+          data: { status: target },
+        });
+      }
       return tx.kot.findUniqueOrThrow({ where: { id: kotId } });
     });
 

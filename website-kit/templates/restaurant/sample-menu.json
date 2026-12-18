@@ -1,0 +1,154 @@
+{
+  "_comment": "Example menu for the Saffron Table template. Replace names, prices and photos with the real restaurant's. Run: node ../../scripts/seed-menu.mjs sample-menu.json --image-base https://YOUR-SITE",
+  "categories": [
+    {
+      "name": "Tandoor & Starters",
+      "items": [
+        {
+          "name": "Chicken Tikka",
+          "price": 280,
+          "isVeg": false,
+          "description": "Charred, spice-marinated chicken pieces from the tandoor.",
+          "image": "/images/menu/chicken-tikka.webp"
+        },
+        {
+          "name": "Chicken BBQ",
+          "price": 260,
+          "isVeg": false,
+          "description": "Smoky grilled chicken served with onions and lemon.",
+          "image": "/images/menu/chicken-bbq.webp"
+        },
+        {
+          "name": "Fish Fry",
+          "price": 300,
+          "isVeg": false,
+          "description": "Crisp, spice-rubbed fish fry served with onion and lemon.",
+          "image": "/images/menu/fish-fry.webp"
+        }
+      ]
+    },
+    {
+      "name": "Curries",
+      "items": [
+        {
+          "name": "Butter Chicken",
+          "price": 320,
+          "isVeg": false,
+          "description": "Tender chicken in a rich, creamy tomato-butter gravy.",
+          "image": "/images/menu/butter-chicken.webp"
+        },
+        {
+          "name": "Chicken Masala",
+          "price": 300,
+          "isVeg": false,
+          "description": "Chicken simmered in a thick, spiced onion-tomato masala.",
+          "image": "/images/menu/chicken-masala.webp"
+        },
+        {
+          "name": "Chicken Curry",
+          "price": 280,
+          "isVeg": false,
+          "description": "Homestyle chicken curry on the bone with warm spices.",
+          "image": "/images/menu/chicken-curry.webp"
+        },
+        {
+          "name": "Kadai Chicken",
+          "price": 310,
+          "isVeg": false,
+          "description": "Chicken tossed with peppers and freshly ground kadai spices.",
+          "image": "/images/menu/kadai-chicken.webp"
+        },
+        {
+          "name": "Mutton Masala",
+          "price": 420,
+          "isVeg": false,
+          "description": "Slow-cooked goat mutton in a deep, robust masala.",
+          "image": "/images/menu/mutton-masala.webp"
+        },
+        {
+          "name": "Paneer Butter Masala",
+          "price": 260,
+          "isVeg": true,
+          "description": "Soft paneer cubes in a velvety tomato-butter gravy.",
+          "image": "/images/menu/paneer-butter-masala.webp"
+        },
+        {
+          "name": "Dal Makhani",
+          "price": 200,
+          "isVeg": true,
+          "description": "Slow-cooked black lentils finished with cream and butter.",
+          "image": "/images/menu/dal-makhani.webp"
+        },
+        {
+          "name": "Mix Veg",
+          "price": 190,
+          "isVeg": true,
+          "description": "Seasonal vegetables cooked in a mildly spiced masala.",
+          "image": "/images/menu/mix-veg.webp"
+        }
+      ]
+    },
+    {
+      "name": "Rice & Noodles",
+      "items": [
+        {
+          "name": "Veg Fried Rice",
+          "price": 160,
+          "isVeg": true,
+          "description": "Wok-tossed rice with fresh vegetables and spring onion.",
+          "image": "/images/menu/veg-fried-rice.webp"
+        },
+        {
+          "name": "Chicken Fried Rice",
+          "price": 200,
+          "isVeg": false,
+          "description": "Wok-tossed rice with chicken, egg and spring onion.",
+          "image": "/images/menu/chicken-fried-rice.webp"
+        },
+        {
+          "name": "Chicken Chowmin",
+          "price": 180,
+          "isVeg": false,
+          "description": "Stir-fried noodles with chicken strips and crisp vegetables.",
+          "image": "/images/menu/chicken-chowmin.webp"
+        }
+      ]
+    },
+    {
+      "name": "Breads",
+      "items": [
+        {
+          "name": "Paratha",
+          "price": 40,
+          "isVeg": true
+        }
+      ]
+    },
+    {
+      "name": "Desserts",
+      "items": [
+        {
+          "name": "Gulab Jamun",
+          "price": 90,
+          "isVeg": true,
+          "description": "Soft milk dumplings soaked in warm sugar syrup.",
+          "image": "/images/menu/gulab-jamun.webp"
+        },
+        {
+          "name": "Fruit Custard",
+          "price": 110,
+          "isVeg": true,
+          "description": "Chilled creamy custard with fruit and pomegranate.",
+          "image": "/images/menu/fruit-custard.webp"
+        },
+        {
+          "name": "Ice Cream",
+          "price": 100,
+          "isVeg": true,
+          "description": "Creamy scoops finished with a chocolate drizzle.",
+          "image": "/images/menu/ice-cream.webp"
+        }
+      ]
+    }
+  ]
+}

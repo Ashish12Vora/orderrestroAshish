@@ -31,6 +31,10 @@ export class SupplierQuotationsService {
         items: { include: { ingredient: true } },
       },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 quotations (with items): every quote round adds rows
+      // forever, so the branch-wide list needs the same cap as the other
+      // history lists.
+      take: 500,
     });
   }
 

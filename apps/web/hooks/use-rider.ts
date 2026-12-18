@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n/context";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { isNetworkError, outbox } from "@/lib/outbox";
+import { isQueueableError, outbox } from "@/lib/outbox";
 
 export type RiderStatus = "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "FAILED";
 
@@ -71,7 +71,7 @@ export function useRiderActions() {
           return await api.patch<RiderCard>(path, body, { signal: AbortSignal.timeout(15_000) });
         } catch (e) {
           // No connection: keep the update on the phone and send it when the server is back.
-          if (!isNetworkError(e)) throw e;
+          if (!isQueueableError(e)) throw e;
           const saved = outbox.add({ method: "PATCH", path, body, label: t("Delivery {value}", { value: fmt.code(v.status) }) });
           if (!saved) throw new Error(t("This phone could not save the update (storage full). Free some space and try again."));
           return null;

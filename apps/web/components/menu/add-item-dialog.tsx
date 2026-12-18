@@ -23,13 +23,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { ItemOptionsEditor, problemWithDrafts, saveOptionDrafts, type GroupDraft } from "@/components/menu/item-options-editor";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  useCourses,
   useCreateMenuItem,
   useStations,
   useUploadItemImage,
   type MenuCategory,
+  SPICE_LEVELS,
+  type SpiceLevel,
 } from "@/hooks/use-menu";
 import { useDisplaySettings } from "@/hooks/use-settings";
 import { ApiError } from "@/lib/api";
@@ -44,12 +48,26 @@ export function AddItemDialog({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState<string>("");
   const [stationId, setStationId] = useState<string>("");
+  const [defaultCourseId, setDefaultCourseId] = useState<string>("");
   const [price, setPrice] = useState("");
   const [halfPrice, setHalfPrice] = useState("");
+  const [soldByWeight, setSoldByWeight] = useState(false);
+  const [weightPricePerKg, setWeightPricePerKg] = useState("");
   const [taxRatePercent, setTaxRatePercent] = useState("5");
+  const [prepTimeMinutes, setPrepTimeMinutes] = useState("");
+  const [calories, setCalories] = useState("");
+  const [costPrice, setCostPrice] = useState("");
   const [isVeg, setIsVeg] = useState(true);
+  const [isVegan, setIsVegan] = useState(false);
+  const [isJain, setIsJain] = useState(false);
+  const [isHalal, setIsHalal] = useState(false);
+  const [isGlutenFree, setIsGlutenFree] = useState(false);
+  const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>("NONE");
+  const [sku, setSku] = useState("");
+  const [barcode, setBarcode] = useState("");
   const [optionDrafts, setOptionDrafts] = useState<GroupDraft[]>([]);
   const [savingOptions, setSavingOptions] = useState(false);
   const queryClient = useQueryClient();
@@ -58,6 +76,7 @@ export function AddItemDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: stations } = useStations(branchId);
+  const { data: courses } = useCourses(branchId);
   const { data: settings } = useDisplaySettings(branchId);
   const createItem = useCreateMenuItem(branchId);
   const uploadImage = useUploadItemImage();
@@ -66,11 +85,26 @@ export function AddItemDialog({
 
   const reset = () => {
     setName("");
+    setDescription("");
     setCategoryId("");
     setStationId("");
+    setDefaultCourseId("");
     setPrice("");
+    setHalfPrice("");
+    setSoldByWeight(false);
+    setWeightPricePerKg("");
     setTaxRatePercent("5");
+    setPrepTimeMinutes("");
+    setCalories("");
+    setCostPrice("");
     setIsVeg(true);
+    setIsVegan(false);
+    setIsJain(false);
+    setIsHalal(false);
+    setIsGlutenFree(false);
+    setSpiceLevel("NONE");
+    setSku("");
+    setBarcode("");
     setOptionDrafts([]);
     setImageUrl(undefined);
     setImagePreview(undefined);
@@ -118,17 +152,26 @@ export function AddItemDialog({
     createItem.mutate(
       {
         name,
+        description: description.trim() === "" ? undefined : description.trim(),
         categoryId,
         stationId: stationId || undefined,
+        defaultCourseId: defaultCourseId || null,
         price: Number(price),
-        halfPrice: halfPrice.trim() === "" ? undefined : Number(halfPrice),
+        halfPrice: soldByWeight || halfPrice.trim() === "" ? undefined : Number(halfPrice),
+        soldByWeight,
+        weightPricePerKg: soldByWeight ? Number(weightPricePerKg) : undefined,
         taxRatePercent: Number(taxRatePercent),
+        prepTimeMinutes: prepTimeMinutes.trim() === "" ? undefined : Number(prepTimeMinutes),
+        calories: calories.trim() === "" ? undefined : Number(calories),
+        costPrice: costPrice.trim() === "" ? undefined : Number(costPrice),
+        sku: sku.trim() === "" ? undefined : sku.trim(),
+        barcode: barcode.trim() === "" ? undefined : barcode.trim(),
         isVeg,
-        isVegan: false,
-        isJain: false,
-        isHalal: false,
-        isGlutenFree: false,
-        spiceLevel: "NONE",
+        isVegan,
+        isJain,
+        isHalal,
+        isGlutenFree,
+        spiceLevel,
         allergens: [],
         isActive: true,
         modifierGroupIds,
@@ -224,6 +267,18 @@ export function AddItemDialog({
             </div>
 
             <div className="flex flex-col gap-2">
+              <Label htmlFor="item-description">{t("Description")}</Label>
+              <Textarea
+                id="item-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={t("Optional")}
+                rows={3}
+                className="rounded-xl"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
               <Label>{t("Category")}</Label>
               <Select value={categoryId} onValueChange={(v) => setCategoryId(v ?? "")}>
                 <SelectTrigger className="rounded-xl">
@@ -269,6 +324,74 @@ export function AddItemDialog({
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="prep-time">{t("Prep time (minutes)")}</Label>
+                <Input
+                  id="prep-time"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={prepTimeMinutes}
+                  onChange={(e) => setPrepTimeMinutes(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="calories">{t("Calories")}</Label>
+                <Input
+                  id="calories"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="sku">{t("SKU")}</Label>
+                <Input
+                  id="sku"
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="barcode">{t("Barcode")}</Label>
+                <Input
+                  id="barcode"
+                  type="text"
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
+                  placeholder={t("Optional")}
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="cost-price">{t("Cost price")}</Label>
+              <Input
+                id="cost-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder={t("Optional")}
+                className="rounded-xl"
+              />
+            </div>
+
             <div className="flex flex-col gap-2">
               <Label htmlFor="add-half">{t("Half portion price (optional)")}</Label>
               <Input
@@ -287,6 +410,33 @@ export function AddItemDialog({
             </div>
 
             <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+                <Label htmlFor="add-by-weight" className="cursor-pointer font-medium">
+                  {t("Sold by weight")}
+                </Label>
+                <Switch id="add-by-weight" checked={soldByWeight} onCheckedChange={setSoldByWeight} />
+              </div>
+              {soldByWeight && (
+                <>
+                  <Label htmlFor="add-per-kg">{t("Price per kg")}</Label>
+                  <Input
+                    id="add-per-kg"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={weightPricePerKg}
+                    onChange={(e) => setWeightPricePerKg(e.target.value)}
+                    required
+                    className="rounded-xl"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("Weighed items are priced by weight at the till; they cannot have portions or be combos.")}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
               <Label>{t("Kitchen station")}</Label>
               <Select value={stationId} onValueChange={(v) => setStationId(v ?? "")}>
                 <SelectTrigger className="rounded-xl">
@@ -302,11 +452,71 @@ export function AddItemDialog({
               </Select>
             </div>
 
+            <div className="flex flex-col gap-2">
+              <Label>{t("Default course")}</Label>
+              <Select value={defaultCourseId} onValueChange={(v) => setDefaultCourseId(v ?? "")}>
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue placeholder={t("No course")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(courses ?? []).filter((c) => c.isActive).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>{t("Spice level")}</Label>
+              <Select value={spiceLevel} onValueChange={(v) => setSpiceLevel((v ?? "NONE") as SpiceLevel)}>
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPICE_LEVELS.map((level) => (
+                    <SelectItem key={level.value} value={level.value}>
+                      {t(level.label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
               <Label htmlFor="is-veg" className="cursor-pointer font-medium">
                 {t("Vegetarian")}
               </Label>
               <Switch id="is-veg" checked={isVeg} onCheckedChange={setIsVeg} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-vegan" className="cursor-pointer font-medium">
+                {t("Vegan")}
+              </Label>
+              <Switch id="is-vegan" checked={isVegan} onCheckedChange={setIsVegan} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-jain" className="cursor-pointer font-medium">
+                {t("Jain")}
+              </Label>
+              <Switch id="is-jain" checked={isJain} onCheckedChange={setIsJain} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-halal" className="cursor-pointer font-medium">
+                {t("Halal")}
+              </Label>
+              <Switch id="is-halal" checked={isHalal} onCheckedChange={setIsHalal} />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3.5 py-2.5">
+              <Label htmlFor="is-gluten-free" className="cursor-pointer font-medium">
+                {t("Gluten-free")}
+              </Label>
+              <Switch id="is-gluten-free" checked={isGlutenFree} onCheckedChange={setIsGlutenFree} />
             </div>
 
             <ItemOptionsEditor branchId={branchId} drafts={optionDrafts} setDrafts={setOptionDrafts} />

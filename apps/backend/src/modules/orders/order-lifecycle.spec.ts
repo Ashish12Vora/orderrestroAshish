@@ -1,5 +1,6 @@
 import {
   canTransitionKot,
+  KOT_HOLD_STATUS,
   KOT_NEXT_STATUS,
   KOT_STARTED_STATUSES,
   KOT_TERMINAL_STATUSES,
@@ -10,6 +11,7 @@ import {
 
 const ALL: KotStatusDto[] = [
   'NEW',
+  'HELD',
   'ACCEPTED',
   'PREPARING',
   'READY',
@@ -30,6 +32,20 @@ describe('kitchen ticket state machine', () => {
       path.push(next);
     }
     expect(path).toEqual(['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'SERVED']);
+  });
+
+  it('the default advance flow never routes through HELD', () => {
+    // Course pacing must not change behaviour for restaurants that do not
+    // use it: a NEW ticket still advances straight to ACCEPTED.
+    expect(KOT_NEXT_STATUS.NEW).toBe('ACCEPTED');
+    expect(KOT_NEXT_STATUS.HELD).toBe('ACCEPTED');
+    expect(canTransitionKot('NEW', 'ACCEPTED')).toBe(true);
+    // Holding is a separate, explicit action, not the default step.
+    expect(KOT_HOLD_STATUS.NEW).toBe('HELD');
+    expect(KOT_HOLD_STATUS.ACCEPTED).toBeUndefined();
+    expect(KOT_HOLD_STATUS.PREPARING).toBeUndefined();
+    expect(canTransitionKot('NEW', 'HELD')).toBe(true);
+    expect(canTransitionKot('HELD', 'ACCEPTED')).toBe(true);
   });
 
   it('never skips a step or goes backwards', () => {

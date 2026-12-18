@@ -1,0 +1,14 @@
+# Runs the website. OrderRestro runs separately (its own compose project / .deb).
+# Put the secrets in .env (copy .env.example). Never commit .env.
+services:
+  website:
+    build:
+      context: .
+      args:
+        SITE_URL: ${SITE_URL:?set SITE_URL in .env}
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000" # put Caddy / Cloudflare Tunnel in front for HTTPS
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

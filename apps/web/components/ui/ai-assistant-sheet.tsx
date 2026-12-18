@@ -17,6 +17,7 @@ import { Confirmation } from "@/components/ui/confirmation";
 import { Reasoning } from "@/components/ui/reasoning";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useI18n } from "@/lib/i18n/context";
 
 interface ChatItem {
   id: string;
@@ -44,6 +45,7 @@ export function AiAssistantSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [input, setInput] = React.useState("");
   const [isTyping, setIsTyping] = React.useState(false);
   const [messages, setMessages] = React.useState<ChatItem[]>([
@@ -167,7 +169,8 @@ export function AiAssistantSheet({
               href="/ask"
               onClick={() => onOpenChange(false)}
               className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground active:scale-95 transition-transform"
-              title="Open full dedicated page"
+              title={t("Open full dedicated page")}
+              aria-label={t("Open full dedicated page")}
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </Link>
@@ -176,7 +179,8 @@ export function AiAssistantSheet({
               size="icon"
               onClick={clearChat}
               className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground active:scale-95 transition-transform"
-              title="Clear conversation"
+              title={t("Clear conversation")}
+              aria-label={t("Clear conversation")}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>

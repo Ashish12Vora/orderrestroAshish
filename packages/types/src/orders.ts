@@ -13,6 +13,9 @@ export type OrderTypeDto = z.infer<typeof orderTypeSchema>;
 
 export const kotStatusSchema = z.enum([
   "NEW",
+  // Held: accepted by the system but withheld from the kitchen until fired.
+  // Used for course pacing; an explicit action, not part of the normal flow.
+  "HELD",
   "ACCEPTED",
   "PREPARING",
   "READY",
@@ -40,6 +43,14 @@ export const cartItemModifierSchema = z.object({
   modifierId: z.string(),
 });
 
+// Quantity picks on a CHOICE combo line (component menu item id + how many
+// of the combo's total picks it accounts for). Server validates membership
+// and the min/max total; the combo price itself never comes from the client.
+export const comboSelectionSchema = z.object({
+  componentItemId: z.string().min(1),
+  quantity: z.number().int().positive().max(999),
+});
+
 export const cartItemSchema = z.object({
   menuItemId: z.string(),
   quantity: z.number().int().positive(),
@@ -50,6 +61,27 @@ export const cartItemSchema = z.object({
   portion: z.enum(["HALF", "FULL", "CUSTOM"]).optional(),
   customPrice: z.number().nonnegative().max(1_000_000).optional(),
   customLabel: z.string().trim().max(40).optional(),
+  // Per-diner assignment (#203, staff POS only): seat number and a
+  // staff-entered allergy/dietary note for that diner. Free text entered
+  // by staff — never inferred from menu allergen data.
+  seatNumber: z.number().int().positive().max(99).optional(),
+  allergyNote: z.string().trim().max(500).optional(),
+  // Weighed lines only (menu item soldByWeight): grams weighed for this
+  // line. Server validates presence/absence against the menu item and
+  // computes the charge; never accepted as a price from the client.
+  weightGrams: z.number().int().positive().max(1_000_000).optional(),
+  // Course assigned to this line (branch course id). Server validates it
+  // belongs to the branch and is active; omitted = the item's default
+  // course, if any.
+  courseId: z.string().optional(),
+  // Gross/tare capture for weighed lines: when grossWeightGrams is sent,
+  // the server derives net = gross - tare and checks it against
+  // weightGrams when both are sent.
+  grossWeightGrams: z.number().int().positive().max(1_000_000).optional(),
+  tareWeightGrams: z.number().int().nonnegative().max(1_000_000).optional(),
+  // Picks on a choice combo (see comboSelectionSchema). Only valid on
+  // combo items with comboMaxSelect > 0; server-validated.
+  comboSelections: z.array(comboSelectionSchema).max(50).optional(),
 });
 export type CartItemDto = z.infer<typeof cartItemSchema>;
 
@@ -66,7 +98,9 @@ export type DeliveryStatusDto = z.infer<typeof deliveryStatusSchema>;
 
 export const deliveryInfoSchema = z.object({
   address: z.string().trim().min(5).max(300),
-  pincode: z.string().trim().min(3).max(12),
+  // Optional on staff-created orders: many counters deliver by phone-call
+  // address alone. When given (and zones exist) it must hit an active zone.
+  pincode: z.string().trim().min(3).max(12).optional(),
   phone: z.string().trim().min(6).max(20),
   // Where the customer asked to be met: a shared GPS fix and/or a named place.
   lat: z.number().min(-90).max(90).optional(),
@@ -98,6 +132,12 @@ export const createOrderSchema = z.object({
   guestCount: z.number().int().positive().optional(),
   customerId: z.string().optional(),
   guestName: z.string().trim().min(1).max(60).optional(),
+  // Counter takeaway contact typed at the till (paired with guestName).
+  guestPhone: z.string().trim().min(6).max(20).optional(),
+  // The cashier explicitly removed the phone-identified customer from the
+  // cart: keep this order unlinked (no phone resolution/enrollment, no
+  // address save-back) while still sending the contact details as guest.
+  skipCustomerResolution: z.boolean().optional(),
   notes: z.string().optional(),
   // Required when type is DELIVERY (validated against the branch's zones).
   delivery: deliveryInfoSchema.optional(),
@@ -116,14 +156,21 @@ export type AddOrderItemsDto = z.infer<typeof addOrderItemsSchema>;
 // only way staff can tell whose order this is (shown on KDS/order lists).
 // Portions/custom prices are staff-only: the public menu never publishes
 // halfPrice, so a crafted HALF request would use an unpublished price point.
-export const publicCartItemSchema = cartItemSchema.omit({
-  portion: true,
-  customPrice: true,
-  customLabel: true,
-});
+export const publicCartItemSchema = cartItemSchema
+  .omit({
+    portion: true,
+    customPrice: true,
+    customLabel: true,
+  })
+  .extend({
+    menuItemId: z.string().min(1).max(64),
+    quantity: z.number().int().positive().max(20),
+    kitchenNote: z.string().trim().max(200).optional(),
+    modifierIds: z.array(z.string().min(1).max(64)).max(30).default([]),
+  });
 export const publicOrderSchema = z.object({
   guestName: z.string().trim().min(1, "Please enter your name").max(60),
-  items: z.array(publicCartItemSchema).min(1),
+  items: z.array(publicCartItemSchema).min(1).max(50),
   // How the guest will pay. Omitted = the older behaviour (no payment choice).
   payment: z.enum(["CASH", "ONLINE"]).optional(),
   // Made by the phone for this basket and reused on every retry, so a double tap or a dropped connection
@@ -148,6 +195,12 @@ export const kioskOrderSchema = z.object({
         menuItemId: z.string().min(1).max(64),
         quantity: z.number().int().positive().max(20),
         modifierIds: z.array(z.string().max(64)).max(30).default([]),
+        // Weighed lines only (mirrors cartItemSchema): grams for this line.
+        // The server validates against the menu item and computes the charge.
+        weightGrams: z.number().int().positive().max(1_000_000).optional(),
+        grossWeightGrams: z.number().int().positive().max(1_000_000).optional(),
+        tareWeightGrams: z.number().int().nonnegative().max(1_000_000).optional(),
+        comboSelections: z.array(comboSelectionSchema).max(50).optional(),
       }),
     )
     .min(1)
@@ -272,6 +325,22 @@ export const removeOrderItemSchema = z.object({
   reason: z.string().trim().min(1, "A reason is required").max(200),
 });
 export type RemoveOrderItemDto = z.infer<typeof removeOrderItemSchema>;
+
+// Move selected lines (or part of a line) from one open bill to another
+// existing open bill in the same branch. Weighed lines move whole only.
+export const transferOrderItemsSchema = z.object({
+  targetOrderId: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        itemId: z.string().min(1),
+        quantity: z.number().int().min(1).max(999),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+export type TransferOrderItemsDto = z.infer<typeof transferOrderItemsSchema>;
 
 export const cancelOrderSchema = z.object({
   reason: z.string().trim().min(1, "A reason is required").max(200),

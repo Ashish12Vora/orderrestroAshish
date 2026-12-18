@@ -17,6 +17,9 @@ export class GiftCardsService {
     return this.prisma.giftCard.findMany({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 cards: every issued card adds a row forever, so the
+      // branch-wide list needs the same cap as the other history lists.
+      take: 500,
     });
   }
 

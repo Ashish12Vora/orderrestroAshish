@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -34,7 +35,7 @@ export function SplitBillDialog({
   const { note, show, clear } = useStatusNote();
   const [move, setMove] = useState<Record<string, number>>({});
   // One key per attempt, renewed after success: a double tap splits once.
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => uuid());
   const lines = items.filter((i) => i.status !== "CANCELLED");
   const total = lines.reduce((n, l) => n + l.quantity, 0);
   const moving = Object.values(move).reduce((n, q) => n + q, 0);
@@ -48,7 +49,7 @@ export function SplitBillDialog({
       void qc.invalidateQueries({ queryKey: ["orders"] });
       void qc.invalidateQueries({ queryKey: ["tables"] });
       setMove({});
-      setKey(crypto.randomUUID());
+      setKey(uuid());
       onSplit(r.id, r.orderNumber);
     },
     onError: (e) => show("error", e instanceof ApiError ? e.message : t("Could not split the bill")),

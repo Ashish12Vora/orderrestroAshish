@@ -552,6 +552,9 @@ export default function PaymentGatewaysPage() {
               {catalog.data.providers.map((p) => (
                 <ProviderSetup key={p.key} p={p} country={country} open={openKey === p.key} onToggle={() => setOpenKey(openKey === p.key ? null : p.key)} />
               ))}
+              <p className="rounded-lg bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+                {t("These providers are in the catalog so you can see what exists in each country, but OrderRestro has no integration for them yet and they never take credentials: PayU, CCAvenue, BillDesk and PhonePe (India); PayPal, Braintree, Adyen, Worldpay, Checkout.com, Redsys and PAYCOMET (several countries); Alipay and WeChat Pay (China); GMO Payment Gateway (Japan); Moneris (Canada); Tyro (Australia); Conekta (Mexico); PayTR (Türkiye); HyperPay (Saudi Arabia); Toss Payments and PortOne (South Korea); T-Bank (Russia, off by default); Datatrans and Payrexx (Switzerland). China and South Korea therefore have no working gateway yet.")}
+              </p>
               <div>
                 <Button variant="outline" onClick={() => setCustomOpen(true)}>{t("Custom provider…")}</Button>
               </div>

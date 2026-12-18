@@ -14,6 +14,8 @@ import {
   customerAddressSchema,
   customerAddressUpdateSchema,
   customerSchema,
+  mergeCustomersSchema,
+  type MergeCustomersDto,
   type SessionUser,
 } from '@nodedr-restaurant/types';
 import { Auth } from '../../common/decorators/auth.decorator';
@@ -41,6 +43,37 @@ export class CustomersController {
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.customersService.list(branchId, search);
+  }
+
+  // Till lookup by phone number: normalized matching, customers with
+  // their saved addresses in one response. Declared before `:id`.
+  @Auth('customers.manage')
+  @Get('by-phone')
+  async byPhone(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('phone') phone: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.customersService.findByPhone(branchId, phone ?? '');
+  }
+
+  // Merge a duplicate profile into a surviving one (declared before
+  // `:id` routes so "merge" is never read as a customer id).
+  @Auth('customers.manage')
+  @Post('merge')
+  @UsePipes(new ZodValidationPipe(mergeCustomersSchema))
+  async merge(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.customersService.mergeCustomers(
+      branchId,
+      user.id,
+      body as MergeCustomersDto,
+    );
   }
 
   // Points balance, available rewards, referral code and recent point changes.

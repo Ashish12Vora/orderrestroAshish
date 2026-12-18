@@ -14,6 +14,9 @@ import { PublicKioskController } from './public-kiosk.controller';
 import { PublicKioskService } from './public-kiosk.service';
 import { PublicMenuController } from './public-menu.controller';
 import { PublicMenuService } from './public-menu.service';
+import { PublicReservationsController } from './public-reservations.controller';
+import { PublicReservationsService } from './public-reservations.service';
+import { ReservationsModule } from '../reservations/reservations.module';
 
 @Module({
   imports: [
@@ -24,18 +27,21 @@ import { PublicMenuService } from './public-menu.service';
     TablesModule,
     RatingsModule,
     BillShareModule,
+    ReservationsModule,
   ],
   controllers: [
     PublicMenuController,
     PublicKioskController,
     PublicBillController,
     PublicTrackController,
+    PublicReservationsController,
   ],
   providers: [
     PublicMenuService,
     PublicKioskService,
     PublicBillService,
     PublicTrackService,
+    PublicReservationsService,
   ],
 })
 export class PublicModule {}

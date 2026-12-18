@@ -4,9 +4,9 @@
 //   BILL_ONLY_E2E=1 DATABASE_URL=... JWT_SECRET=x npx jest --config ./test/jest-e2e.json bill-only-mode
 // Covers the concerns from maintainer review #187:
 //   1. the setting can actually be changed (permission check + audit)
-//   2. staff POS orders create no KOT; QR/kiosk/online orders still do
+//   2. counter-only (BILL_ONLY) orders create no KOT on ANY channel
 //   3. the full order lifecycle (cancel, checkout) works with zero KOTs
-//   4. a scheduled bill-only staff order is not re-released / re-notified
+//   4. a scheduled bill-only order is not re-released / re-notified
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
@@ -175,10 +175,10 @@ run('BILL_ONLY ticket mode (e2e)', () => {
     expect(JSON.stringify(audit)).toContain('settings.branch_updated');
   });
 
-  it('BILL_ONLY: online / QR / kiosk orders STILL reach the kitchen', async () => {
+  it('BILL_ONLY: online / QR / kiosk orders create NO kitchen ticket either (counter-only, all channels)', async () => {
     await setTicketMode('BILL_ONLY');
     const order = await newOrder('ONLINE');
-    expect((await kotsOf(order.id)).length).toBeGreaterThan(0);
+    expect(await kotsOf(order.id)).toEqual([]);
   });
 
   it('BILL_ONLY: a bill-only order can be cancelled with zero KOTs', async () => {

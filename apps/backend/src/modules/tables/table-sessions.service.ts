@@ -263,6 +263,94 @@ export class TableSessionsService {
     return { token, expiresAt: s.expiresAt };
   }
 
+  /**
+   * Seated-table scan join (printed table QR, no screens, no staff code):
+   * the guest scans the table's printed QR while the table is seated — a live
+   * session exists (staff opened it when seating) and no *other* device holds
+   * a pass yet. The issued grant is bound to this phone (hashed source IP,
+   * hashed user-agent, device id kept by the guest page), so a pass relayed
+   * elsewhere stops working; see assertGrant. First scan wins per table per
+   * visit; the pass dies with the session (payment/clear/expiry).
+   */
+  async joinByScan(
+    tableId: string,
+    source: string | undefined,
+    userAgent: string | undefined,
+    deviceId: string | undefined,
+  ) {
+    const s = await this.active(tableId);
+    if (!s)
+      throw new SessionError(
+        'This table is not open for ordering yet. Please ask the staff to open it.',
+        'TABLE_SESSION_EXPIRED',
+      );
+    const key = `scan|${s.id}|${source ?? 'unknown'}`;
+    const mine = sourceFails.get(key);
+    if (mine && mine.until > Date.now())
+      throw new SessionError(
+        'Too many attempts. Please ask the staff for help.',
+        'TABLE_SESSION_LOCKED',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    const device = (deviceId ?? '').trim().slice(0, 120);
+    const holders = await this.prisma.tableSessionGrant.findMany({
+      where: { sessionId: s.id },
+      select: { deviceId: true, ipHash: true, uaHash: true },
+    });
+    const uaHash = userAgent ? sha(userAgent) : null;
+    const ipHash = source ? sha(source) : null;
+    // When both sides carry a device id, the device decides: the same
+    // restaurant Wi-Fi + browser UA must not let a second phone inherit
+    // the first phone's pass. IP/UA is only the fallback for legacy
+    // grants/clients without device ids.
+    const already = holders.some((h) => {
+      if (device && h.deviceId) return h.deviceId === device;
+      return !!ipHash && h.ipHash === ipHash && !!uaHash && h.uaHash === uaHash;
+    });
+    if (holders.length > 0 && !already) {
+      // Another phone already holds this table's pass for this visit.
+      if (sourceFails.size > 5000) sourceFails.clear();
+      const fails = (mine && mine.until === 0 ? mine.fails : 0) + 1;
+      sourceFails.set(
+        key,
+        fails >= MAX_FAILS
+          ? { fails: 0, until: Date.now() + LOCK_MS }
+          : { fails, until: 0 },
+      );
+      throw new SessionError(
+        'Another guest is already ordering for this table. Please ask the staff.',
+        'TABLE_SESSION_LOCKED',
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (holders.length >= MAX_GRANTS_PER_SESSION) {
+      throw new SessionError(
+        'Too many phones have joined this table. Please ask the staff for help.',
+        'TABLE_SESSION_LOCKED',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    sourceFails.delete(key);
+    const token = randomBytes(32).toString('base64url');
+    await this.prisma.tableSessionGrant.create({
+      data: {
+        sessionId: s.id,
+        tokenHash: sha(token),
+        ipHash,
+        uaHash,
+        ...(device ? { deviceId: device } : {}),
+      },
+    });
+    await this.audit.record({
+      userId: null,
+      action: 'table_session.joined',
+      entity: 'Table',
+      entityId: tableId,
+      metadata: { sessionId: s.id, via: 'scan' },
+    });
+    return { token, expiresAt: s.expiresAt };
+  }
+
   /** Called when a table is cleared (bill paid, table set free): the next guests need a fresh code. */
   async closeForTable(tableId: string, reason = 'Table cleared') {
     await this.prisma.tableSession.updateMany({
@@ -385,12 +473,15 @@ export class TableSessionsService {
         orderBy: { openedAt: 'desc' },
         take: 3,
       });
+      // The open-order check was re-run per existing session (same query up
+      // to 3x); compute it once, and only when an expired session needs it.
+      let openOrders: number | null = null;
       for (const s of existing) {
-        if (
-          s.expiresAt > new Date() ||
-          (await tx.order.count({ where: { tableId, status: 'OPEN' } })) > 0
-        )
-          return { session: s, created: false };
+        if (s.expiresAt > new Date()) return { session: s, created: false };
+        openOrders ??= await tx.order.count({
+          where: { tableId, status: 'OPEN' },
+        });
+        if (openOrders > 0) return { session: s, created: false };
       }
       await tx.tableSession.updateMany({
         where: { tableId, status: 'ACTIVE' },
@@ -507,8 +598,16 @@ export class TableSessionsService {
     return { token, expiresAt: s.expiresAt };
   }
 
-  /** Orders and requests must carry the grant. Throws the error the guest's page knows how to explain. */
-  async assertGrant(tableId: string, token: string | undefined) {
+  /**
+   * Orders and requests must carry the grant. Throws the error the guest's page knows how to explain.
+   * Scan-issued grants are device-bound: presenting one from a different IP/device/user-agent
+   * than it was issued to is treated as "no pass" — the guest simply re-scans at the table.
+   */
+  async assertGrant(
+    tableId: string,
+    token: string | undefined,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
+  ) {
     if (!token)
       throw new SessionError(
         'To order from your table, enter the table code the staff gave you.',
@@ -524,6 +623,30 @@ export class TableSessionsService {
         'To order from your table, enter the table code the staff gave you.',
         'TABLE_SESSION_REQUIRED',
       );
+    // Device binding (scan-issued grants only): the presenting phone must be
+    // the one the pass was issued to. IP alone is not required to match
+    // exactly (restaurant Wi-Fi roams/CGNAT), so device id or UA+IP decides;
+    // a mismatch reads as "no pass" and the guest just re-scans at the table.
+    if (grant && (grant.deviceId || grant.ipHash)) {
+      const device = (source?.deviceId ?? '').trim().slice(0, 120);
+      const sameDevice =
+        !!grant.deviceId && !!device && grant.deviceId === device;
+      const sameBrowser =
+        !!grant.ipHash &&
+        !!source?.ip &&
+        grant.ipHash === sha(source.ip) &&
+        !!grant.uaHash &&
+        !!source.userAgent &&
+        grant.uaHash === sha(source.userAgent);
+      // A device-bound grant presented with a device id must match that
+      // device — same Wi-Fi + UA from another phone is not enough.
+      const deviceBound = !!grant.deviceId && !!device;
+      if (deviceBound ? !sameDevice : !sameBrowser)
+        throw new SessionError(
+          'This pass belongs to another phone. Please scan the table QR again.',
+          'TABLE_SESSION_REQUIRED',
+        );
+    }
     if (!(await this.isLive(s)))
       throw new SessionError(
         'Your table session has ended. Please ask the staff for a new table code.',

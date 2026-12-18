@@ -1,0 +1,52 @@
+name: pr-safety
+
+# Automatic, rule-based checks on every pull request. No AI involved.
+#   * dependency-review: fails the PR when it adds a dependency with a known
+#     vulnerability or a disallowed licence, and lists every package added.
+#   * sensitive-paths: flags PRs from anyone but the maintainer that touch the
+#     files that can ship code to customers or run with secrets. It only warns
+#     and writes a summary; the maintainer decides.
+# Runs on `pull_request` with a read-only token, so a fork PR cannot use secrets.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-safety-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # actions/dependency-review-action v5.0.1, pinned to a commit
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+        with:
+          fail-on-severity: high
+
+  sensitive-paths:
+    if: github.actor != 'Raktim94' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: List sensitive files this PR changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -u
+          hits=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -E '^(\.github/|updater/|install\.sh$|docker-compose\.yml$|packaging/|windows/msix/|scripts/|casaos/|apps/backend/prisma/migrations/)|(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|Dockerfile[^/]*)$' || true)
+          if [ -n "$hits" ]; then
+            while IFS= read -r f; do echo "::warning file=$f::Sensitive path: needs a careful maintainer review before merge"; done <<< "$hits"
+            { echo "### Sensitive files changed"; echo; echo "$hits" | sed 's/^/- `/;s/$/`/'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No sensitive paths changed." >> "$GITHUB_STEP_SUMMARY"
+          fi

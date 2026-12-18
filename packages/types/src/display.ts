@@ -11,7 +11,7 @@ export const displayStateSchema = z.discriminatedUnion("kind", [
       .max(200),
     subtotal: z.number().min(-1e9).max(1e9),
   }),
-  z.object({ kind: z.literal("upi"), total: z.number().min(0).max(1e9), uri: z.string().max(1000), payee: z.string().max(120) }),
+  z.object({ kind: z.literal("upi"), total: z.number().min(0).max(1e9), uri: z.string().max(1000), payee: z.string().max(120), label: z.string().max(60).optional() }),
   z.object({ kind: z.literal("paid"), total: z.number().min(0).max(1e9), method: z.string().max(40).optional() }),
 ]);
 export type DisplayStateDto = z.infer<typeof displayStateSchema>;

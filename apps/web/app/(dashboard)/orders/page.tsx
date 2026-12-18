@@ -253,6 +253,7 @@ function OrderRow({
   const fmt = useStaffFormat();
   const { t } = useI18n();
   const name = order.guestName ?? order.customer?.name ?? t("Walk-in guest");
+  const displayName = order.guestPhone ? `${name} · ${order.guestPhone}` : name;
   const summary = order.items.map((i) => `${i.quantity}× ${i.nameSnapshot}`).join(", ");
   const rejected = order.acceptance === "REJECTED";
   const { branchId } = useBranch();
@@ -288,7 +289,7 @@ function OrderRow({
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-foreground">#{order.orderNumber}</span>
-          <span className="text-sm text-foreground">{name}</span>
+          <span className="text-sm text-foreground">{displayName}</span>
           <ChannelBadge channel={order.channel} />
           <TypeBadge type={order.type} />
           {order.acceptance === "PENDING" && (

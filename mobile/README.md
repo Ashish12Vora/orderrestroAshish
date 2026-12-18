@@ -63,7 +63,17 @@ During phone-only setup, confirm your country, currency and time zone. The phone
 
 </details>
 
-On a phone set to Italian, the account form and regional settings appear in Italian. Italy suggests EUR and Switzerland suggests CHF. You can change these choices after setup. The other offline POS screens currently use English.
+On a phone set to Italian, the account form and regional settings appear in Italian. Italy suggests EUR and Switzerland suggests CHF. You can change these choices after setup.
+
+When connecting a phone account to a server, unmatched dishes stay on the phone for
+review under **Sales**. The matching instructions, dish picker and selection errors
+support English, Spanish, French, Italian and Brazilian Portuguese. They use the
+saved interface language when available in the same browser storage, otherwise the
+device language, with English as the fallback. A language choice on a separate server
+origin is not copied into the standalone POS. Previously saved mismatch notices are
+translated when displayed; their sale records are not rewritten. Selecting a matching
+dish keeps the historical sale price, add-on charges and payment. Other offline POS
+screens still contain English text; this is not a complete offline-interface translation.
 
 To check the regional setup and offline currency changes in Chrome, run `node mobile/test/regional.chrome.cjs` from the repository root. Set `CHROME` to the browser executable and make `playwright-core` available on `NODE_PATH`, as in the mobile CI job.
 

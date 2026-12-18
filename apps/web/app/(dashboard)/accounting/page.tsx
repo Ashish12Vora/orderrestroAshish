@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useState } from "react";
@@ -86,7 +87,7 @@ function Expenses({ branchId }: { branchId: string | null }) {
   const { addExpense, deleteExpense, decideExpense } = useAccountingActions(branchId);
   const [f, setF] = useState({ spentOn: iso(new Date()), category: "", amount: "", note: "", paidFromCash: false });
   // One key per attempt, renewed after success: a double tap or retry never adds a second expense.
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => uuid());
   const [rejecting, setRejecting] = useState<string | null>(null);
   const total = data?.filter((e) => e.status === "APPROVED").reduce((s, e) => s + Number(e.amount), 0) ?? 0;
   const { note: status, show, clear } = useStatusNote();
@@ -102,7 +103,7 @@ function Expenses({ branchId }: { branchId: string | null }) {
           const waiting = (r as { status?: string })?.status === "PENDING";
           show("success", waiting ? t("Expense of {currency} sent for approval.", { currency: fmt.currency(amount) }) : t("Expense of {currency} added.", { currency: fmt.currency(amount) }));
           setF({ ...f, category: "", amount: "", note: "" });
-          setKey(crypto.randomUUID());
+          setKey(uuid());
         },
         onError: (e) => show("error", errMsg(e, t("Something went wrong"))),
       },

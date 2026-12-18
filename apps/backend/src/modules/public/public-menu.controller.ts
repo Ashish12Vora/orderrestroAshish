@@ -28,6 +28,9 @@ import { PublicMenuService } from './public-menu.service';
 export class PublicMenuController {
   constructor(private readonly publicMenuService: PublicMenuService) {}
 
+  // Unauthenticated and returns the full menu — rate limit it like other
+  // public GET endpoints so it can't be scraped at high volume.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken')
   getMenu(@Param('qrToken') qrToken: string) {
     return this.publicMenuService.getMenuByQrToken(qrToken);
@@ -40,10 +43,12 @@ export class PublicMenuController {
   @Post('menu/:qrToken/order')
   @UsePipes(new ZodValidationPipe(publicOrderSchema))
   createOrder(
+    @Req() req: Request,
     @Param('qrToken') qrToken: string,
     @Body() body: unknown,
     @Headers('x-table-session') sessionToken?: string,
     @Headers('x-table-access') accessToken?: string,
+    @Headers('x-table-device') deviceId?: string,
   ) {
     const { items, guestName, payment, idempotencyKey } = body as {
       items: never;
@@ -56,6 +61,11 @@ export class PublicMenuController {
       idempotencyKey,
       sessionToken,
       accessToken,
+      source: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        deviceId,
+      },
     });
   }
 
@@ -63,27 +73,36 @@ export class PublicMenuController {
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post('menu/:qrToken/orders/:orderId/pay-online')
   payOnline(
+    @Req() req: Request,
     @Param('qrToken') qrToken: string,
     @Param('orderId') orderId: string,
     @Body() body: { origin?: string },
     @Headers('x-table-session') sessionToken?: string,
+    @Headers('x-table-device') deviceId?: string,
   ) {
     return this.publicMenuService.payOnline(
       qrToken,
       orderId,
       typeof body?.origin === 'string' ? body.origin.slice(0, 200) : undefined,
       sessionToken,
+      { ip: req.ip, userAgent: req.headers['user-agent'], deviceId },
     );
   }
 
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post('menu/:qrToken/orders/:orderId/pay-cash')
   payCash(
+    @Req() req: Request,
     @Param('qrToken') qrToken: string,
     @Param('orderId') orderId: string,
     @Headers('x-table-session') sessionToken?: string,
+    @Headers('x-table-device') deviceId?: string,
   ) {
-    return this.publicMenuService.switchToCash(qrToken, orderId, sessionToken);
+    return this.publicMenuService.switchToCash(qrToken, orderId, sessionToken, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      deviceId,
+    });
   }
 
   // "Request bill" from the guest's phone. Cash and card only tell the
@@ -132,6 +151,7 @@ export class PublicMenuController {
     );
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken/session')
   sessionState(
     @Param('qrToken') qrToken: string,
@@ -140,28 +160,62 @@ export class PublicMenuController {
     return this.publicMenuService.sessionState(qrToken, sessionToken);
   }
 
+  // Seated-table scan join: one tap on the guest page trades the printed table
+  // QR for a device-bound pass (see TableSessionsService.joinByScan). Same
+  // outer throttle as code joins; per-source lockout applies server-side.
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  @Post('menu/:qrToken/session/scan')
+  joinByScan(
+    @Param('qrToken') qrToken: string,
+    @Body() body: { deviceId?: string },
+    @Req() req: Request,
+  ) {
+    return this.publicMenuService.joinByScan(
+      qrToken,
+      req.ip,
+      req.headers['user-agent'],
+      typeof body?.deviceId === 'string'
+        ? body.deviceId.slice(0, 120)
+        : undefined,
+    );
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('menu/:qrToken/status')
   getStatus(
+    @Req() req: Request,
     @Param('qrToken') qrToken: string,
     @Headers('x-table-session') sessionToken?: string,
+    @Headers('x-table-device') deviceId?: string,
   ) {
-    return this.publicMenuService.getStatus(qrToken, sessionToken);
+    return this.publicMenuService.getStatus(qrToken, sessionToken, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      deviceId,
+    });
   }
 
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   @Post('menu/:qrToken/request')
   @UsePipes(new ZodValidationPipe(publicRequestSchema))
   createRequest(
+    @Req() req: Request,
     @Param('qrToken') qrToken: string,
     @Body() body: unknown,
     @Headers('x-table-session') sessionToken?: string,
     @Headers('x-table-access') accessToken?: string,
+    @Headers('x-table-device') deviceId?: string,
   ) {
     return this.publicMenuService.createRequest(
       qrToken,
       (body as { type: 'WAITER' | 'BILL' }).type,
       sessionToken,
       accessToken,
+      {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        deviceId,
+      },
     );
   }
 }

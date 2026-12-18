@@ -56,8 +56,8 @@
 
     <Version>1.0.22.0</Version>
     <Product>Nodedr OrderRestro</Product>
-    <Company>Nodedr Infotech Private Limited</Company>
-    <Copyright>Copyright © Nodedr Infotech Private Limited</Copyright>
+    <Company>Raktim Ranjit</Company>
+    <Copyright>Copyright © Raktim Ranjit</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

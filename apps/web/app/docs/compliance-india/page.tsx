@@ -31,7 +31,7 @@ export default function ComplianceIndiaPage() {
           Personal Data Protection Act, 2023 (DPDP Act) for the customer and
           staff personal data it collects through the app — the same way a
           restaurant using a paper register or a locally-run spreadsheet
-          would be. Nodedr Infotech does not receive, store, or process that
+          would be. Raktim Ranjit does not receive, store, or process that
           data on its own infrastructure in a self-hosted deployment.
         </p>
         <p>This has a practical upside: because the entire stack (Postgres, API, and web app) runs on hardware the restaurant controls, data residency and cross-border transfer questions under the DPDP Act are largely avoided by construction — the data simply never leaves the deploying operator&rsquo;s own server unless they choose to move it.</p>

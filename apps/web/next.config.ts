@@ -11,7 +11,8 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4001";
 // Baseline response headers for every page. A Content-Security-Policy is
 // intentionally NOT set here: a strict script-src without a per-request nonce
 // silently stops Next.js hydrating in production, so CSP needs a nonce
-// middleware of its own. camera=(self) is kept for the order-ticket QR scanner.
+// proxy of its own (proxy.ts); see docs/WEB-CSP.md for the report-only rollout.
+// camera=(self) is kept for the order-ticket QR scanner.
 const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },

@@ -2,14 +2,36 @@
 
 import { useStaffFormat, type StaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
+import type { DepositPaymentMethodDto } from "@nodedr-restaurant/types";
 import { Check, MessageCircle, Phone, Users, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ChannelBadge } from "@/components/orders/channel-badges";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useUpdateReservationStatus, type Reservation } from "@/hooks/use-reservations";
+import { Input } from "@/components/ui/input";
+import { useManagedOrders } from "@/hooks/use-orders";
+import {
+  useApplyDeposit,
+  useRecordDepositPayment,
+  useRefundDeposit,
+  useSetDeposit,
+  useUpdateReservationStatus,
+  type Reservation,
+} from "@/hooks/use-reservations";
 import { cn } from "@/lib/utils";
+import { uuid } from "@/lib/uuid";
+
+const DEPOSIT_METHODS: DepositPaymentMethodDto[] = [
+  "CASH",
+  "CARD",
+  "UPI",
+  "WALLET",
+  "BANK_TRANSFER",
+  "OTHER",
+];
 
 const when = (fmt: StaffFormat, iso: string) =>
   new Date(iso).toLocaleString(fmt.localeTag, {
@@ -19,6 +41,105 @@ const when = (fmt: StaffFormat, iso: string) =>
     hour: "numeric",
     minute: "2-digit",
   });
+
+// Apply the held deposit to an open bill (the money becomes a real Payment
+// on that order server-side). Keyed by reservation id from the parent so
+// switching bookings mounts a fresh picker. Two-step confirm: applying
+// moves the full held amount and cannot be undone from this dialog —
+// giving it back afterwards is an order refund.
+function DepositApplyRow({
+  branchId,
+  reservationId,
+  heldLabel,
+  fmt,
+}: {
+  branchId: string | null;
+  reservationId: string;
+  heldLabel: string;
+  fmt: StaffFormat;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const applyDeposit = useApplyDeposit(branchId);
+  const orders = useManagedOrders(branchId, "active");
+  const [orderId, setOrderId] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const openOrders = (orders.data ?? []).filter(
+    (o) => o.status !== "PAID" && o.status !== "CANCELLED",
+  );
+  const selected = openOrders.find((o) => o.id === orderId);
+
+  if (orders.isLoading) return null;
+  if (openOrders.length === 0)
+    return (
+      <p className="text-xs text-muted-foreground">
+        {t("No open bills to apply this deposit to.")}
+      </p>
+    );
+
+  return (
+    <div className="flex gap-2">
+      <select
+        className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+        value={orderId}
+        onChange={(e) => {
+          setOrderId(e.target.value);
+          setConfirming(false);
+        }}
+        aria-label={t("Choose a bill")}
+      >
+        <option value="">{t("Choose a bill")}</option>
+        {openOrders.map((o) => (
+          <option key={o.id} value={o.id}>
+            #{o.orderNumber} · {fmt.currency(o.totalAmount)}
+            {o.table ? ` · ${o.table.name ?? o.table.number}` : ""}
+          </option>
+        ))}
+      </select>
+      {confirming ? (
+        <>
+          <Button
+            size="sm"
+            disabled={applyDeposit.isPending || !selected}
+            onClick={() =>
+              selected &&
+              applyDeposit.mutate(
+                { id: reservationId, orderId: selected.id },
+                {
+                  onSuccess: () => {
+                    toast.success(t("Deposit applied to bill"));
+                    void queryClient.invalidateQueries({ queryKey: ["orders"] });
+                    setConfirming(false);
+                    setOrderId("");
+                  },
+                  onError: (err) =>
+                    toast.error(err instanceof Error ? err.message : t("Something went wrong")),
+                },
+              )
+            }
+          >
+            {t("Apply {amount} to bill #{orderNumber}?", {
+              amount: heldLabel,
+              orderNumber: selected?.orderNumber ?? "",
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={applyDeposit.isPending}
+            onClick={() => setConfirming(false)}
+          >
+            {t("Cancel")}
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" variant="outline" disabled={!selected} onClick={() => setConfirming(true)}>
+          {t("Apply to bill")}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 // Manage window for a table booking: see who/when, call or WhatsApp the
 // guest, and accept / reject / cancel it.
@@ -36,7 +157,29 @@ export function ReservationManageDialog({
   const fmt = useStaffFormat();
   const { t } = useI18n();
   const update = useUpdateReservationStatus(branchId);
+  const setDeposit = useSetDeposit(branchId);
+  const recordPayment = useRecordDepositPayment(branchId);
+  const refundDeposit = useRefundDeposit(branchId);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<DepositPaymentMethodDto>("CASH");
+  const [refundAmt, setRefundAmt] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [requestedAmt, setRequestedAmt] = useState("");
+  const [attemptKey, setAttemptKey] = useState(() => uuid());
   const r = reservation;
+  const depPayments = r?.depositPayments ?? [];
+  const depPaid = depPayments
+    .filter((p) => p.kind === "PAYMENT")
+    .reduce((a, p) => a + Number(p.amount), 0);
+  const depRefunded = depPayments
+    .filter((p) => p.kind === "REFUND")
+    .reduce((a, p) => a + Number(p.amount), 0);
+  const depHeld = depPaid - depRefunded;
+  const depBlocked =
+    !r || r.depositStatus === "APPLIED" || r.depositStatus === "CANCELLED";
+
+  const onDepositError = (err: unknown) =>
+    toast.error(err instanceof Error ? err.message : t("Something went wrong"));
   const phone = r?.phone ?? null;
   const waHref =
     r && phone
@@ -113,6 +256,169 @@ export function ReservationManageDialog({
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">{t("No phone number on file.")}</p>
+              )}
+            </div>
+
+            <div key={r.id} className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {t("Deposit")}
+                </span>
+                <Badge variant="secondary" className="font-normal">
+                  {fmt.code(r.depositStatus)}
+                </Badge>
+              </div>
+              <p className="text-xs tabular-nums text-muted-foreground">
+                {t("Requested")} {r.deposit ? fmt.currency(r.deposit) : "—"} · {t("Received")}{" "}
+                {fmt.currency(depPaid)} · {t("Held")} {fmt.currency(depHeld)}
+              </p>
+              {depPayments.length > 0 && (
+                <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+                  {[...depPayments].reverse().map((p) => (
+                    <li key={p.id} className="flex items-center justify-between tabular-nums">
+                      <span>
+                        {p.kind === "REFUND" ? t("Refund deposit") : t("Record payment")} · {fmt.code(p.method)}
+                        {p.reference ? ` · ${p.reference}` : ""}
+                        {p.reason ? ` · ${p.reason}` : ""}
+                      </span>
+                      <span>
+                        {p.kind === "REFUND" ? "−" : "+"}
+                        {fmt.currency(p.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!depBlocked && (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      inputMode="decimal"
+                      placeholder={t("Amount")}
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      aria-label={t("Amount")}
+                    />
+                    <select
+                      className="rounded-md border border-input bg-background px-2 text-sm"
+                      value={payMethod}
+                      onChange={(e) => setPayMethod(e.target.value as DepositPaymentMethodDto)}
+                      aria-label={t("Payment method")}
+                    >
+                      {DEPOSIT_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {fmt.code(m)}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      disabled={recordPayment.isPending || !(Number(payAmount) > 0)}
+                      onClick={() =>
+                        recordPayment.mutate(
+                          { id: r.id, amount: Number(payAmount), method: payMethod, idempotencyKey: attemptKey },
+                          {
+                            onSuccess: () => {
+                              toast.success(t("Deposit payment recorded"));
+                              setPayAmount("");
+                              setAttemptKey(uuid());
+                            },
+                            onError: onDepositError,
+                          },
+                        )
+                      }
+                    >
+                      {t("Record payment")}
+                    </Button>
+                  </div>
+                  {depHeld > 0 && (
+                    <div className="flex gap-2">
+                      <Input
+                        inputMode="decimal"
+                        placeholder={t("Amount")}
+                        value={refundAmt}
+                        onChange={(e) => setRefundAmt(e.target.value)}
+                        aria-label={t("Amount")}
+                      />
+                      <Input
+                        placeholder={t("Refund reason")}
+                        value={refundReason}
+                        onChange={(e) => setRefundReason(e.target.value)}
+                        aria-label={t("Refund reason")}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          refundDeposit.isPending ||
+                          !(Number(refundAmt) > 0) ||
+                          !refundReason.trim()
+                        }
+                        onClick={() =>
+                          refundDeposit.mutate(
+                            {
+                              id: r.id,
+                              amount: Number(refundAmt),
+                              method: payMethod,
+                              reason: refundReason.trim(),
+                              idempotencyKey: attemptKey,
+                            },
+                            {
+                              onSuccess: () => {
+                                toast.success(t("Deposit refunded"));
+                                setRefundAmt("");
+                                setRefundReason("");
+                                setAttemptKey(uuid());
+                              },
+                              onError: onDepositError,
+                            },
+                          )
+                        }
+                      >
+                        {t("Refund deposit")}
+                      </Button>
+                    </div>
+                  )}
+                  {depHeld > 0 && (
+                    <DepositApplyRow
+                      key={r.id}
+                      branchId={branchId}
+                      reservationId={r.id}
+                      heldLabel={fmt.currency(depHeld)}
+                      fmt={fmt}
+                    />
+                  )}
+                  {!r.deposit && (
+                    <div className="flex gap-2">
+                      <Input
+                        inputMode="decimal"
+                        placeholder={t("Amount")}
+                        value={requestedAmt}
+                        onChange={(e) => setRequestedAmt(e.target.value)}
+                        aria-label={t("Amount")}
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={setDeposit.isPending || !(Number(requestedAmt) > 0)}
+                        onClick={() =>
+                          setDeposit.mutate(
+                            { id: r.id, amount: Number(requestedAmt) },
+                            {
+                              onSuccess: () => {
+                                toast.success(t("Deposit amount saved"));
+                                setRequestedAmt("");
+                              },
+                              onError: onDepositError,
+                            },
+                          )
+                        }
+                      >
+                        {t("Set requested amount")}
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

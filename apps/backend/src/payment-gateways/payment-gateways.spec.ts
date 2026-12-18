@@ -160,11 +160,15 @@ describe('Cashfree webhook verification', () => {
     // the same payload with a fresh timestamp must still be recognised as a
     // duplicate (signature freshness is enforced separately above).
     expect(r.eventId).toBe(createHash('sha256').update(body).digest('hex'));
+    // Capture the timestamp once: two Date.now() calls can straddle a
+    // millisecond boundary under load, which would sign one timestamp
+    // and send another (intermittent signature mismatch).
+    const laterTs = String(Date.now());
     const later = cashfreeAdapter.verifyWebhook(
       ctx,
       {
-        'x-webhook-signature': b64(secret, String(Date.now()) + body),
-        'x-webhook-timestamp': String(Date.now()),
+        'x-webhook-signature': b64(secret, laterTs + body),
+        'x-webhook-timestamp': laterTs,
       },
       body,
     );

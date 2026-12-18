@@ -11,7 +11,16 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { EXPORT_TYPES, isExportFormat } from './export';
 import { renderReportOffloaded as renderReport } from './export-offload';
-import { REPORT_CATALOG, ReportsService } from './reports.service';
+import {
+  REPORT_CATALOG,
+  ReportsService,
+  canViewReport,
+  reportPermission,
+} from './reports.service';
+import {
+  effectivePermissions,
+  permissionInclude,
+} from '../../auth/effective-permissions';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -66,6 +75,7 @@ export class ReportSchedulesService {
   list(branchId: string) {
     return this.prisma.reportSchedule.findMany({
       where: { branchId },
+      take: 500,
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -122,6 +132,30 @@ export class ReportSchedulesService {
       throw new BadRequestException(
         'Email is not set up: set SMTP_URL and SMTP_FROM on the server',
       );
+    // Schedules have no owner, and a report's permission gate can tighten
+    // after creation (e.g. table-turnover gained revenue behind
+    // dashboard.sales.view). Reauthorize at delivery time: only send while
+    // some active user in the restaurant still holds the required permission.
+    const required = reportPermission(s.reportKey);
+    if (required) {
+      const branch = await this.prisma.branch.findUnique({
+        where: { id: s.branchId },
+        select: { restaurantId: true },
+      });
+      const users = branch
+        ? await this.prisma.user.findMany({
+            where: { restaurantId: branch.restaurantId, isActive: true },
+            include: permissionInclude,
+          })
+        : [];
+      const allowed = users.some((u) =>
+        canViewReport(effectivePermissions(u), s.reportKey),
+      );
+      if (!allowed)
+        throw new BadRequestException(
+          `Delivery skipped: no active user holds ${required} for ${s.reportKey}`,
+        );
+    }
     const { from, to } = periodFor(s.frequency, today);
     const result = await this.reports.run(s.reportKey, s.branchId, from, to);
     const format = isExportFormat(s.format) ? s.format : 'xlsx';

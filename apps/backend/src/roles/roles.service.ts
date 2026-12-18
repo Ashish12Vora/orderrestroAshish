@@ -45,6 +45,7 @@ export class RolesService {
   list(restaurantId: string) {
     return this.prisma.role.findMany({
       where: { restaurantId },
+      take: 500,
       select: SELECT,
       orderBy: { label: 'asc' },
     });

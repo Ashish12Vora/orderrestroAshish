@@ -9,13 +9,14 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UnauthorizedException,
   UsePipes,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { SessionUser } from '@nodedr-restaurant/types';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuditAction } from '../audit/audit-action';
 import { Auth } from '../common/decorators/auth.decorator';
@@ -162,20 +163,37 @@ export class GatewayPaymentsPublicController {
     @Param('mode') mode: string,
     @Headers() headers: Record<string, string | undefined>,
     @Req() req: Request & { rawBody?: Buffer },
+    @Res({ passthrough: true }) res: Response,
+    @Query('gp') gp?: string,
   ) {
     const m = mode.toUpperCase();
     if ((m !== 'TEST' && m !== 'LIVE') || !req.rawBody) {
       throw new BadRequestException('Bad request');
     }
+    // A provider that sends the customer's own browser here (iyzico) needs a
+    // page to land on, not JSON: send it to the payment return page, which
+    // reads the real status. Even a refused callback ends there, never on a bare error.
+    const target = (headers.accept ?? '').includes('text/html')
+      ? this.svc.returnRedirectFor(gp)
+      : null;
     try {
-      return await this.svc.webhook(
+      const result = await this.svc.webhook(
         restaurantId,
         provider,
         m,
         headers,
         req.rawBody.toString('utf8'),
       );
+      if (target) {
+        res.redirect(303, target);
+        return undefined;
+      }
+      return result;
     } catch (e) {
+      if (target) {
+        res.redirect(303, target);
+        return undefined;
+      }
       if (e instanceof WebhookRejected) throw new UnauthorizedException();
       throw e;
     }

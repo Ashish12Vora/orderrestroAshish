@@ -26,7 +26,9 @@ export function StaffLocaleProvider({ children }: { children: React.ReactNode })
   const preference = useI18n();
   // Keep the current form and its input visible while the next language's chunk loads.
   const locale = useDeferredValue<Locale>(preference.locale, DEFAULT_LOCALE);
-  const messages = locale === "en" ? undefined : use(catalog(locale));
+  // Languages without a staff catalog yet read English on staff-only screens; the
+  // shared dictionary (navigation, sign-in, guest ordering) is still translated.
+  const messages = locale in load ? use(catalog(locale as TranslatedLocale)) : undefined;
   useEffect(() => {
     const previous = document.documentElement.lang;
     document.documentElement.lang = LOCALE_TAGS[locale];

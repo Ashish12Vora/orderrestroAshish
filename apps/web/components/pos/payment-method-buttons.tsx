@@ -31,11 +31,14 @@ export function PaymentMethodButtons<T extends string>({
   value,
   onChange,
   label: providedLabel,
+  labelOverrides,
 }: {
   methods: readonly T[];
   value: T;
   onChange: (m: T) => void;
   label?: string;
+  /** Per-method display names, e.g. UPI -> "Pix" where the QR method is Pix. */
+  labelOverrides?: Partial<Record<string, string>>;
 }) {
   const { t } = useI18n();
 
@@ -57,14 +60,16 @@ export function PaymentMethodButtons<T extends string>({
             aria-checked={active}
             onClick={() => onChange(m)}
             className={cn(
-              "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-medium transition-colors",
+              "flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border px-2 py-2.5 text-xs font-medium transition-colors",
               active
                 ? "border-primary bg-primary/10 text-foreground shadow-sm"
                 : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground",
             )}
           >
-            <Icon className="h-[18px] w-[18px]" />
-            {META[m] ? t(text) : text}
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+            <span className="max-w-full truncate">
+              {labelOverrides?.[m] ?? (META[m] ? t(text) : text)}
+            </span>
           </button>
         );
       })}

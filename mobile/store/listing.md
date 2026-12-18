@@ -9,7 +9,7 @@
 **Website:** https://orderrestro.nodedr.com
 **Privacy policy:** https://orderrestro.nodedr.com/privacy
 **Delete account page:** https://orderrestro.nodedr.com/delete-account
-**Support URL:** https://orderrestro.nodedr.com/contact
+**Support URL:** https://raktimranjit.com/contact
 **Age rating:** 4+ / Everyone (no user-generated public content, no purchases)
 
 ## Full description

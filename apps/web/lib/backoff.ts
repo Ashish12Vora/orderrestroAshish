@@ -14,3 +14,16 @@ export function shouldRetry(status: number | null): boolean {
   if (status === null) return true;
   return status === 401 || status === 408 || status === 429 || status >= 500;
 }
+
+/**
+ * Should a failed "set to this state" PATCH be saved on the phone and sent
+ * later? `status` is the HTTP status, or null when no answer came back.
+ *
+ * A 502/503/504 comes from a reverse proxy that could not reach the app, so
+ * the update may never have been applied — queueing it is safe because these
+ * PATCHes are idempotent. A 500 from the app itself, or a final 4xx such as a
+ * 409 conflict, means the request was understood and must surface to the user.
+ */
+export function isQueueableStatus(status: number | null): boolean {
+  return status === null || status === 502 || status === 503 || status === 504;
+}

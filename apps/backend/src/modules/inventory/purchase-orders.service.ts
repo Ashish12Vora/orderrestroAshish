@@ -32,6 +32,9 @@ export class PurchaseOrdersService {
         createdBy: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 POs (with items): every raised PO adds rows forever, so
+      // the branch-wide list needs the same cap as the other history lists.
+      take: 500,
     });
   }
 

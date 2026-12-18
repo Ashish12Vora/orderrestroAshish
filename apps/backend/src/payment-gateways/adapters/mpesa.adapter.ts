@@ -49,7 +49,7 @@ const stkAmounts = new Map<string, number>();
 const remember = <T>(m: Map<string, T>, key: string, value: T) => {
   m.set(key, value);
   if (m.size > MAX_CACHED) {
-    const oldest = m.keys().next().value;
+    const oldest = m.keys().next().value as string | undefined;
     if (oldest !== undefined) m.delete(oldest);
   }
 };

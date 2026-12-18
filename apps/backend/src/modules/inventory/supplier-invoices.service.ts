@@ -22,6 +22,10 @@ export class SupplierInvoicesService {
         payments: true,
       },
       orderBy: { invoiceDate: 'desc' },
+      // Newest 500 invoices (with payments): every invoice/payment adds
+      // rows forever, so the branch-wide list needs the same cap as the
+      // other history lists.
+      take: 500,
     });
   }
 

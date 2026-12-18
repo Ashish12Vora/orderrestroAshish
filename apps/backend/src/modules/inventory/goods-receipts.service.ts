@@ -25,6 +25,9 @@ export class GoodsReceiptsService {
         receivedBy: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'desc' },
+      // Newest 500 receipts (with items): every delivery adds a row, so an
+      // unbounded branch-wide dump grows forever.
+      take: 500,
     });
   }
 

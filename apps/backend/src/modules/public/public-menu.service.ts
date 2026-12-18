@@ -63,6 +63,8 @@ export class PublicMenuService {
       // The guest page previews prices. EXCLUSIVE branches store pre-tax
       // prices, so the page must know to gross them up before displaying them.
       taxMode: branch.taxMode,
+      serviceChargePercent: branch.serviceChargePercent,
+      serviceChargeFlat: branch.serviceChargeFlat,
       timezone: branch.restaurant.timezone,
       tableName: table.name ?? `Table ${table.number}`,
       categories,
@@ -79,6 +81,9 @@ export class PublicMenuService {
       orderBy: { sortOrder: 'asc' },
       include: {
         items: {
+          // Weighed items are included: the customer picker collects grams
+          // (shared with the POS) and the server validates/prices them, so
+          // kiosk/QR orders carry the same weight snapshot as till sales.
           where: { isActive: true },
           orderBy: { sortOrder: 'asc' },
           select: {
@@ -87,6 +92,27 @@ export class PublicMenuService {
             description: true,
             imageUrl: true,
             price: true,
+            soldByWeight: true,
+            weightPricePerKg: true,
+            comboMinSelect: true,
+            comboMaxSelect: true,
+            comboComponents: {
+              // Only currently-available components are pickable here;
+              // the server re-validates at order time regardless.
+              where: {
+                componentItem: {
+                  isActive: true,
+                  OR: [
+                    { pausedUntil: null },
+                    { pausedUntil: { lte: new Date() } },
+                  ],
+                },
+              },
+              select: {
+                componentItemId: true,
+                componentItem: { select: { name: true, isVeg: true } },
+              },
+            },
             pausedUntil: true,
             taxRatePercent: true,
             isVeg: true,
@@ -193,10 +219,12 @@ export class PublicMenuService {
       idempotencyKey?: string;
       sessionToken?: string;
       accessToken?: string;
+      source?: { ip?: string; userAgent?: string; deviceId?: string };
     } = {},
   ) {
     const table = await this.resolveTable(qrToken);
     const branchId = table.floor.branchId;
+    await this.assertCustomerOrderingOpen(branchId);
     // Dine-in ordering needs a live session grant or a verified tag tap; a photographed or shared static QR is not enough.
     const via = await this.authoriseTable(table, opts);
 
@@ -341,13 +369,17 @@ export class PublicMenuService {
    */
   private async authoriseTable(
     table: Awaited<ReturnType<PublicMenuService['resolveTable']>>,
-    o: { sessionToken?: string; accessToken?: string },
+    o: {
+      sessionToken?: string;
+      accessToken?: string;
+      source?: { ip?: string; userAgent?: string; deviceId?: string };
+    },
   ): Promise<'NONE' | 'GRANT' | 'ACCESS'> {
     const r = table.floor.branch.restaurant;
     if (!r.requireTableSession) return 'NONE';
     if (o.sessionToken) {
       try {
-        await this.sessions.assertGrant(table.id, o.sessionToken);
+        await this.sessions.assertGrant(table.id, o.sessionToken, o.source);
         return 'GRANT';
       } catch (e) {
         if (!o.accessToken) throw e;
@@ -369,7 +401,7 @@ export class PublicMenuService {
       }
       return 'ACCESS';
     }
-    await this.sessions.assertGrant(table.id, o.sessionToken);
+    await this.sessions.assertGrant(table.id, o.sessionToken, o.source);
     return 'GRANT';
   }
 
@@ -377,6 +409,7 @@ export class PublicMenuService {
     qrToken: string,
     orderId: string,
     sessionToken?: string,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
   ) {
     const table = await this.resolveTable(qrToken);
     const order = await this.prisma.order.findFirst({
@@ -392,9 +425,37 @@ export class PublicMenuService {
       order.payIntent === 'ONLINE' ||
       order.heldForPayment
     ) {
-      await this.sessions.assertGrant(table.id, sessionToken);
+      await this.sessions.assertGrant(table.id, sessionToken, source);
     }
     return { table, order };
+  }
+
+  /**
+   * Emergency stop for customer-facing ordering (Settings → Pause customer
+   * ordering): refuses new kiosk/QR orders while staff POS keeps working.
+   * Checked before any order is created on the unauthenticated channels.
+   */
+  async assertCustomerOrderingOpen(branchId: string) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { customerOrderingPaused: true },
+    });
+    if (branch?.customerOrderingPaused)
+      throw new BadRequestException(
+        'Online ordering is temporarily paused. Please order at the counter.',
+      );
+  }
+
+  /** Seated-table scan join: printed table QR, no code, no staff, no screens. */
+  async joinByScan(
+    qrToken: string,
+    source?: string,
+    userAgent?: string,
+    deviceId?: string,
+  ) {
+    const table = await this.resolveTable(qrToken);
+    await this.assertCustomerOrderingOpen(table.floor.branchId);
+    return this.sessions.joinByScan(table.id, source, userAgent, deviceId);
   }
 
   /** The guest trades the staff's code for a grant, or the page asks whether its saved grant is still good. */
@@ -424,11 +485,13 @@ export class PublicMenuService {
     orderId: string,
     origin?: string,
     sessionToken?: string,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
   ) {
     const { table, order } = await this.tableOrder(
       qrToken,
       orderId,
       sessionToken,
+      source,
     );
     if (order.payIntent !== 'ONLINE')
       throw new BadRequestException(
@@ -571,8 +634,18 @@ export class PublicMenuService {
   }
 
   /** The guest could not pay online (or changed their mind) and will pay at the register: send it to the kitchen. */
-  async switchToCash(qrToken: string, orderId: string, sessionToken?: string) {
-    const { order } = await this.tableOrder(qrToken, orderId, sessionToken);
+  async switchToCash(
+    qrToken: string,
+    orderId: string,
+    sessionToken?: string,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
+  ) {
+    const { order } = await this.tableOrder(
+      qrToken,
+      orderId,
+      sessionToken,
+      source,
+    );
     if (order.payIntent !== 'ONLINE')
       throw new ConflictException(
         'This order is already set to pay at the register',
@@ -598,12 +671,16 @@ export class PublicMenuService {
   }
 
   /** Live status of the table's current tab, for the guest's QR page. */
-  async getStatus(qrToken: string, sessionToken?: string) {
+  async getStatus(
+    qrToken: string,
+    sessionToken?: string,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
+  ) {
     const table = await this.resolveTable(qrToken);
     let trusted = true;
     if (table.floor.branch.restaurant.requireTableSession) {
       try {
-        await this.sessions.assertGrant(table.id, sessionToken);
+        await this.sessions.assertGrant(table.id, sessionToken, source);
       } catch {
         trusted = false;
       }
@@ -708,9 +785,10 @@ export class PublicMenuService {
     type: 'WAITER' | 'BILL',
     sessionToken?: string,
     accessToken?: string,
+    source?: { ip?: string; userAgent?: string; deviceId?: string },
   ) {
     const table = await this.resolveTable(qrToken);
-    await this.authoriseTable(table, { sessionToken, accessToken });
+    await this.authoriseTable(table, { sessionToken, accessToken, source });
     const branchId = table.floor.branchId;
     const existing = await this.prisma.tableRequest.findFirst({
       where: { tableId: table.id, type, resolvedAt: null },

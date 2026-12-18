@@ -114,7 +114,7 @@ function JournalShell() {
           <ul className="grid gap-3 sm:grid-cols-2">
             {PICK.filter((p) => canManage || !p.needsManage).map((p) => (
               <li key={p.type}>
-                <button type="button" onClick={() => go("new", p.type)} className="flex h-full w-full items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                <button type="button" onClick={() => go("new", p.type)} className="flex h-full w-full items-start gap-3 rounded-2xl border border-border/80 bg-card shadow-2xs p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                   <span className="rounded-lg bg-muted p-2"><p.Icon aria-hidden className="size-5" /></span>
                   <span><span className="block font-medium">{t(p.label)}</span><span className="mt-0.5 block text-sm text-muted-foreground">{t(p.help)}</span></span>
                 </button>

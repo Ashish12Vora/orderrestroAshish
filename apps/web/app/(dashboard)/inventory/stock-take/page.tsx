@@ -1,5 +1,6 @@
 "use client";
 
+import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import type { IngredientUnit } from "@nodedr-restaurant/types";
@@ -34,7 +35,7 @@ export default function StockTakePage() {
   const [counts, setCounts] = useState<Record<string, { v: string; u: IngredientUnit | "" }>>({});
   const [result, setResult] = useState<StockTakeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [key, setKey] = useState(() => `web-${crypto.randomUUID()}`);
+  const [key, setKey] = useState(() => `web-${uuid()}`);
 
   const items = useMemo(() => (ingredients ?? []).filter((i) => i.isActive !== false), [ingredients]);
   // Places the restaurant has set up (with their own balances) win; otherwise the labels on the items.
@@ -52,7 +53,7 @@ export default function StockTakePage() {
     take.mutate(
       { area: area || undefined, note: note || undefined, idempotencyKey: key, lines: filled.map(([id, c]) => ({ ingredientId: id, counted: c.v.trim(), unit: (c.u || items.find((i) => i.id === id)!.unit) as IngredientUnit })) },
       {
-        onSuccess: (r) => { setResult(r); setCounts({}); setKey(`web-${crypto.randomUUID()}`); toast.success(t("Stock take saved")); },
+        onSuccess: (r) => { setResult(r); setCounts({}); setKey(`web-${uuid()}`); toast.success(t("Stock take saved")); },
         onError: (e) => setError(e instanceof ApiError ? e.message : t("Could not save the count. Nothing was changed.")),
       },
     );

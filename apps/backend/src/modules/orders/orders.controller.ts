@@ -27,6 +27,8 @@ import {
   refundSchema,
   rejectOrderSchema,
   removeOrderItemSchema,
+  transferOrderItemsSchema,
+  type TransferOrderItemsDto,
   updateOrderItemSchema,
   updateOrderSchema,
   type BillPreviewDto,
@@ -56,6 +58,7 @@ import {
   type PrintResult,
 } from './escpos-receipt';
 import { probeNetworkPrinter } from './escpos-network';
+import { listWindowsPrinters, resolveWindowsPrinter } from './escpos-windows';
 import {
   PrinterNotFoundError,
   findPrinterDescriptor,
@@ -63,7 +66,7 @@ import {
 } from './escpos-usb';
 import { KotPrintService } from './kot-print.service';
 import { storedTimeZone } from '../../common/time';
-import { upiForBill } from './upi';
+import { qrForBill } from './upi';
 import {
   sendToBranchPrinter,
   type BranchPrinterTarget,
@@ -116,6 +119,11 @@ function toKotOrder(order: ReceiptData): EscposKotOrder {
       quantity: item.quantity,
       kitchenNote: item.kitchenNote,
       modifiers: item.modifiers.map((m) => ({ nameSnapshot: m.nameSnapshot })),
+      // Snapshot quantities are per combo unit; tickets show the line total.
+      comboComponents: item.comboComponents.map((c) => ({
+        nameSnapshot: c.nameSnapshot,
+        quantity: c.quantity * item.quantity,
+      })),
     })),
   };
 }
@@ -150,7 +158,11 @@ function toEscposOrder(
       : null,
     customer: order.customer
       ? { name: order.customer.name ?? 'Guest', phone: order.customer.phone }
-      : null,
+      : order.guestName
+        ? { name: order.guestName, phone: order.guestPhone ?? null }
+        : null,
+    deliveryAddress: order.deliveryAddress ?? null,
+    deliveryPincode: order.deliveryPincode ?? null,
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount),
     taxAmount: Number(order.taxAmount),
@@ -166,9 +178,20 @@ function toEscposOrder(
       unitPriceSnapshot: Number(item.unitPriceSnapshot),
       lineTotal: Number(item.lineTotal),
       taxRateSnapshot: Number(item.taxRateSnapshot),
+      weightGrams: item.weightGrams ?? null,
+      weightPricePerKgSnapshot: item.weightPricePerKgSnapshot
+        ? Number(item.weightPricePerKgSnapshot)
+        : null,
+      grossWeightGrams: item.grossWeightGrams ?? null,
+      tareWeightGrams: item.tareWeightGrams ?? null,
       modifiers: item.modifiers.map((m) => ({
         nameSnapshot: m.nameSnapshot,
         priceAdjSnapshot: Number(m.priceAdjSnapshot),
+      })),
+      // Snapshot quantities are per combo unit; bills show the line total.
+      comboComponents: item.comboComponents.map((c) => ({
+        nameSnapshot: c.nameSnapshot,
+        quantity: c.quantity * item.quantity,
       })),
     })),
     payments: order.payments.map((p) => ({
@@ -180,14 +203,11 @@ function toEscposOrder(
   };
 }
 
-// "Scan to pay" UPI QR for a bill that is not settled yet, when the
-// restaurant has a UPI id (Settings). Null otherwise.
+// "Scan to pay" QR (UPI, Pix, SEPA, QRIS: whichever the restaurant set up in
+// Settings) for a bill that is not settled yet. Null otherwise.
 function upiFor(order: ReceiptData, overrides: BillOverrides) {
-  const r = order.branch.restaurant;
-  return upiForBill({
-    currency: r.currency,
-    vpa: r.upiVpa,
-    payeeName: r.upiPayeeName ?? r.name,
+  return qrForBill({
+    restaurant: order.branch.restaurant,
     orderNumber: order.orderNumber,
     balanceDue: overrides.balanceDue,
     isProvisional: overrides.isProvisional,
@@ -247,9 +267,11 @@ export class OrdersController {
   async listForManagement(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
-    @Query('tab') tab?: 'pending' | 'active' | 'history',
+    @Query('tab') tab?: 'pending' | 'active' | 'history' | 'all',
     @Query('channel') channel?: 'STAFF' | 'ONLINE',
     @Query('type') type?: string,
+    @Query('tableId') tableId?: string,
+    @Query('skip') skip?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('q') q?: string,
@@ -259,6 +281,8 @@ export class OrdersController {
       tab,
       channel,
       type,
+      tableId,
+      skip: skip ? Number(skip) : undefined,
       from,
       to,
       q,
@@ -457,6 +481,26 @@ export class OrdersController {
     );
   }
 
+  // Move selected lines from one open bill to another existing open bill
+  // in the same branch (split-a-table flow when the receiving bill exists).
+  @Auth('orders.edit')
+  @Post(':id/transfer-items')
+  @UsePipes(new ZodValidationPipe(transferOrderItemsSchema))
+  async transferItems(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.ordersService.transferOrderItems(
+      branchId,
+      id,
+      user.id,
+      body as TransferOrderItemsDto,
+    );
+  }
+
   // What discount checkout would apply right now (happy hour and/or a
   // coupon), so the bill screen shows the real amount due before paying.
   @Auth('bills.print')
@@ -645,6 +689,8 @@ export class OrdersController {
   ) {
     const lpDevices = await probeCharDevices();
     const libusbPrinter = findPrinterDescriptor();
+    const windowsPrinters =
+      process.platform === 'win32' ? await listWindowsPrinters() : [];
     let network: {
       host: string;
       port: number;
@@ -652,10 +698,14 @@ export class OrdersController {
       error: string | null;
     } | null = null;
     let connection = 'USB';
+    let windowsPrinter: string | null = null;
     if (branchId) {
       await this.branchAccess.assertAccess(user.restaurantId, branchId);
       const target = await this.ordersService.printerTarget(branchId);
       connection = target.printerConnection;
+      if (connection !== 'NETWORK' && process.platform === 'win32') {
+        windowsPrinter = await resolveWindowsPrinter(target.printerName);
+      }
       if (connection === 'NETWORK' && target.printerHost) {
         network = {
           host: target.printerHost,
@@ -670,11 +720,15 @@ export class OrdersController {
     const canPrint =
       connection === 'NETWORK'
         ? network?.reachable === true
-        : lpDevices.length > 0 || libusbPrinter !== null;
+        : process.platform === 'win32'
+          ? windowsPrinters.length > 0
+          : lpDevices.length > 0 || libusbPrinter !== null;
     return {
       connection,
       lpDevices,
       libusbPrinter,
+      windowsPrinters,
+      windowsPrinter,
       network,
       canPrint,
       notes: canPrint
@@ -685,9 +739,13 @@ export class OrdersController {
                 ? `Cannot reach ${network.host}:${network.port} from the server${network.error ? ` (${network.error})` : ''}.`
                 : 'Network printing is selected but no printer address is set.',
             ]
-          : [
-              'No printer detected. On the till, check `lsusb` lists it and `ls -l /dev/usb/lp0` exists; the backend container needs the USB passthrough from docker-compose.yml (Linux host only). A server in the cloud cannot reach a USB or LAN printer - use a network printer the server can reach, or the browser print buttons.',
-            ],
+          : process.platform === 'win32'
+            ? [
+                'No Windows printer found. Check the thermal printer is installed (Windows Settings > Bluetooth & devices > Printers & scanners) and switched on, then refresh.',
+              ]
+            : [
+                'No printer detected. On the till, check `lsusb` lists it and `ls -l /dev/usb/lp0` exists; the backend container needs the USB passthrough from docker-compose.yml (Linux host only). A server in the cloud cannot reach a USB or LAN printer - use a network printer the server can reach, or the browser print buttons.',
+              ],
     };
   }
 
@@ -706,6 +764,7 @@ export class OrdersController {
       printerConnection: 'USB',
       printerHost: null,
       printerPort: 9100,
+      printerName: null,
     };
     if (branchId) {
       await this.branchAccess.assertAccess(user.restaurantId, branchId);
@@ -735,6 +794,7 @@ export class OrdersController {
       printerConnection: 'USB',
       printerHost: null,
       printerPort: 9100,
+      printerName: null,
     };
     if (branchId) {
       await this.branchAccess.assertAccess(user.restaurantId, branchId);

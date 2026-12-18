@@ -171,6 +171,7 @@ export class NfcService {
       where: { branchId },
       include: { table: { select: { number: true } } },
       orderBy: [{ createdAt: 'desc' }],
+      take: 500,
     });
     return rows.map((r) => this.view(r));
   }

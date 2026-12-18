@@ -100,15 +100,16 @@ run('Integration API (e2e)', () => {
       )
       .set(as('full'))
       .expect(200);
+    // Phones are stored canonical (input above stays formatted on purpose).
     expect(got.body.customer).toEqual({
       name: 'Jane Doe',
-      phone: '+91 98765 43210',
+      phone: '+919876543210',
       email: 'jane@example.com',
     });
     expect(got.body.delivery).toMatchObject({
       address: '12 MG Road, Flat 4B',
       pincode: '700001',
-      phone: '+91 98765 43210',
+      phone: '+919876543210',
     });
     expect(got.body.fulfillment.deliveryStatus).toBe('UNASSIGNED');
   });

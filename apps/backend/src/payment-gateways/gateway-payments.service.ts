@@ -78,6 +78,16 @@ export class GatewayPaymentsService {
     return fixed || allowed[0];
   }
 
+  /**
+   * Where a customer's browser goes after a provider POSTs to the callback URL
+   * (iyzico). Built only from the server's own configured base URL and a payment
+   * id that has the shape of ours, so a crafted `gp` cannot send anyone elsewhere.
+   */
+  returnRedirectFor(gp: string | undefined): string | null {
+    if (!gp || !/^[A-Za-z0-9_-]{10,40}$/.test(gp)) return null;
+    return `${this.baseUrl()}/pay/return?gp=${encodeURIComponent(gp)}`;
+  }
+
   // ----- create --------------------------------------------------------------
 
   async create(
@@ -89,7 +99,7 @@ export class GatewayPaymentsService {
   ) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, restaurantId },
-      select: { id: true },
+      select: { id: true, country: true },
     });
     if (!branch) throw new NotFoundException('Branch not found');
 
@@ -100,6 +110,13 @@ export class GatewayPaymentsService {
       );
     }
     const { connection, adapter } = active;
+    // Same country as the gateway was set up for, so a gateway chosen for one
+    // country is never used by a branch trading in another.
+    if (connection.country.toUpperCase() !== branch.country.toUpperCase()) {
+      throw new BadRequestException(
+        `${adapter.name} is set up for ${connection.country}, but this branch is in ${branch.country}.`,
+      );
+    }
     const mode: GatewayModeKey = connection.mode;
     const keys = mode === 'TEST' ? connection.testKeys : connection.liveKeys;
     if (
@@ -121,6 +138,11 @@ export class GatewayPaymentsService {
     });
     const currency = restaurant.currency.toUpperCase();
     const amountMinor = toMinor(balance, currency);
+    if (adapter.currencies && !adapter.currencies.includes(currency)) {
+      throw new BadRequestException(
+        `${adapter.name} can only charge in ${adapter.currencies.join(', ')}; this restaurant sells in ${currency}.`,
+      );
+    }
 
     if (adapter.requiresCustomerPhone && !input.customerPhone) {
       throw new BadRequestException(
@@ -548,13 +570,22 @@ export class GatewayPaymentsService {
       });
       if (seen) return { duplicate: true };
 
-      if (verified.providerRef) {
+      let providerRef = verified.providerRef;
+      if (!providerRef && adapter.resolveWebhookRef) {
+        providerRef = await adapter
+          .resolveWebhookRef(
+            this.gateways.context(restaurantId, conn, mode),
+            rawBody,
+          )
+          .catch(() => null);
+      }
+      if (providerRef) {
         const p = await this.prisma.gatewayPayment.findFirst({
           where: {
             restaurantId,
             provider,
             mode,
-            providerRef: verified.providerRef,
+            providerRef,
           },
         });
         // Bypass the polling throttle: a signed event is a reason to look now.

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- jest mock call arguments are untyped by design */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- jest mock call arguments are untyped by design */
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PublicMenuService } from './public-menu.service';
@@ -130,9 +130,9 @@ describe('PublicMenuService.requestPayment', () => {
       const res = await service.requestPayment(QR_TOKEN, 'o1', 'CARD');
 
       expect(res).toEqual({ ok: true, method: 'CARD' });
-      expect(prisma.order.update.mock.calls[0][0].data.paymentRequestMethod).toBe(
-        'CARD',
-      );
+      expect(
+        prisma.order.update.mock.calls[0][0].data.paymentRequestMethod,
+      ).toBe('CARD');
       expect(gatewayPayments.create).not.toHaveBeenCalled();
       expect(realtime.emitToBranch).toHaveBeenCalledWith(
         'b1',
@@ -179,9 +179,9 @@ describe('PublicMenuService.requestPayment', () => {
           currency: 'KES',
         },
       });
-      expect(prisma.order.update.mock.calls[0][0].data.paymentRequestMethod).toBe(
-        'MPESA',
-      );
+      expect(
+        prisma.order.update.mock.calls[0][0].data.paymentRequestMethod,
+      ).toBe('MPESA');
       expect(realtime.emitToBranch).toHaveBeenCalledWith(
         'b1',
         'payment.requested',

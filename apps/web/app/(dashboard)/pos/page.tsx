@@ -2,24 +2,28 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { BellRing, ChevronLeft, MonitorSmartphone, ShoppingCart, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
 import { BranchNotice } from "@/components/layout/branch-notice";
-import { CartPanel, type DeliveryDetails, type PosOrderType } from "@/components/pos/cart-panel";
-import { cartLineKey, cartLineName, type CartLine, type Portion } from "@/components/pos/cart-line";
+import { CartPanel, type DeliveryDetails, type PosOrderType, type TakeawayDetails } from "@/components/pos/cart-panel";
+import { cartLineKey, cartLineName, type CartLine, type ComboSelection, type DinerAssignment, type Portion, type Weighing } from "@/components/pos/cart-line";
 import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
 import { KitchenProgressWidget } from "@/components/pos/kitchen-progress-widget";
 import { ModifierPickerDialog } from "@/components/pos/modifier-picker-dialog";
+import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
 import { PosTablePicker } from "@/components/pos/pos-table-picker";
 import { ProductGrid } from "@/components/pos/product-grid";
 import { Card } from "@/components/ui/card";
 import { useBranch } from "@/hooks/use-branch";
 import { useDisplaySettings } from "@/hooks/use-settings";
-import { useMenuItems, type MenuItem } from "@/hooks/use-menu";
+import type { Customer } from "@/hooks/use-customers";
+import { useComboComponents } from "@/hooks/use-combos";
+import { useCourses, useMenuItems, type MenuItem } from "@/hooks/use-menu";
 import { usePaymentRequests } from "@/hooks/use-payment-requests";
+import { phoneDigits } from "@/lib/phone";
 import { toInclusivePrice } from "@/lib/pricing-preview";
 import { findItemByCode, pushKey, SCAN_MAX_GAP_MS, type ScanBuffer } from "@/lib/pos-scan";
 import { useMenuPauseLabels } from "@/hooks/use-menu-pauses";
@@ -35,14 +39,19 @@ import {
   type OpenOrder,
 } from "@/hooks/use-orders";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export default function PosPage() {
+  const { branchId } = useBranch();
   return (
     <Suspense fallback={null}>
-      <PosPageInner />
+      {/* Branch-scoped till state (cart, table, customer, active checkout)
+          must never survive a branch switch: menu/items/tables/customers
+          are all branch-owned, and the server rejects cross-branch ids. */}
+      <PosPageInner key={branchId ?? ""} />
     </Suspense>
   );
 }
@@ -51,6 +60,9 @@ function PosPageInner() {
   const fmt = useStaffFormat();
   const { branchId, isLoading: branchLoading } = useBranch();
   const menu = useMenuItems(branchId);
+  const { data: coursesData } = useCourses(branchId);
+  const activeCourses = (coursesData ?? []).filter((c) => c.isActive);
+  const courseNameById = new Map(activeCourses.map((c) => [c.id, c.name]));
   const queryClient = useQueryClient();
   const { t: translate, t } = useI18n();
   const allItems = menu.data;
@@ -64,14 +76,63 @@ function PosPageInner() {
   const floorsQuery = useFloors(branchId);
   const floors = floorsQuery.data;
   const tables = floors?.flatMap((f) => f.tables) ?? [];
-  const preselectedTableId = useSearchParams().get("tableId") ?? "";
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const preselectedTableId = searchParams.get("tableId") ?? "";
+  const preselectedAddToOrderId = searchParams.get("addToOrder") ?? "";
+  const preselectedReorderId = searchParams.get("reorder") ?? "";
 
   const [lines, setLines] = useState<CartLine[]>([]);
   // One persistent polite live region so desktop cashiers hear cart changes
   // (the mobile-only total previously was the only aria-live on this page).
   const [cartAnnouncement, setCartAnnouncement] = useState("");
   const [orderType, setOrderType] = useState<PosOrderType>(preselectedTableId ? "DINE_IN" : "TAKEAWAY");
-  const [delivery, setDelivery] = useState<DeliveryDetails>({ address: "", pincode: "", phone: "" });
+  // Last-used order type on this device, so a dine-in/delivery counter
+  // doesn't have to switch away from the Takeaway default on every ticket.
+  // Applied once on mount; a preselected table from the floor plan wins.
+  useEffect(() => {
+    if (preselectedTableId) return;
+    try {
+      const saved = localStorage.getItem("pos-order-type");
+      if (saved === "DINE_IN" || saved === "DELIVERY" || saved === "TAKEAWAY") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from device storage, not derived state
+        setOrderType(saved);
+      }
+    } catch {
+      return;
+    }
+  }, [preselectedTableId]);
+  const handleOrderTypeChange = (next: PosOrderType) => {
+    // A customer identified by one tab's phone must never carry over to a
+    // bill of another type typed for a different person.
+    setCartCustomer(null);
+    setRemovedCustomerDigits(null);
+    setOrderType(next);
+    try {
+      localStorage.setItem("pos-order-type", next);
+    } catch {
+      return;
+    }
+  };
+  const [delivery, setDelivery] = useState<DeliveryDetails>({ customerName: "", address: "", pincode: "", phone: "" });
+  const [takeaway, setTakeaway] = useState<TakeawayDetails>({ customerName: "", phone: "" });
+  const [dineInPhone, setDineInPhone] = useState("");
+  // Customer identified by the typed phone number at cart stage; attached
+  // to the order at creation and handed to checkout already selected.
+  const [cartCustomer, setCartCustomer] = useState<Customer | null>(null);
+  // Digits whose identified customer the cashier explicitly removed (✕):
+  // order creation must skip phone linking for this exact number while
+  // keeping it as guest contact detail. Cleared when a customer is
+  // (re)attached, on tab switch, and on reset.
+  const [removedCustomerDigits, setRemovedCustomerDigits] = useState<string | null>(null);
+  const handleCartCustomerChange = (c: Customer | null) => {
+    setCartCustomer(c);
+    if (c) setRemovedCustomerDigits(null);
+  };
+  // Set from the create response when the server linked/created a customer
+  // the cart-stage lookup had not identified (checkout picker locks then).
+  const [createdWithCustomer, setCreatedWithCustomer] = useState(false);
   const [scheduledFor, setScheduledFor] = useState("");
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
@@ -82,11 +143,33 @@ function PosPageInner() {
     setDrafts(r.drafts);
     setLines(r.lines);
     setSelectedBillId(null);
+    // Phone identity is scoped to the table draft like the lines are: a
+    // customer identified for table A must never ride onto table B's bill
+    // when the cashier switches tables before sending.
+    setCartCustomer(null);
+    setRemovedCustomerDigits(null);
+    setDineInPhone("");
     setTableIdRaw(next);
   };
   const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
   const [pickerItem, setPickerItem] = useState<MenuItem | null>(null);
+  // Choice-combo components for the picker (only fetched for combo items).
+  const { data: pickerComboComponents } = useComboComponents(
+    branchId,
+    pickerItem?.isCombo ? pickerItem.id : null,
+  );
   const [activeOrder, setActiveOrder] = useState<CreatedOrder | null>(null);
+  // "Add items in POS" target: an existing OPEN bill loaded into the cart
+  // so menu taps append to it (Edit bill button, or ?addToOrder=<id> from
+  // the Orders page). Takes precedence over the dine-in table default.
+  const [addTargetId, setAddTargetId] = useState<string | null>(
+    preselectedAddToOrderId || null,
+  );
+  // Reorder source bill (?reorder=<id> from order detail): loaded once into
+  // a fresh cart at current prices; the source bill itself is untouched.
+  const [reorderSourceId, setReorderSourceId] = useState<string | null>(
+    preselectedReorderId || null,
+  );
   const [activeCustomer, setActiveCustomer] = useState<OpenOrder["customer"]>(null);
   // True right after "Send to kitchen" so the return actions can say what just happened.
   const [justSent, setJustSent] = useState(false);
@@ -133,8 +216,43 @@ function PosPageInner() {
   // not know whether this is a new bill or a new round, so submitting waits.
   const checkingTable =
     orderType === "DINE_IN" && !!tableId && (openBillsQuery.isPending || openBillsQuery.isFetching);
+  const { data: addTargetOrder } = useOrder(branchId, addTargetId);
   const existingOrder =
-    existingOrders?.find((o) => o.id === selectedBillId) ?? existingOrders?.[0];
+    (addTargetOrder && addTargetOrder.status === "OPEN" ? addTargetOrder : null) ??
+    existingOrders?.find((o) => o.id === selectedBillId) ??
+    existingOrders?.[0];
+  // Full detail of the bill being extended (for the cart banner summary);
+  // for plain dine-in bills the light list row has no items/customer detail.
+  const { data: existingBillDetail } = useOrder(
+    branchId,
+    addTargetId ? null : existingOrder?.id ?? null,
+  );
+  const existingBill =
+    addTargetOrder?.status === "OPEN" ? addTargetOrder : existingBillDetail;
+  const [editBillOpen, setEditBillOpen] = useState(false);
+  const { data: me } = useCurrentUser();
+  const canEditBill = hasPermission(me?.user, "orders.edit");
+  // Load a bill into the cart for adding (Edit bill -> Add items in POS).
+  // Already targeting this bill (the banner's Edit bill shortcut): stay put.
+  const enterAddMode = (id: string) => {
+    if (id === addTargetId) return;
+    setAddTargetId(id);
+    setActiveOrder(null);
+    setActiveCustomer(null);
+    setCreatedWithCustomer(false);
+    setJustSent(false);
+    setLines([]);
+    setCartOpen(false);
+  };
+
+  // Adding items to an existing bill: that bill's customer (if any) is the
+  // identity — a cart-stage phone match must not attach to it silently.
+  const [seenExistingId, setSeenExistingId] = useState(existingOrder?.id ?? "");
+  const existingIdNow = existingOrder?.id ?? "";
+  if (existingIdNow !== seenExistingId) {
+    setSeenExistingId(existingIdNow);
+    if (existingIdNow) setCartCustomer(null);
+  }
 
   // If the selected bill no longer exists (e.g. closed by another terminal),
   // clear the selection so we don't silently bill the wrong order.
@@ -144,6 +262,179 @@ function PosPageInner() {
     }
   }, [selectedBillId, existingOrders]);
 
+  // /pos?addToOrder=<id> (deep link from Orders -> Edit bill): load that
+  // bill as the add target. Guarded like the preselected-table sync above.
+  const [seenAddToOrder, setSeenAddToOrder] = useState(preselectedAddToOrderId);
+  if (preselectedAddToOrderId !== seenAddToOrder) {
+    setSeenAddToOrder(preselectedAddToOrderId);
+    if (preselectedAddToOrderId) {
+      setAddTargetId(preselectedAddToOrderId);
+      setActiveOrder(null);
+      setLines([]);
+    }
+  }
+
+  // When the add-target bill loads, align the cart to its type/table so the
+  // menu and fields match the bill being extended.
+  const [syncedAddTargetId, setSyncedAddTargetId] = useState("");
+  if (addTargetOrder && addTargetOrder.id !== syncedAddTargetId) {
+    setSyncedAddTargetId(addTargetOrder.id);
+    if (addTargetOrder.status === "OPEN") {
+      setOrderType(addTargetOrder.type as PosOrderType);
+      if (addTargetOrder.type === "DINE_IN" && addTargetOrder.tableId) {
+        setTableIdRaw(addTargetOrder.tableId);
+      }
+      setCartCustomer(null);
+    }
+  }
+
+  // /pos?reorder=<id> (from order detail): rebuild that bill's lines into a
+  // fresh cart at current menu prices. Items since deleted/deactivated are
+  // skipped (counted in the toast); CUSTOM portions reorder at full price.
+  const { data: reorderOrder } = useOrder(branchId, reorderSourceId);
+  const [seenReorderParam, setSeenReorderParam] = useState(preselectedReorderId);
+  if (preselectedReorderId !== seenReorderParam) {
+    setSeenReorderParam(preselectedReorderId);
+    if (preselectedReorderId) {
+      setReorderSourceId(preselectedReorderId);
+      setAddTargetId(null);
+      setActiveOrder(null);
+    }
+  }
+  const [syncedReorderId, setSyncedReorderId] = useState("");
+  if (reorderOrder && allItems && coursesData !== undefined && reorderOrder.id !== syncedReorderId) {
+    setSyncedReorderId(reorderOrder.id);
+    const byId = new Map(allItems.map((i) => [i.id, i]));
+    let skipped = 0;
+    const rebuilt: CartLine[] = [];
+    for (const item of reorderOrder.items) {
+      const mi = byId.get(item.menuItemId);
+      if (!mi || !mi.isActive) {
+        skipped++;
+        continue;
+      }
+      const validModIds = new Set(
+        mi.modifierGroups.flatMap((g) => g.modifierGroup.modifiers.map((m) => m.id)),
+      );
+      const modifierIds = item.modifiers
+        .map((m) => m.modifierId ?? m.id)
+        .filter((id) => validModIds.has(id));
+      const modifierTotal = modifierIds.reduce((sum, id) => {
+        const mod = mi.modifierGroups
+          .flatMap((g) => g.modifierGroup.modifiers)
+          .find((m) => m.id === id);
+        return sum + (mod ? Number(mod.priceAdjustment) : 0);
+      }, 0);
+      const portionKind =
+        item.portion === "HALF" || item.portion === "FULL" ? item.portion : undefined;
+      const base =
+        item.weightGrams != null
+          ? (Math.round(((Number(mi.weightPricePerKg ?? 0) * item.weightGrams) / 1000) * 100) / 100)
+          : portionKind === "HALF" && mi.halfPrice != null
+            ? Number(mi.halfPrice)
+            : Number(mi.price);
+      const courseId =
+        item.courseId && activeCourses.some((c) => c.id === item.courseId)
+          ? item.courseId
+          : (mi.defaultCourseId ?? undefined);
+      const comboSelections = item.comboComponents?.map((c) => ({
+        componentItemId: c.componentItemId,
+        quantity: c.quantity,
+      }));
+      const rawKey = cartLineKey(
+        mi.id,
+        modifierIds,
+        portionKind ? { kind: portionKind } : undefined,
+        courseId,
+        item.weightGrams ?? undefined,
+        item.seatNumber ?? undefined,
+        item.allergyNote ?? undefined,
+        item.grossWeightGrams ?? undefined,
+        item.tareWeightGrams ?? undefined,
+        comboSelections,
+        item.kitchenNote ?? undefined,
+      );
+      const dup = rebuilt.find((l) => l.key === rawKey);
+      if (dup && item.weightGrams == null) {
+        // Same configuration saved in several rounds: fold into one line.
+        dup.quantity += item.quantity;
+        continue;
+      }
+      let lineKey = rawKey;
+      if (dup) {
+        // Identical re-weighing restored twice: uniquify like addLine.
+        const taken = new Set(rebuilt.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${rawKey}#${suffix}`;
+          suffix += 1;
+        }
+      }
+      rebuilt.push({
+        key: lineKey,
+        menuItemId: mi.id,
+        name: mi.name,
+        unitPrice: toInclusivePrice(base + modifierTotal, Number(mi.taxRatePercent ?? 0), taxMode),
+        quantity: item.quantity,
+        modifierIds,
+        modifierLabel: (() => {
+          const modNames = modifierIds
+            .map(
+              (id) =>
+                mi.modifierGroups
+                  .flatMap((g) => g.modifierGroup.modifiers)
+                  .find((m) => m.id === id)?.name ?? "",
+            )
+            .filter(Boolean);
+          const picks = (item.comboComponents ?? []).map(
+            (c) => `${c.quantity}× ${c.nameSnapshot}`,
+          );
+          const label = [...modNames, ...picks].join(", ");
+          return label || undefined;
+        })(),
+        comboSelections,
+        portion: portionKind ? { kind: portionKind } : undefined,
+        courseId,
+        courseName: courseId ? courseNameById.get(courseId) : undefined,
+        weightGrams: item.weightGrams ?? undefined,
+        grossWeightGrams: item.grossWeightGrams ?? undefined,
+        tareWeightGrams: item.tareWeightGrams ?? undefined,
+        seatNumber: item.seatNumber ?? undefined,
+        allergyNote: item.allergyNote ?? undefined,
+        kitchenNote: item.kitchenNote ?? undefined,
+      });
+    }
+    setLines(rebuilt);
+    setOrderType(reorderOrder.type as PosOrderType);
+    if (reorderOrder.type === "DINE_IN") setTableIdRaw("");
+    setAddTargetId(null);
+    setActiveOrder(null);
+    setCartOpen(false);
+    const loadedCount = rebuilt.reduce((s, l) => s + l.quantity, 0);
+    const orderNumber = reorderOrder.orderNumber;
+    queueMicrotask(() => {
+      // Consume the one-shot param so a refresh/remount cannot rebuild the
+      // same reorder after the cart has been sent or reset.
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("reorder");
+      const qs = nextParams.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      toast.success(
+        translate("{count} item(s) loaded from order #{orderNumber}", {
+          count: loadedCount,
+          orderNumber,
+        }),
+      );
+      if (skipped > 0) {
+        toast.warning(
+          translate("{count} item(s) are no longer available and were skipped", {
+            count: skipped,
+          }),
+        );
+      }
+    });
+  }
+
   const addLine = (
     menuItemId: string,
     name: string,
@@ -151,14 +442,35 @@ function PosPageInner() {
     modifierIds: string[],
     modifierLabel: string,
     portion?: Portion,
+    courseId?: string,
+    weightGrams?: number,
+    diner?: DinerAssignment,
+    weighing?: Weighing,
+    comboSelections?: ComboSelection[],
+    kitchenNote?: string,
   ) => {
-    const key = cartLineKey(menuItemId, modifierIds, portion);
+    const key = cartLineKey(menuItemId, modifierIds, portion, courseId, weightGrams, diner?.seatNumber, diner?.allergyNote, weighing?.grossWeightGrams, weighing?.tareWeightGrams, comboSelections, kitchenNote);
     setLines((prev) => {
-      const existing = prev.find((l) => l.key === key);
-      if (existing) {
-        return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
+      // Weighed lines never merge into a quantity: each weighing is its
+      // own line (the server only accepts quantity 1 for them).
+      if (weightGrams == null) {
+        const existing = prev.find((l) => l.key === key);
+        if (existing) {
+          return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
+        }
       }
-      return [...prev, { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, portion }];
+      // Identical re-weighings get distinct suffixed keys so per-line
+      // edits (kitchen note, course, diner) do not hit every twin row.
+      let lineKey = key;
+      if (weightGrams != null) {
+        const taken = new Set(prev.map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(lineKey)) {
+          lineKey = `${key}#${suffix}`;
+          suffix += 1;
+        }
+      }
+      return [...prev, { key: lineKey, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, comboSelections, portion, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined, weightGrams, seatNumber: diner?.seatNumber, allergyNote: diner?.allergyNote, grossWeightGrams: weighing?.grossWeightGrams, tareWeightGrams: weighing?.tareWeightGrams, kitchenNote }];
     });
     setCartAnnouncement(translate("{name} added to cart", { name }));
   };
@@ -169,7 +481,7 @@ function PosPageInner() {
       toast.warning(`${item.name} · ${pause}`);
       return;
     }
-    if (item.modifierGroups.length > 0 || item.halfPrice != null) {
+    if (item.modifierGroups.length > 0 || item.halfPrice != null || item.soldByWeight || (item.isCombo && item.comboMaxSelect > 0)) {
       setPickerItem(item);
       return;
     }
@@ -179,6 +491,8 @@ function PosPageInner() {
       toInclusivePrice(Number(item.price), Number(item.taxRatePercent ?? 0), taxMode),
       [],
       "",
+      undefined,
+      item.defaultCourseId ?? undefined,
     );
   };
 
@@ -220,7 +534,7 @@ function PosPageInner() {
     return () => window.removeEventListener("keydown", onKey);
   }, [translate, pickerItem]);
 
-  const handleModifierConfirm = (modifierIds: string[], modifierLabel: string, portion?: Portion) => {
+  const handleModifierConfirm = (modifierIds: string[], modifierLabel: string, portion?: Portion, weightGrams?: number, diner?: DinerAssignment, weighing?: Weighing, comboSelections?: ComboSelection[]) => {
     if (!pickerItem || pauseLabels.has(pickerItem.id)) return;
     const modifierTotal = modifierIds.reduce((sum, id) => {
       const mod = pickerItem.modifierGroups
@@ -228,9 +542,13 @@ function PosPageInner() {
         .find((m) => m.id === id);
       return sum + (mod ? Number(mod.priceAdjustment) : 0);
     }, 0);
+    // Weighed charge mirrors the server formula for display; the server
+    // recomputes authoritatively from weightGrams + the menu per-kg price.
     const base =
-      portion?.customPrice ??
-      (portion?.kind === "HALF" ? Number(pickerItem.halfPrice) : Number(pickerItem.price));
+      weightGrams != null
+        ? Math.round(((Number(pickerItem.weightPricePerKg ?? 0) * weightGrams) / 1000) * 100) / 100
+        : (portion?.customPrice ??
+          (portion?.kind === "HALF" ? Number(pickerItem.halfPrice) : Number(pickerItem.price)));
     addLine(
       pickerItem.id,
       pickerItem.name,
@@ -242,7 +560,104 @@ function PosPageInner() {
       modifierIds,
       modifierLabel,
       portion,
+      pickerItem.defaultCourseId ?? undefined,
+      weightGrams,
+      diner,
+      weighing,
+      comboSelections,
     );
+  };
+
+  // Per-line diner quick-entry from the cart (any line, including direct
+  // tap-to-add items that never went through the picker dialog).
+  const updateLineDiner = (
+    key: string,
+    seatNumber: number | undefined,
+    allergyNote: string | undefined,
+  ) => {
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, seatNumber, allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
+      // Another line may already carry the edited configuration (same item
+      // apart from seat/allergy). Reusing its key would make both rows share
+      // increment/remove actions, so resolve the collision first.
+      const existing = prev.find((l) => l.key !== key && l.key === targetKey);
+      if (!existing) {
+        return prev.map((l) =>
+          l.key !== key ? l : { ...l, key: targetKey, seatNumber, allergyNote },
+        );
+      }
+      if (edited.weightGrams != null || existing.weightGrams != null) {
+        // Weighed lines never merge (quantity stays 1; the weight is the
+        // quantity), so keep this line separate under a unique suffixed key.
+        const taken = new Set(
+          prev.filter((l) => l.key !== key).map((l) => l.key),
+        );
+        let suffix = 2;
+        while (taken.has(`${targetKey}#${suffix}`)) suffix += 1;
+        const uniqueKey = `${targetKey}#${suffix}`;
+        return prev.map((l) =>
+          l.key !== key ? l : { ...l, key: uniqueKey, seatNumber, allergyNote },
+        );
+      }
+      // Identical non-weighed configuration: fold the edited quantity into
+      // the existing line and drop the edited row.
+      return prev
+        .map((l) =>
+          l.key === existing.key
+            ? { ...l, quantity: l.quantity + edited.quantity }
+            : l,
+        )
+        .filter((l) => l.key !== key);
+    });
+  };
+
+  // Same collision handling as updateLineDiner: the note is part of the
+  // line key, so editing it can land on an identical existing line.
+  const updateLineKitchenNote = (key: string, kitchenNote: string | undefined) => {
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, edited.courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, kitchenNote);
+      const existing = prev.find((l) => l.key !== key && l.key === targetKey);
+      if (!existing) {
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: targetKey, kitchenNote }));
+      }
+      if (edited.weightGrams != null || existing.weightGrams != null) {
+        const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+        let suffix = 2;
+        while (taken.has(`${targetKey}#${suffix}`)) suffix += 1;
+        const uniqueKey = `${targetKey}#${suffix}`;
+        return prev.map((l) => (l.key !== key ? l : { ...l, key: uniqueKey, kitchenNote }));
+      }
+      return prev
+        .map((l) => (l.key === existing.key ? { ...l, quantity: l.quantity + edited.quantity } : l))
+        .filter((l) => l.key !== key);
+    });
+  };
+
+  const updateLineCourse = (key: string, courseId: string | undefined) => {
+    setLines((prev) => {
+      const edited = prev.find((l) => l.key === key);
+      if (!edited) return prev;
+      const targetKey = cartLineKey(edited.menuItemId, edited.modifierIds, edited.portion, courseId, edited.weightGrams, edited.seatNumber, edited.allergyNote, edited.grossWeightGrams, edited.tareWeightGrams, edited.comboSelections, edited.kitchenNote);
+      // Another row may already hold this exact configuration (e.g. two
+      // identical weighings moving courses): reusing its key would make
+      // both rows share increment/remove/note actions, so uniquify.
+      const taken = new Set(prev.filter((l) => l.key !== key).map((l) => l.key));
+      let uniqueKey = targetKey;
+      let suffix = 2;
+      while (taken.has(uniqueKey)) {
+        uniqueKey = `${targetKey}#${suffix}`;
+        suffix += 1;
+      }
+      return prev.map((l) =>
+        l.key === key
+          ? { ...l, key: uniqueKey, courseId, courseName: courseId ? courseNameById.get(courseId) : undefined }
+          : l,
+      );
+    });
   };
 
   const updateQuantity = (key: string, delta: number) => {
@@ -290,6 +705,16 @@ function PosPageInner() {
       menuItemId: l.menuItemId,
       quantity: l.quantity,
       modifierIds: l.modifierIds,
+      ...(l.seatNumber != null ? { seatNumber: l.seatNumber } : {}),
+      ...(l.allergyNote ? { allergyNote: l.allergyNote } : {}),
+      ...(l.kitchenNote ? { kitchenNote: l.kitchenNote } : {}),
+      ...(l.weightGrams != null ? { weightGrams: l.weightGrams } : {}),
+      ...(l.courseId ? { courseId: l.courseId } : {}),
+      ...(l.grossWeightGrams != null
+        ? { grossWeightGrams: l.grossWeightGrams, tareWeightGrams: l.tareWeightGrams ?? 0 }
+        : {}),
+      ...(l.comboSelections?.length ? { comboSelections: l.comboSelections } : {}),
+      ...(l.kitchenNote ? { kitchenNote: l.kitchenNote } : {}),
       ...(l.portion
         ? {
             portion: l.portion.kind,
@@ -321,7 +746,35 @@ function PosPageInner() {
       {
         type: orderType,
         tableId: orderType === "DINE_IN" ? tableId : undefined,
-        ...(orderType === "DELIVERY" ? { delivery } : {}),
+        ...(cartCustomer ? { customerId: cartCustomer.id } : {}),
+        ...(!cartCustomer &&
+        removedCustomerDigits !== null &&
+        phoneDigits(
+          orderType === "TAKEAWAY" ? takeaway.phone : orderType === "DINE_IN" ? dineInPhone : delivery.phone,
+        ) === removedCustomerDigits
+          ? { skipCustomerResolution: true }
+          : {}),
+        ...(orderType === "TAKEAWAY" && takeaway.customerName.trim()
+          ? { guestName: takeaway.customerName.trim() }
+          : {}),
+        ...(orderType === "DELIVERY" && delivery.customerName.trim()
+          ? { guestName: delivery.customerName.trim() }
+          : {}),
+        ...(orderType === "TAKEAWAY" && takeaway.phone.trim()
+          ? { guestPhone: takeaway.phone.trim() }
+          : {}),
+        ...(orderType === "DINE_IN" && dineInPhone.trim()
+          ? { guestPhone: dineInPhone.trim() }
+          : {}),
+        ...(orderType === "DELIVERY"
+          ? {
+              delivery: {
+                address: delivery.address,
+                pincode: delivery.pincode.trim() || undefined,
+                phone: delivery.phone,
+              },
+            }
+          : {}),
         ...(orderType !== "DINE_IN" && scheduledFor
           ? { scheduledFor: new Date(scheduledFor).toISOString() }
           : {}),
@@ -330,7 +783,26 @@ function PosPageInner() {
       {
         onSuccess: (order) => {
           setDrafts((d) => clearDraft(d, sentTableId));
-          setActiveCustomer(null);
+          const createdCustomerId = order.customerId ?? null;
+          setCreatedWithCustomer(!!createdCustomerId);
+          if (createdCustomerId && createdCustomerId !== cartCustomer?.id) {
+            // Server linked/created a customer the cart lookup had not
+            // identified (typed name + new number): fetch it so checkout
+            // shows (and locks to) the customer actually on the bill.
+            void api
+              .get<Customer>(`/customers/${createdCustomerId}?branchId=${branchId}`)
+              .then((c) => {
+                setActiveCustomer(c);
+                setCartCustomer(c);
+              })
+              .catch(() => {
+                // Could not load the linked customer: unlock the picker
+                // rather than stranding checkout with no way to attach.
+                setCreatedWithCustomer(false);
+              });
+          } else {
+            setActiveCustomer(cartCustomer);
+          }
           setActiveOrder(order);
           setJustSent(true);
           setCartOpen(true);
@@ -358,22 +830,42 @@ function PosPageInner() {
     const billId = activeOrder.id;
     setActiveOrder(null);
     setActiveCustomer(null);
+    setCreatedWithCustomer(false);
     setJustSent(false);
     setLines([]);
     setCartOpen(false);
     setSelectedBillId(billId);
   };
 
+  // Leave add-items mode and return to the bill's checkout view (from the
+  // cart banner's "Back to bill"): unsent additions are discarded.
+  const backToBill = () => {
+    const bill = addTargetOrder ?? existingOrder;
+    if (!bill) return;
+    setAddTargetId(null);
+    setLines([]);
+    setActiveCustomer(bill.customer ?? null);
+    setActiveOrder(bill);
+    setJustSent(false);
+    setCartOpen(true);
+  };
+
   const resetForNewOrder = () => {
     setJustSent(false);
     setActiveOrder(null);
+    setAddTargetId(null);
     setCartOpen(false);
     // The sent cart is gone; other tables' unsent drafts stay.
     setLines([]);
     setSelectedBillId(null);
     setTableIdRaw("");
     setActiveCustomer(null);
-    setDelivery({ address: "", pincode: "", phone: "" });
+    setCartCustomer(null);
+    setRemovedCustomerDigits(null);
+    setCreatedWithCustomer(false);
+    setDineInPhone("");
+    setDelivery({ customerName: "", address: "", pincode: "", phone: "" });
+    setTakeaway({ customerName: "", phone: "" });
     setScheduledFor("");
   };
 
@@ -389,6 +881,7 @@ function PosPageInner() {
     if (!requestedBillId) return;
     const order = requestedBill.data;
     if (order) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the fetched bill into the register once, then clears the pending id
       setActiveCustomer(order.customer ?? null);
       setActiveOrder(order);
       setJustSent(false);
@@ -429,7 +922,7 @@ function PosPageInner() {
   const showTablePicker = orderType === "DINE_IN" && !tableId && !activeOrder;
 
   return (
-    <div className="flex h-[calc(100dvh-10rem)] flex-col gap-4 lg:h-[calc(100dvh-8rem)]">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {cartAnnouncement}
       </div>
@@ -521,7 +1014,7 @@ function PosPageInner() {
 
           <Card
             className={cn(
-              "min-h-0 overflow-hidden p-5",
+              "flex min-h-0 flex-col overflow-hidden p-5",
               cartOpen
                 ? "max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:rounded-none max-lg:p-4 max-lg:pt-[max(1rem,env(safe-area-inset-top))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom))]"
                 : "max-lg:hidden",
@@ -562,19 +1055,22 @@ function PosPageInner() {
                 </div>
               </div>
             )}
+            <div className="flex min-h-0 flex-1 flex-col">
             {activeOrder ? (
               <CheckoutPanel
                 order={activeOrder}
                 branchId={branchId}
                 initialCustomer={activeCustomer}
+                customerLocked={createdWithCustomer || !!existingOrder?.customer}
                 onDone={resetForNewOrder}
+                onAddItemsInPos={enterAddMode}
               />
             ) : (
               <CartPanel
                 lines={lines}
                 pauseLabels={pauseLabels}
                 orderType={orderType}
-                onOrderTypeChange={setOrderType}
+                onOrderTypeChange={handleOrderTypeChange}
                 tables={tables}
                 tableId={tableId}
                 onTableChange={setTableId}
@@ -585,19 +1081,58 @@ function PosPageInner() {
                 isSubmitting={createOrder.isPending || addOrderItems.isPending}
                 existingOrderNumber={existingOrder?.orderNumber}
                 onViewExistingOrder={existingOrder ? viewExistingOrder : undefined}
+                onCancelAdd={existingOrder ? backToBill : undefined}
+                existingBill={
+                  existingBill
+                    ? {
+                        customerName:
+                          existingBill.customer?.name ?? existingBill.guestName ?? null,
+                        customerPhone:
+                          existingBill.customer?.phone ?? existingBill.guestPhone ?? null,
+                        deliveryAddress: existingBill.deliveryAddress ?? null,
+                        deliveryPincode: existingBill.deliveryPincode ?? null,
+                        totalAmount: existingBill.totalAmount,
+                        items: existingBill.items.map((i) => ({
+                          id: i.id,
+                          label: `${i.quantity}× ${i.nameSnapshot}`,
+                          detail:
+                            [
+                              ...i.modifiers.map((m) => m.nameSnapshot),
+                              ...(i.comboComponents ?? []).map(
+                                (c) => `${c.quantity * i.quantity}× ${c.nameSnapshot}`,
+                              ),
+                            ].join(", ") || undefined,
+                          lineTotal: i.lineTotal,
+                        })),
+                      }
+                    : undefined
+                }
+                onEditExistingBill={existingBill && canEditBill ? () => setEditBillOpen(true) : undefined}
                 openBills={existingOrders?.map((o) => ({ id: o.id, orderNumber: o.orderNumber }))}
                 selectedBillId={existingOrder?.id ?? null}
                 onSelectBill={setSelectedBillId}
                 checkingTable={checkingTable}
                 delivery={delivery}
                 onDeliveryChange={setDelivery}
+                dineInPhone={dineInPhone}
+                onDineInPhoneChange={setDineInPhone}
+                customer={cartCustomer}
+                onCustomerChange={handleCartCustomerChange}
+                onExplicitCustomerRemove={setRemovedCustomerDigits}
+                takeaway={takeaway}
+                onTakeawayChange={setTakeaway}
                 scheduledFor={scheduledFor}
                 onScheduledForChange={setScheduledFor}
                 branchId={branchId}
                 taxMode={taxMode}
                 ticketMode={ticketMode}
+                courses={activeCourses}
+                onCourseChange={updateLineCourse}
+                onDinerChange={updateLineDiner}
+                onKitchenNoteChange={updateLineKitchenNote}
               />
             )}
+            </div>
           </Card>
         </div>
       )}
@@ -625,8 +1160,29 @@ function PosPageInner() {
         </button>
       )}
 
+      <EditBillDialog
+        branchId={branchId}
+        orderId={existingBill?.id ?? existingOrder?.id ?? ""}
+        open={editBillOpen}
+        onOpenChange={setEditBillOpen}
+        onAddItemsInPos={enterAddMode}
+      />
       <ModifierPickerDialog
-        item={pickerItem}
+        item={
+          pickerItem
+            ? {
+                ...pickerItem,
+                comboComponents: (pickerComboComponents ?? []).map((c) => ({
+                  componentItemId: c.componentItemId,
+                  name: c.componentItem.name,
+                  unavailable:
+                    !c.componentItem.isActive ||
+                    (c.componentItem.pausedUntil != null &&
+                      new Date(c.componentItem.pausedUntil) > new Date()),
+                })),
+              }
+            : null
+        }
         pauseLabel={pickerItem ? pauseLabels.get(pickerItem.id) : undefined}
         open={!!pickerItem}
         onOpenChange={(open) => !open && setPickerItem(null)}

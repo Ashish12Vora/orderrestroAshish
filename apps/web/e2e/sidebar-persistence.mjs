@@ -56,73 +56,69 @@ async function leaveSidebar(page) {
 async function screenshot(page, name) {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 }
-async function assertClickable(page) {
-  assert.equal(await toggle(page).evaluate((button) => {
-    const r = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-  }), true, 'the sidebar preview must not cover its pin button');
-}
-
 try {
   for (const width of [1440, 1024]) {
     const { page, errors } = await openPage(width);
     await widthIs(page, false, false);
     assert.equal(await stored(page), null, 'a new browser starts compact');
+
+    // The sidebar never opens by itself: hovering the rail leaves it compact.
     await page.mouse.move(35, 150);
-    await widthIs(page, true, false);
-    await screenshot(page, `preview-${width}`);
-    await assertClickable(page); // Fails on the original overlap, without forcing a click through it.
-    await toggle(page).hover();
-    const position = await toggle(page).boundingBox();
-    // Longer than the leave delay: the control must not move away while aiming at it.
     await page.waitForTimeout(600);
-    assert.deepEqual(await toggle(page).boundingBox(), position, 'pin button stays under the pointer');
-    await assertClickable(page);
-    await leaveSidebar(page);
     await widthIs(page, false, false);
-    assert.equal(await stored(page), null, 'previewing must not pin the sidebar');
-    await page.mouse.move(35, 150);
-    await widthIs(page, true, false);
+    assert.equal(await stored(page), null, 'hovering must not change the preference');
+
+    // Every compact icon is a real link: one click goes to the page, no expanding first.
+    const dues = page.locator('#app-sidebar').getByRole('link', { name: 'Orders', exact: true });
+    await dues.hover();
+    await page.waitForTimeout(400);
+    await widthIs(page, false, false);
+    await dues.click();
+    await page.waitForURL('**/orders');
+    await widthIs(page, false, false);
+    await page.goto(`${base}/customers`);
+    await page.getByRole('heading', { name: 'Customers', exact: true }).waitFor();
+
+    // Keyboard focus does not open it either.
+    await page.locator('#app-sidebar a[href="/customers"]').focus();
+    await widthIs(page, false, false);
+
+    // Only the toggle pins it open, and the choice survives leaving, navigating and reloading.
     await toggle(page).click();
     await leaveSidebar(page);
     await widthIs(page, true, true);
     assert.equal(await stored(page), '0');
     assert.equal(await toggle(page).getAttribute('aria-expanded'), 'true');
-
     await page.reload();
     await widthIs(page, true, true);
     await screenshot(page, `pinned-${width}`);
-    // Use a real client-side route change, then a full reload of the new route.
-    await page.getByRole('link', { name: 'Customer dues', exact: true }).click();
-    await page.waitForURL('**/customers/dues');
+    await page.getByRole('link', { name: 'Customers', exact: true }).click();
+    await page.waitForURL('**/customers');
     await widthIs(page, true, true);
     await page.reload();
     await widthIs(page, true, true);
+
     await toggle(page).click();
     await leaveSidebar(page);
     await widthIs(page, false, false);
     assert.equal(await stored(page), '1');
     await page.reload();
     await widthIs(page, false, false);
+    await screenshot(page, `compact-${width}`);
 
-    // Keyboard focus also previews the compact sidebar; leaving it must release the preview.
-    await page.locator('#app-sidebar a[href="/customers"]').focus();
-    await widthIs(page, true, false);
+    // Keyboard: Tab reaches the toggle; Enter pins, Space collapses.
     for (let i = 0; i < 30 && !await toggle(page).evaluate((button) => button === document.activeElement); i++) {
       await page.keyboard.press('Tab');
     }
     assert.equal(await toggle(page).evaluate((button) => button === document.activeElement), true, 'Tab reaches the pin control');
     await page.keyboard.press('Enter');
-    await leaveSidebar(page);
     await widthIs(page, true, true);
-    await toggle(page).focus();
     await page.keyboard.press('Space');
-    await leaveSidebar(page);
     await widthIs(page, false, false);
     assert.equal(await stored(page), '1');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(`sidebar-persistence: mouse, reload, navigation and keyboard OK at ${width}px`);
+    console.log(`sidebar: no auto-open, icon links, pin and reload OK at ${width}px`);
   }
 
   const { page, errors } = await openPage(1024, { hasTouch: true, reducedMotion: 'reduce' });

@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowUp, Mic, Paperclip, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/context";
 
 export interface PromptInputProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange"> {
   value: string;
@@ -30,6 +31,7 @@ export function PromptInput({
   className,
   ...props
 }: PromptInputProps) {
+  const { t } = useI18n();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   // Auto-grow textarea up to 160px
@@ -79,7 +81,8 @@ export function PromptInput({
               onClick={onAttachClick}
               disabled={disabled}
               className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-              title="Attach photo or file"
+              title={t("Attach photo or file")}
+              aria-label={t("Attach photo or file")}
             >
               <Paperclip className="h-4 w-4" />
             </Button>
@@ -93,7 +96,8 @@ export function PromptInput({
               onClick={onVoiceClick}
               disabled={disabled}
               className="h-8 w-8 rounded-lg text-muted-foreground hover:text-primary active:scale-95 transition-transform"
-              title="Voice order dictation"
+              title={t("Voice order dictation")}
+              aria-label={t("Voice order dictation")}
             >
               <Mic className="h-4 w-4" />
             </Button>
@@ -108,7 +112,8 @@ export function PromptInput({
               variant="destructive"
               onClick={onStop}
               className="h-8 w-8 rounded-xl active:scale-95 transition-transform"
-              title="Stop response"
+              title={t("Stop response")}
+              aria-label={t("Stop response")}
             >
               <Square className="h-3.5 w-3.5 fill-current" />
             </Button>
@@ -119,7 +124,8 @@ export function PromptInput({
               disabled={!value.trim() || disabled}
               onClick={() => onSubmit()}
               className="h-8 w-8 rounded-xl bg-primary text-primary-foreground active:scale-95 transition-transform shadow-xs disabled:opacity-40"
-              title="Send prompt"
+              title={t("Send prompt")}
+              aria-label={t("Send prompt")}
             >
               <ArrowUp className="h-4 w-4 stroke-[2.5]" />
             </Button>

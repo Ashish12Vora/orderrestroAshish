@@ -36,9 +36,8 @@ participating, you agree to uphold it. Report unacceptable behavior to
 ## Maintainers & copyright
 
 See [`MAINTAINERS.md`](./MAINTAINERS.md) — Raktim Ranjit is the lead
-maintainer; project copyright is held jointly by
-[Nodedr Infotech Private Limited](https://www.nodedr.com/) and Raktim
-Ranjit. By submitting a PR, you agree your contribution is licensed under
+maintainer; project copyright is held by
+[Raktim Ranjit](https://raktimranjit.com/). By submitting a PR, you agree your contribution is licensed under
 the same [AGPL-3.0](./LICENSE) as the rest of the project; you retain
 copyright on your own contribution. Only submit code you wrote or have the
 right to license under the AGPL-3.0, and keep third-party notices intact. The
@@ -193,11 +192,48 @@ on POS/KDS screens used under time pressure.
 
 The language picker applies to dashboard pages and dialogs. Use `useI18n().t` for
 staff-facing labels. New staff messages use their English copy as the key, with matching
-entries in `apps/web/lib/i18n/staff/{es,fr,pt}.json`. Translate a whole message with named
+entries in `apps/web/lib/i18n/staff/{es,fr,it,pt}.json`. Translate a whole message with named
 placeholders so each language can place the values naturally. For example,
 `t("Table {number}", { number: table.number })` displays the table number in each language.
 Use `useStaffFormat()` for displayed dates, amounts and predefined status or role labels.
 Keep customer-entered text, stored identifiers and form values in their original form.
+
+**Localization is a merge requirement.** New or changed user-facing copy must be
+covered in every supported language: English, Spanish, French, Italian and Brazilian
+Portuguese. A feature is not ready to merge if its labels, validation errors or recovery
+instructions restore a partially translated interface. An English sentence passed to
+`t(...)` is a valid source key only when its translations are present; passing an
+arbitrary server or library error to `t(...)` does not make that error translatable.
+
+- Public setup messages belong in `apps/web/lib/i18n/dictionaries/{en,es,fr,it,pt}.json`.
+  Map stable API error codes to keys, support older server responses where needed, and
+  use a translated fallback for unknown errors.
+- Map structured validation issues to reviewed messages. Do not display raw Zod prose
+  or regular expressions. Store the message key in state so an already visible error
+  follows a language change.
+- The standalone POS has no React translation provider. Its menu-reconciliation
+  catalog is `mobile/www/pos/lib/menu-match-i18n.js`; add all five translations there.
+  Resolve messages at display time from structured errors or saved refusal data.
+  Preserve dish names and escape interpolated values at the HTML boundary.
+- Check error, empty and retry states as well as the successful path. Include focused
+  regression tests and before/after screenshots for the affected languages. Catalog
+  parity checks alone cannot detect a new message that bypasses translation entirely.
+
+Focused regression commands for signup errors, allergen settings and offline menu matching:
+
+```bash
+node --test --no-warnings apps/web/lib/localized-errors.test.ts apps/web/lib/staff-i18n.test.ts
+pnpm --filter backend exec jest --runInBand signup-errors.spec.ts
+node --test mobile/www/pos/lib/local.test.mjs mobile/www/pos/lib/menu-match-i18n.test.mjs
+```
+
+With a running web build, `apps/web/e2e/i18n-regressions.mjs` exercises all three flows
+in all five languages using synthetic API and IndexedDB fixtures. Set `STAFF_URL` to
+the local web URL, `CHROME` to Chrome's executable and make `playwright-core` available
+on `NODE_PATH`. Optional `SHOTS` writes screenshots outside the repository. For
+baseline evidence only, `MOBILE_ROOT` can select an older mobile copy and
+`BASELINE_CAPTURE=1` submits the allergen form directly: the old save button did not
+submit it. The normal test uses the actual save button and must pass every assertion.
 
 ## Commit messages
 

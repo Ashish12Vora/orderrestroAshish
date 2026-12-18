@@ -96,7 +96,11 @@ run('Customer credit, part payments and dues (e2e)', () => {
           .send({ name: `${name} ${tag}`, phone })
           .expect(201)
       ).body.id as string;
-    anna = await mk('Anna', '+91 98765 43210');
+    // Unique per run: customer creation dedupes by phone, so a fixed
+    // number could collide with a seeded customer (e.g. the demo
+    // customer on 9876543210) and return that record — with its dues.
+    const annaPhone = `+91 9${randomUUID().replace(/\D/g, '').slice(0, 9).padEnd(9, '0')}`;
+    anna = await mk('Anna', annaPhone);
     ben = await mk('Ben', '');
   });
   afterAll(async () => {

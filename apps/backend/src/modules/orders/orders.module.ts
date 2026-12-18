@@ -3,6 +3,7 @@ import { AuditModule } from '../../audit/audit.module';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { BillShareModule } from '../bill-share/bill-share.module';
+import { CustomersModule } from '../customers/customers.module';
 import { GiftCardsModule } from '../gift-cards/gift-cards.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { MarketingModule } from '../marketing/marketing.module';
@@ -24,6 +25,7 @@ import { ScheduledOrdersService } from './scheduled-orders.service';
     VerifactuModule,
     ReferralsModule,
     BillShareModule,
+    CustomersModule,
   ],
   controllers: [OrdersController],
   providers: [

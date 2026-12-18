@@ -18,6 +18,7 @@ import { useSetupStatus } from "@/hooks/use-setup-status";
 import { ApiError } from "@/lib/api";
 import { formResolver } from "@/lib/form-validation";
 import { useI18n } from "@/lib/i18n/context";
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { LOCALE_TAGS } from "@/lib/i18n/locales";
 
 export default function LoginPage() {
@@ -65,6 +66,9 @@ export default function LoginPage() {
 
   return (
     <main lang={LOCALE_TAGS[locale]} className="relative flex flex-1 items-center justify-center overflow-hidden bg-background px-4">
+      <div className="absolute end-4 top-4 z-10">
+        <LanguageSwitcher compact />
+      </div>
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(50%_50%_at_50%_0%,color-mix(in_oklch,var(--primary),transparent_90%),transparent)]"

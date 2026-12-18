@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { freeSlots, overlapsAny } from './table-placement';
 import {
   BadRequestException,
   ConflictException,
@@ -47,7 +48,9 @@ export class TablesService {
     // table row, so the floor tiles cannot see it from the include above. One
     // extra query pins each pending request to its table, which is what lets a
     // tile say "this one is waiting for the cashier".
-    const tableIds = floors.flatMap((floor) => floor.tables.map((table) => table.id));
+    const tableIds = floors.flatMap((floor) =>
+      floor.tables.map((table) => table.id),
+    );
     if (tableIds.length === 0) return floors;
     const requested = await this.prisma.order.findMany({
       where: {
@@ -249,7 +252,19 @@ export class TablesService {
 
   async createTable(branchId: string, dto: TableDto) {
     await this.assertFloorInBranch(branchId, dto.floorId);
-    const table = await this.prisma.table.create({ data: dto });
+    // A new table must not land on one that is already there (the editor sends
+    // the same default corner every time): move it to the first free spot.
+    const placed = await this.prisma.table.findMany({
+      where: { floorId: dto.floorId, hidden: false },
+      select: { posX: true, posY: true, width: true, height: true },
+    });
+    const data = { ...dto };
+    if (overlapsAny(data, placed)) {
+      const [slot] = freeSlots(placed, data, 1, 8);
+      data.posX = slot.posX;
+      data.posY = slot.posY;
+    }
+    const table = await this.prisma.table.create({ data });
     this.realtime.emitToBranch(branchId, 'table.updated', table);
     return table;
   }
@@ -278,6 +293,18 @@ export class TablesService {
       );
     }
 
+    const width = dto.width ?? 80;
+    const height = dto.height ?? 80;
+    const placed = await this.prisma.table.findMany({
+      where: { floorId: dto.floorId, hidden: false },
+      select: { posX: true, posY: true, width: true, height: true },
+    });
+    const slots = freeSlots(
+      placed,
+      { width, height },
+      numbers.length,
+      dto.columns,
+    );
     const tables = await this.prisma.$transaction(
       numbers.map((number, index) =>
         this.prisma.table.create({
@@ -289,9 +316,8 @@ export class TablesService {
             color: dto.color,
             width: dto.width ?? 80,
             height: dto.height ?? 80,
-            posX: 20 + (index % dto.columns) * ((dto.width ?? 80) + 20),
-            posY:
-              20 + Math.floor(index / dto.columns) * ((dto.height ?? 80) + 20),
+            posX: slots[index].posX,
+            posY: slots[index].posY,
           },
         }),
       ),

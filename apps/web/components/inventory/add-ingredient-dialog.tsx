@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { selectClass } from "@/components/inventory/production-entry-dialog";
-import { useCreateIngredient } from "@/hooks/use-inventory";
+import { useCreateIngredient, useDeleteIngredient, useUpdateIngredient, type Ingredient } from "@/hooks/use-inventory";
 import { ApiError } from "@/lib/api";
 import { STOCK_CATEGORIES, STORAGE_AREAS } from "@/lib/restaurant-stock";
 
@@ -18,7 +18,9 @@ const UNITS: IngredientUnit[] = ["KG", "G", "L", "ML", "PIECE", "DOZEN", "PACK",
 
 interface Conv { unit: IngredientUnit; per: string }
 
-export function AddIngredientDialog({ branchId }: { branchId: string | null }) {
+// Adds a stock item, or edits one when `ingredient` is given (with a delete button).
+export function AddIngredientDialog({ branchId, ingredient }: { branchId: string | null; ingredient?: Ingredient }) {
+  const editing = !!ingredient;
   const fmt = useStaffFormat();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -33,7 +35,37 @@ export function AddIngredientDialog({ branchId }: { branchId: string | null }) {
   const [par, setPar] = useState("");
   const [convs, setConvs] = useState<Conv[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [cost, setCost] = useState("");
+  const [isActive, setIsActive] = useState(true);
   const createIngredient = useCreateIngredient(branchId);
+  const updateIngredient = useUpdateIngredient(branchId);
+  const deleteIngredient = useDeleteIngredient(branchId);
+  const saving = editing ? updateIngredient.isPending : createIngredient.isPending;
+
+  // Fill the form from the saved item each time the edit dialog opens.
+  const loadFromIngredient = (ingredient: Ingredient) => {
+    setName(ingredient.name); setKind(ingredient.kind ?? "PURCHASED"); setUnit(ingredient.unit);
+    setCategory(ingredient.category ?? ""); setSku(ingredient.sku ?? ""); setLocation(ingredient.storageLocation ?? "");
+    setReorderLevel(String(Number(ingredient.reorderLevel) || 0));
+    setApprovalQty(ingredient.wasteApprovalQty ? String(Number(ingredient.wasteApprovalQty)) : "");
+    setPar(ingredient.parLevel ? String(Number(ingredient.parLevel)) : "");
+    setConvs((ingredient.conversions ?? []).map((c) => ({ unit: c.unit, per: String(c.per) })));
+    setCost(String(Number(ingredient.costPerUnit) || 0));
+    setIsActive(ingredient.isActive !== false);
+    setError(null);
+  };
+  const onOpenChange = (next: boolean) => {
+    if (next && ingredient) loadFromIngredient(ingredient);
+    setOpen(next);
+  };
+
+  const onDelete = () => {
+    if (!ingredient || !window.confirm(t("Delete {name}? This cannot be undone.", { name: ingredient.name }))) return;
+    deleteIngredient.mutate(ingredient.id, {
+      onSuccess: () => { toast.success(t("{name} deleted", { name: ingredient.name })); setOpen(false); },
+      onError: (err) => setError(err instanceof ApiError ? err.message : t("Could not delete the item")),
+    });
+  };
 
   const reset = () => {
     setName(""); setKind("PURCHASED"); setUnit("KG"); setCategory(""); setSku(""); setLocation("");
@@ -44,6 +76,33 @@ export function AddIngredientDialog({ branchId }: { branchId: string | null }) {
     e.preventDefault();
     if (!name.trim()) return;
     if (convs.some((c) => !(Number(c.per) > 0))) return setError(t("Fill in every conversion, or remove the row."));
+    if (editing && ingredient) {
+      if (!(Number(cost) >= 0)) return setError(t("Cost must be zero or more."));
+      updateIngredient.mutate(
+        {
+          id: ingredient.id,
+          dto: {
+            name,
+            unit,
+            kind,
+            sku: sku || null,
+            category: category || null,
+            storageLocation: location || null,
+            reorderLevel: Number(reorderLevel) || 0,
+            wasteApprovalQty: approvalQty ? Number(approvalQty) : null,
+            parLevel: par ? Number(par) : null,
+            conversions: convs.map((c) => ({ unit: c.unit, per: Number(c.per) })),
+            costPerUnit: Number(cost) || 0,
+            isActive,
+          },
+        },
+        {
+          onSuccess: () => { toast.success(t("{name} updated", { name })); setOpen(false); },
+          onError: (err) => setError(err instanceof ApiError ? err.message : t("Could not save the item")),
+        },
+      );
+      return;
+    }
     createIngredient.mutate(
       {
         name,
@@ -66,11 +125,11 @@ export function AddIngredientDialog({ branchId }: { branchId: string | null }) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm">{t("New stock item")}</Button>} />
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger render={editing ? <Button variant="outline" size="sm">{t("Edit")}</Button> : <Button size="sm">{t("New stock item")}</Button>} />
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <DialogHeader><DialogTitle>{t("New stock item")}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editing ? t("Edit {name}", { name: ingredient.name }) : t("New stock item")}</DialogTitle></DialogHeader>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="i-kind">{t("Type")}</Label>
             <select id="i-kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as "PURCHASED" | "PREPARED")}>
@@ -135,9 +194,22 @@ export function AddIngredientDialog({ branchId }: { branchId: string | null }) {
             ))}
             <div><Button type="button" variant="ghost" size="sm" onClick={() => setConvs([...convs, { unit: UNITS.find((u) => u !== unit) ?? "G", per: "" }])}>{t("+ Add a unit")}</Button></div>
           </div>
+          {editing && (
+            <div className="grid grid-cols-2 items-end gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="i-cost">{t("Cost per {unit}", { unit: fmt.unit(unit) })}</Label>
+                <Input id="i-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+              </div>
+              <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> {t("Active")}</label>
+            </div>
+          )}
+          {editing && ingredient && unit !== ingredient.unit && Number(ingredient.currentStock) !== 0 && (
+            <p className="text-xs text-warning">{t("Changing the unit keeps the quantity number as it is ({qty}) and only relabels it. Adjust the stock afterwards if the amount should change.", { qty: ingredient.currentStock })}</p>
+          )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={createIngredient.isPending}>{createIngredient.isPending ? t("Adding…") : t("Add item")}</Button>
+            {editing && <Button type="button" variant="destructive" className="sm:mr-auto" disabled={deleteIngredient.isPending} onClick={onDelete}>{t("Delete")}</Button>}
+            <Button type="submit" disabled={saving}>{editing ? (saving ? t("Saving…") : t("Save changes")) : (saving ? t("Adding…") : t("Add item"))}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

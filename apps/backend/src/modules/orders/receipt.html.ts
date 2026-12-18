@@ -36,7 +36,13 @@ function esc(value: string | number | null | undefined): string {
 
 interface ReceiptOrder {
   /** "Scan to pay" UPI QR, printed on a bill that is not paid yet. */
-  upi?: { uri: string; amountText: string; payee: string | null } | null;
+  upi?: {
+    uri: string;
+    amountText: string;
+    payee: string | null;
+    /** Payment system name, e.g. "Pix"; "UPI" when absent. */
+    label?: string;
+  } | null;
   /** Spain VERI*FACTU invoice QR, printed on a paid receipt. */
   verifactu?: ReceiptVerifactu | null;
   orderNumber: string;
@@ -44,12 +50,17 @@ interface ReceiptOrder {
   createdAt: Date;
   table: { label: string } | null;
   customer: { name: string; phone: string | null } | null;
+  /** Delivery destination snapshot; printed on DELIVERY bills. */
+  deliveryAddress?: string | null;
+  deliveryPincode?: string | null;
   subtotal: number;
   discountAmount: number;
   taxAmount: number;
   tipAmount: number;
   /** Included in totalAmount; older callers may not supply it. */
   deliveryFee?: number;
+  /** Branch service charge snapshot; included in totalAmount, not taxed. */
+  serviceChargeAmount?: number;
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: number;
   totalAmount: number;
@@ -66,7 +77,12 @@ interface ReceiptOrder {
     unitPriceSnapshot: number;
     lineTotal: number;
     taxRateSnapshot: number;
+    weightGrams?: number | null;
+    weightPricePerKgSnapshot?: number | null;
+    grossWeightGrams?: number | null;
+    tareWeightGrams?: number | null;
     modifiers: { nameSnapshot: string; priceAdjSnapshot: number }[];
+    comboComponents?: { nameSnapshot: string; quantity: number }[];
   }[];
   payments: {
     method: string;
@@ -119,9 +135,18 @@ export function buildReceiptHtml({
       const modifierLines = item.modifiers
         .map((m) => `<div class="sub">+ ${esc(m.nameSnapshot)}</div>`)
         .join('');
+      const comboLines = (item.comboComponents ?? [])
+        .map(
+          (c) => `<div class="sub">${c.quantity}x ${esc(c.nameSnapshot)}</div>`,
+        )
+        .join('');
       return `
         <tr>
-          <td>${esc(item.nameSnapshot)}${modifierLines}${
+          <td>${esc(item.nameSnapshot)}${modifierLines}${comboLines}${
+            item.weightGrams != null
+              ? `<div class="sub">${item.grossWeightGrams != null ? `Gross ${item.grossWeightGrams} g · Tare ${item.tareWeightGrams ?? 0} g · Net ` : ''}${item.weightGrams} g @ ${esc(money(item.weightPricePerKgSnapshot ?? 0))}/kg</div>`
+              : ''
+          }${
             Number(item.taxRateSnapshot) > 0
               ? `<div class="sub">${esc(taxLabel)} @ ${item.taxRateSnapshot}%</div>`
               : ''
@@ -183,6 +208,9 @@ export function buildReceiptHtml({
   }
   if ((order.deliveryFee ?? 0) > 0) {
     totalRows.push(['Delivery', money(order.deliveryFee ?? 0)]);
+  }
+  if ((order.serviceChargeAmount ?? 0) > 0) {
+    totalRows.push(['Service charge', money(order.serviceChargeAmount ?? 0)]);
   }
   if (order.tipAmount > 0) {
     totalRows.push(['Tip', money(order.tipAmount)]);
@@ -257,6 +285,7 @@ export function buildReceiptHtml({
       Order: #${esc(order.orderNumber)} · ${esc(order.type.replace('_', ' '))}
       ${order.table ? `<br>Table: ${esc(order.table.label)}` : ''}
       ${order.customer ? `<br>Guest: ${esc(order.customer.name)}${order.customer.phone ? ` · ${esc(order.customer.phone)}` : ''}` : ''}
+      ${order.deliveryAddress ? `<br>Deliver to: ${esc(order.deliveryAddress)}${order.deliveryPincode ? ` · ${esc(order.deliveryPincode)}` : ''}` : ''}
     </p>
     <hr class="rule">
     <table>
@@ -283,7 +312,7 @@ export function buildReceiptHtml({
     }
     ${
       order.upi && order.isProvisional
-        ? `<hr class="rule"><div class="vf"><strong>Scan to pay by UPI</strong>${qrSvg(order.upi.uri, '35mm')}<strong>Amount: ${esc(order.upi.amountText)}</strong>${order.upi.payee ? `<div>${esc(order.upi.payee)}</div>` : ''}</div>`
+        ? `<hr class="rule"><div class="vf"><strong>Scan to pay by ${esc(order.upi.label ?? 'UPI')}</strong>${qrSvg(order.upi.uri, '35mm')}<strong>Amount: ${esc(order.upi.amountText)}</strong>${order.upi.payee ? `<div>${esc(order.upi.payee)}</div>` : ''}</div>`
         : ''
     }
     <hr class="rule">

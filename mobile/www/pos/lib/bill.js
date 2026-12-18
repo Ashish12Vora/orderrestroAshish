@@ -64,11 +64,13 @@ export function settle(total, tenders) {
 /** The UPI deep link for the amount due (NPCI linking spec), as the server prints it. */
 export function upiLink({ vpa, name, amount, note, ref }) {
   const q = new URLSearchParams();
-  q.set('pa', vpa);
   if (name) q.set('pn', String(name).slice(0, 60));
   if (amount > 0) q.set('am', amount.toFixed(2));
   q.set('cu', 'INR');
   if (note) q.set('tn', String(note).slice(0, 60));
-  if (ref) q.set('tr', String(ref).slice(0, 35));
-  return `upi://pay?${q.toString().replace(/\+/g, '%20')}`;
+  // No `tr`: a transaction reference makes UPI apps reject personal and
+  // static-QR merchant ids ("bank name can't load"). The payee id keeps its
+  // literal "@" - some apps fail to read "%40" - and spaces are %20, not "+".
+  const rest = q.toString().replace(/\+/g, '%20');
+  return `upi://pay?pa=${String(vpa).trim()}${rest ? '&' + rest : ''}`;
 }

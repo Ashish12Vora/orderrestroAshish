@@ -1,3 +1,4 @@
+import { qrForBill } from '../orders/upi';
 import { storedTimeZone } from '../../common/time';
 import { Injectable } from '@nestjs/common';
 import { BillShareService } from '../bill-share/bill-share.service';
@@ -44,6 +45,9 @@ export class PublicBillService {
         discountAmount: Number(overrides.discountAmount),
         taxAmount: Number(overrides.taxAmount),
         tipAmount: Number(overrides.tipAmount),
+        deliveryAddress: order.deliveryAddress ?? null,
+        deliveryPincode: order.deliveryPincode ?? null,
+        serviceChargeAmount: Number(overrides.serviceChargeAmount ?? 0),
         deliveryFee: Number(overrides.deliveryFee),
         loyaltyDiscountAmount: Number(overrides.loyaltyDiscountAmount),
         totalAmount: Number(overrides.totalAmount),
@@ -59,13 +63,17 @@ export class PublicBillService {
             nameSnapshot: m.nameSnapshot,
             priceAdjSnapshot: Number(m.priceAdjSnapshot),
           })),
+          comboComponents: item.comboComponents.map((c) => ({
+            nameSnapshot: c.nameSnapshot,
+            quantity: c.quantity,
+          })),
         })),
         payments: order.payments.map((p) => ({
           method: p.method,
           amount: Number(p.amount),
         })),
       },
-      // Only while something is still owed and a VPA is configured.
+      // Only while something is still owed and a QR scheme is configured.
       upi:
         restaurant.currency.toUpperCase() === 'INR' &&
         overrides.isProvisional &&
@@ -76,6 +84,13 @@ export class PublicBillService {
               payeeName: restaurant.upiPayeeName || restaurant.name,
             }
           : null,
+      // The same for any country's scheme (Pix, SEPA, QRIS, UPI), pre-built.
+      qr: qrForBill({
+        restaurant,
+        orderNumber: order.orderNumber,
+        balanceDue: overrides.balanceDue,
+        isProvisional: overrides.isProvisional,
+      }),
     };
   }
 }

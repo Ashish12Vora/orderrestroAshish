@@ -98,6 +98,7 @@ export function MessageActions({
           onClick={handleCopy}
           className="h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
           title={copied ? "Copied" : "Copy message"}
+          aria-label={copied ? "Copied" : "Copy message"}
         >
           {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
         </Button>

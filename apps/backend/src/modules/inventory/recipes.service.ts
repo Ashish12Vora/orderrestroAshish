@@ -73,6 +73,9 @@ export class RecipesService {
         ...(outputIngredientId ? { outputIngredientId } : {}),
         ...(includeInactive ? {} : { isActive: true }),
       },
+      // Bounded like the other inventory lists: this query joins lines +
+      // ingredients, so an uncapped branch table loads in full per request.
+      take: 500,
       include: this.include,
       orderBy: [{ name: 'asc' }],
     });

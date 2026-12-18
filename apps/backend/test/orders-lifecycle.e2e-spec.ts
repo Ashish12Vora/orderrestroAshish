@@ -57,6 +57,19 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
   const tables: Record<string, string> = {};
   const printer = fakePrinter();
 
+  /** Poll until printer.jobs reaches expected count, up to timeoutMs. */
+  const waitForJobs = async (expected: number, timeoutMs = 5000) => {
+    const start = Date.now();
+    while (printer.jobs.length < expected) {
+      if (Date.now() - start > timeoutMs) {
+        throw new Error(
+          `printer.jobs.length is ${printer.jobs.length}, expected ${expected} after ${timeoutMs}ms`,
+        );
+      }
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  };
+
   const api = (a: ReturnType<typeof request.agent>) => ({
     get: (p: string) => a.get(`/api/v1${p}`),
     post: (p: string, b?: object) => a.post(`/api/v1${p}`).send(b),
@@ -506,7 +519,7 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
       printer.jobs.length = 0;
       await o().post(`/orders/print/test${q}`).expect(201);
       await o().post(`/orders/print/test${q}&kind=kot`).expect(201);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(2);
       expect(printer.jobs.length).toBe(2);
       expect(text(printer.jobs[0])).toContain('Printer test OK');
       expect(text(printer.jobs[1])).toContain('KITCHEN ORDER');
@@ -541,6 +554,7 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
       expect(retry.body.code ?? retry.body.message?.code).toBe(
         'ALREADY_PRINTED',
       );
+      // Negative check: nothing new may print, so a short settle wait is needed.
       await new Promise((r) => setTimeout(r, 100));
       expect(printer.jobs.length).toBe(jobsAfterFirst);
 
@@ -552,10 +566,12 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
         o().post(`/orders/${order2.id}/print/kot${q}`),
         o().post(`/orders/${order2.id}/print/kot${q}`),
       ]);
+      await waitForJobs(before + 1);
+      // Settle, then make sure the parallel taps did not print a second ticket.
       await new Promise((r) => setTimeout(r, 150));
       const ok = results.filter((r) => r.status === 201).length;
       expect(ok).toBe(1);
-      expect(printer.jobs.length - before).toBe(1);
+      expect(printer.jobs.length).toBe(before + 1);
     });
 
     it('an intentional reprint is allowed and stamped REPRINT', async () => {
@@ -566,13 +582,13 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
         `/orders/${order.id}/print/kot${q}&reprint=true`,
       );
       expect(re.status).toBe(201);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(1);
       expect(text(Buffer.concat(printer.jobs))).toContain('REPRINT #1');
       // and the KDS reprint button does the same for a single ticket
       const [kot] = await kotsOf(order.id);
       printer.jobs.length = 0;
       await o().post(`/kds/tickets/${kot.id}/reprint${q}`).expect(201);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(1);
       expect(text(Buffer.concat(printer.jobs))).toContain('REPRINT #2');
     });
 
@@ -586,7 +602,7 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
         .expect(201);
       printer.jobs.length = 0;
       await o().post(`/orders/${order.id}/print/kot${q}`).expect(201);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(1);
       const paper = text(Buffer.concat(printer.jobs));
       expect(paper).toContain('1 x Naan');
       expect(paper).not.toContain('Paneer');
@@ -606,7 +622,7 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
       printer.jobs.length = 0;
       const retry = await o().post(`/orders/${order.id}/print/kot${q}`);
       expect(retry.status).toBe(201);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(1);
       expect(printer.jobs.length).toBe(1);
       expect((await o().post(`/orders/${order.id}/print/kot${q}`)).status).toBe(
         409,

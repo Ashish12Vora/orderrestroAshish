@@ -110,10 +110,13 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="Comer aquí").click()
     page.get_by_text("Todavía no has añadido nada").wait_for()
 
-    # language toggle is page-local (does not touch the staff UI's saved language)
-    page.get_by_role("button", name="EN", exact=True).click()
+    # language toggle is page-local (does not touch the staff UI's saved language);
+    # the header now opens a grid picker labelled by each language's own name
+    page.get_by_role("button", name=re.compile(r"Español", re.I)).first.click()
+    page.get_by_role("button", name="English", exact=True).click()
     expect(page.get_by_text("Your order")).to_be_visible()
-    page.get_by_role("button", name="ES", exact=True).click()
+    page.get_by_role("button", name=re.compile(r"English", re.I)).first.click()
+    page.get_by_role("button", name="Español", exact=True).click()
 
     page.get_by_role("button", name="Drinks").click()
     add(page, "Coca-Cola")
