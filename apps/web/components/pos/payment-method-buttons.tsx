@@ -5,6 +5,7 @@ import {
   Building2,
   CreditCard,
   Gift,
+  Landmark,
   QrCode,
   Undo2,
   Wallet,
@@ -21,6 +22,9 @@ const META: Record<string, { key: string; Icon: LucideIcon }> = {
   BANK_TRANSFER: { key: "pos.method.bank", Icon: Building2 },
   GIFT_CARD: { key: "pos.method.giftCard", Icon: Gift },
   STORE_CREDIT: { key: "pos.method.storeCredit", Icon: Undo2 },
+  // IRIS is account-to-account instant payment, not a card — it gets its own
+  // icon so the cashier can tell the two rails apart at a glance.
+  IRIS: { key: "pos.method.iris", Icon: Landmark },
   OTHER: { key: "pos.method.other", Icon: Wallet },
 };
 

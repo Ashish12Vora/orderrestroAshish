@@ -1919,6 +1919,8 @@ enum PaymentMethod {
   BANK_TRANSFER
   GIFT_CARD
   STORE_CREDIT
+  // Irish account-to-account instant payment (IRIS) — myDATA payment type 8.
+  IRIS
   OTHER
 }
 

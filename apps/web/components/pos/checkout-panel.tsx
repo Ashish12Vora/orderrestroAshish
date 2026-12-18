@@ -44,7 +44,10 @@ import { openKotPrint, openReceiptPrint } from "@/lib/print";
 import { round2 } from "@/lib/pricing-preview";
 import { useI18n } from "@/lib/i18n/context";
 
-const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "UPI", "OTHER"];
+// IRIS is offered next to card because Greek EFTPOS operators must accept an
+// account-to-account rail next to card payment (A.1147/2025). It is reported
+// to myDATA as payment type 8.
+const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "IRIS", "UPI", "OTHER"];
 
 const KITCHEN_LABEL: Record<string, string> = {
   NEW: "pos.kitchen.new",

@@ -32,6 +32,11 @@ export const paymentMethodSchema = z.enum([
   "BANK_TRANSFER",
   "GIFT_CARD",
   "STORE_CREDIT",
+  // Irish account-to-account instant payment (IRIS). Since 1.12.2025 a Greek
+  // EFTPOS operator must offer a way to accept A2A payments next to card
+  // payment, and the receipt must name the rail ("IRIS" or "OTHER") instead
+  // of the card brand. Reported to myDATA as payment type 8.
+  "IRIS",
   "OTHER",
 ]);
 export type PaymentMethodDto = z.infer<typeof paymentMethodSchema>;

@@ -25,7 +25,7 @@ import { fromMinorUnits } from "@/lib/money-units";
 import { api, ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 
-const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "UPI", "OTHER", "STORE_CREDIT"];
+const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "IRIS", "UPI", "OTHER", "STORE_CREDIT"];
 
 export function RefundDialog({
   branchId,
