@@ -54,7 +54,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
 
-    <Version>1.0.22.0</Version>
+    <Version>1.0.23.0</Version>
     <Product>Nodedr OrderRestro</Product>
     <Company>Raktim Ranjit</Company>
     <Copyright>Copyright © Raktim Ranjit</Copyright>

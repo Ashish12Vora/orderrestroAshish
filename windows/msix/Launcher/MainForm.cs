@@ -209,6 +209,11 @@ internal sealed class MainForm : Form
             _webView.CoreWebView2.Navigate(args.Uri);
         };
 
+        // First-run setup: the server asks for a setup token that only its operator can read. In embedded mode that
+        // operator is the person at this PC, so the token is filled into the sign-up form here, inside this window
+        // only (never in a URL, never visible to other devices on the network).
+        _webView.CoreWebView2.SourceChanged += (_, _) => _ = FillSetupTokenAsync();
+
         _webView.NavigationCompleted += (_, args) =>
         {
             if (!args.IsSuccess)
@@ -224,6 +229,36 @@ internal sealed class MainForm : Form
         };
 
         Navigate();
+    }
+
+    /// <summary>
+    /// While no owner exists the backend writes a first-run setup token to <c>setup-token.txt</c>. When the sign-up
+    /// page of this local server is showing, put that token into its field so the person at this PC does not have to
+    /// find a file inside the package's data folder. Does nothing in client mode, on any other page, once setup is
+    /// done (the file is deleted), or if the user has already typed something.
+    /// </summary>
+    private async Task FillSetupTokenAsync()
+    {
+        try
+        {
+            if (_supervisor is null || _webView.CoreWebView2 is null) return;
+            if (!Uri.TryCreate(_webView.CoreWebView2.Source, UriKind.Absolute, out var page)) return;
+            if (!page.IsLoopback || !page.AbsolutePath.TrimEnd('/').EndsWith("/signup", StringComparison.OrdinalIgnoreCase)) return;
+            var file = Path.Combine(ServerPaths.DataDir, "setup-token.txt");
+            if (!File.Exists(file)) return;
+            var token = (await File.ReadAllTextAsync(file)).Trim();
+            if (token.Length < 16 || token.Any(c => !char.IsAsciiLetterOrDigit(c))) return;
+            // The sign-up form fetches the setup status first, so the field appears a moment after the page does.
+            var script = "(function(){var n=0,t=setInterval(function(){var el=document.getElementById('setupToken');"
+                + "if(el&&!el.value){var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+                + "set.call(el,'" + token + "');el.dispatchEvent(new Event('input',{bubbles:true}));clearInterval(t);}"
+                + "else if(el||++n>40){clearInterval(t);}},250);})();";
+            await _webView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch
+        {
+            // Best effort: without it the person can still paste the token from setup-token.txt by hand.
+        }
     }
 
     /// <summary>
