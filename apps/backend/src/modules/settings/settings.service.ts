@@ -63,11 +63,61 @@ export class SettingsService {
   }
 
   async get(restaurantId: string, branchId: string) {
+    // BSI-BUGHUNT-2026-12-19 (Medium): allow-listed projection instead of
+    // SELECT * so future sensitive columns cannot silently appear under
+    // settings.manage. kioskToken/printerHost stay on purpose — the settings
+    // UI needs them (kiosk URL card, printer diagnostics).
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
+      select: {
+        id: true,
+        name: true,
+        legalName: true,
+        logoUrl: true,
+        currency: true,
+        timezone: true,
+        fiscalYearStartMonth: true,
+        upiVpa: true,
+        upiPayeeName: true,
+        loyaltyPointValue: true,
+        loyaltyEarnPerCurrency: true,
+        referralEnabled: true,
+        referralSharerPoints: true,
+        referralReferredPoints: true,
+        referralMinPurchase: true,
+        onlineMinOrderAmount: true,
+        onlinePriceAdjustKind: true,
+        onlinePriceAdjustValue: true,
+        maxManualDiscountPercent: true,
+        requireDiscountReason: true,
+        giftCardMaxValue: true,
+      },
     });
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, restaurantId },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        phone: true,
+        gstNumber: true,
+        country: true,
+        taxRegime: true,
+        taxMode: true,
+        taxLabel: true,
+        taxId: true,
+        autoConfirmOrders: true,
+        autoConfirmReservations: true,
+        kioskToken: true,
+        kioskDineInEnabled: true,
+        kioskTakeawayEnabled: true,
+        printerPaperWidthMm: true,
+        printerCodepage: true,
+        printerColumns: true,
+        printerConnection: true,
+        printerHost: true,
+        printerPort: true,
+      },
     });
     if (!restaurant || !branch) {
       throw new NotFoundException('Restaurant or branch not found');

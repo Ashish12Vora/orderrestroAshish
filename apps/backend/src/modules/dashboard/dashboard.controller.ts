@@ -46,7 +46,7 @@ export class DashboardController {
         `days must be one of ${TREND_DAYS.join(', ')}`,
       );
     }
-    return this.dashboardService.getTrends(branchId, n);
+    return this.dashboardService.getTrends(branchId, n, user.permissions);
   }
 
   // Each person's own layout; any signed-in user who can open the dashboard.

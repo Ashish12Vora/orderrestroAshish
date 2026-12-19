@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { permissionSatisfied } from '@estiasipos-restaurant/types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { sanitizePrefs, type DashboardPrefs } from './dashboard-prefs';
 
@@ -177,7 +178,12 @@ export class DashboardService {
     return prefs;
   }
 
-  async getTrends(branchId: string, days = 14) {
+  // BSI-BUGHUNT-2026-12-19 (Medium): waste cost (quantity x unitCostAtWaste)
+  // is inventory data, not sales data — gate it on inventory.manage and
+  // return a zeroed series instead of omitting the key, so the UI chart
+  // renders "no data" rather than breaking.
+  async getTrends(branchId: string, days = 14, permissions: string[] = []) {
+    const showWaste = permissionSatisfied(permissions, 'inventory.manage');
     const since = new Date();
     since.setHours(0, 0, 0, 0);
     since.setDate(since.getDate() - (days - 1));
@@ -187,10 +193,12 @@ export class DashboardService {
         where: { branchId, status: 'PAID', billedAt: { gte: since } },
         select: { totalAmount: true, billedAt: true },
       }),
-      this.prisma.wasteLog.findMany({
-        where: { branchId, createdAt: { gte: since } },
-        select: { quantity: true, unitCostAtWaste: true, createdAt: true },
-      }),
+      showWaste
+        ? this.prisma.wasteLog.findMany({
+            where: { branchId, createdAt: { gte: since } },
+            select: { quantity: true, unitCostAtWaste: true, createdAt: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     // Local-calendar-day key, not UTC — this server runs on-site at the

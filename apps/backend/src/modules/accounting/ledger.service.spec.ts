@@ -85,4 +85,20 @@ describe('parseStatement', () => {
   it('rejects a statement without the needed columns', () => {
     expect(() => parseStatement('a,b\n1,2')).toThrow();
   });
+
+  // BSI-BUGHUNT-2026-12-19 (Medium): num() used to strip every comma, so
+  // "1234,56" became 123456 and "1.234,56" became 1234.56 (100x off).
+  it('parses European decimal amounts (comma decimal, dot thousands)', () => {
+    const { rows } = parseStatement(
+      'Date,Description,Amount\n2026-10-02,Grocer,"1.234,56"\n2026-10-03,Fee,"1234,56"',
+    );
+    expect(rows.map((r) => r.amount)).toEqual([1234.56, 1234.56]);
+  });
+
+  it('keeps English thousands separators working', () => {
+    const { rows } = parseStatement(
+      'Date,Description,Amount\n2026-10-02,UPI settlement,"4,500.00"',
+    );
+    expect(rows[0].amount).toBe(4500);
+  });
 });

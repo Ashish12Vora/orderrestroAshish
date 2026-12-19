@@ -44,9 +44,25 @@ function toIsoDate(raw: string): string | null {
   return null;
 }
 
+// BSI-BUGHUNT-2026-12-19 (Medium): the old strip-everything version turned
+// "1234,56" into 123456 and "1.234,56" into 1234.56. Heuristic now: strip
+// currency symbols/whitespace first; if both separators appear, the last one
+// is the decimal mark (US "4,500.00" vs EU "1.234,56"); a lone separator is
+// decimal only when it is followed by exactly two digits at the end.
 const num = (raw: string | undefined) => {
   if (!raw) return 0;
-  const n = Number(raw.replace(/[,₹$\s]/g, ''));
+  let s = raw.replace(/[\s₹$€]/g, '');
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  const dec: string = lastComma > lastDot ? ',' : '.';
+  const thou = dec === ',' ? '.' : ',';
+  if (s.includes(thou)) s = s.split(thou).join('');
+  if (s.includes(dec) && new RegExp(`\\${dec}\\d{2}$`).test(s)) {
+    s = s.slice(0, s.lastIndexOf(dec)) + '.' + s.slice(s.lastIndexOf(dec) + 1);
+  } else {
+    s = s.split(dec).join('');
+  }
+  const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 };
 

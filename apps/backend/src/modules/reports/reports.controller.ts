@@ -49,6 +49,7 @@ export class ReportsController {
   @Auth('reports.access', 'data.export')
   @Get(':key/csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
   async csv(
     @CurrentUser() u: SessionUser,
     @Param('key') key: string,
@@ -82,6 +83,7 @@ export class ReportsController {
     const body = await renderReport(r, format, `${from} to ${to}`);
     const t = EXPORT_TYPES[format];
     res.setHeader('Content-Type', t.mime);
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="${key}_${from}_${to}.${t.ext}"`,
