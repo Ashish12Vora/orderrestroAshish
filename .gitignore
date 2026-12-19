@@ -15,6 +15,12 @@ coverage/
 .pnpm-store/
 docker-compose.override.yml
 
+# Runtime image uploads (menu photos, adverts). The backend writes
+# randomly-named files here via UPLOADS_DIR, defaulting to ./uploads
+# relative to the backend's cwd. Never commit them; see
+# apps/backend/src/common/upload/image-upload.config.ts.
+apps/backend/uploads/
+
 # .NET (windows/msix/Launcher) — build-windows-msix.ps1 publishes to its
 # own ./out directory; these are only produced by a local `dotnet build`.
 windows/msix/Launcher/bin/
