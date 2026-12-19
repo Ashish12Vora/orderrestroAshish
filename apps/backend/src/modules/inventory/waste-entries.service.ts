@@ -363,6 +363,23 @@ export class WasteEntriesService {
     reason: string,
     to: 'REVERSED' | 'REJECTED',
   ) {
+    // Same segregation of duties as approve(): whoever recorded the waste
+    // must not also reverse or reject it, or one person books shrinkage and
+    // silently buries it again. Journal-created entries are exempt — they
+    // reverse through the stock journal, driven by a different permission.
+    const entry = await this.prisma.wasteEntry.findFirst({
+      where: { id, branchId },
+      select: { createdById: true, idempotencyKey: true, status: true },
+    });
+    if (
+      entry &&
+      entry.createdById === userId &&
+      !entry.idempotencyKey?.startsWith(JOURNAL_KEY_PREFIX)
+    ) {
+      throw new ForbiddenException(
+        'You cannot reject or reverse your own waste entry — ask another manager',
+      );
+    }
     await this.prisma.$transaction((tx) =>
       this.reverseInTx(tx, branchId, userId, id, reason, to),
     );
