@@ -82,6 +82,40 @@ Aufteilung: mydata · verifactu+accounting · orders.service · orders-HTTP/Sett
 | `verifactu.service.ts:704-732` | `this.sending` ist ein Pro-Prozess-Boolean ohne DB-Claim — mehrere Replicas submitten dieselbe Kette parallel an die AEAT. | ~ |
 | `verifactu.service.ts:784-892` | `submitChain` gibt `recs.length` zurück (und `sendNow` als `{sent}`), auch wenn die AEAT `REJECTED`/`ERROR` lieferte. | ~ |
 
+### Nachtrag 2026-12-19 (Medium-Runde, Branch `fix/bsi-2026-12-19-mediums`)
+
+| Befund | Status |
+|--------|--------|
+| `settings.get()` SELECT * | **gefixt** — Allow-List-Projektion (`19f2975`); `kioskToken`/`printerHost` bleiben bewusst lesbar (Settings-UI braucht beide, `settings.manage`-only) |
+| Reports-Export ohne `no-store` | **gefixt** — `:key/csv` via `@Header`, `:key/export` via `res.setHeader` (`19f2975`) |
+| `getTrends()` Waste-Kosten | **gefixt** — Gate auf `inventory.manage`, Serie wird genullt statt weggelassen (`19f2975`) |
+| `ledger num()` Komma/Dezimal | **gefixt** — Dezimalzeichen anhand des letzten Separators; mm/dd-Heuristik bewusst **nicht** geändert (indische Bank-Export-Default, bestehender Test deckt dd/mm ab) (`19f2975`) |
+| Menu `bulk-price` ohne Throttle | **gefixt** — 5/min wie das andere Bulk-Endpoint (`a77ee3a`); `preview:false`-Default bleibt (Feature-Zweck) |
+| NFC `createTag`/`rotate` ohne Throttle | **gefixt** — je 30/min (`a77ee3a`) |
+| Marketing `audience.csv` | **gefixt** — 30/min, `no-store`, 500-Zeilen-Cap wie `send()`, Audit-Zeile `campaign.audience_exported` (`a77ee3a`) |
+| `closeDay` ohne monthlyLock | **gefixt** — `assertDayOpen` vor dem Closing (`04d1bed`) |
+| AI `executeAction` Fallback ohne assertAccess | **gefixt** — Fallback läuft jetzt durch denselben Check (`04d1bed`); materiell war der Pfad schon restaurant-scoped |
+| `clock_in`/`clock_out` ohne requiredPermission | **bewusst nicht geändert** — REST lässt Self-Service-Stempeln ohne Permission zu (`attendance.controller.ts:64`); MCP-Parität statt härterer Regel |
+| MCP `executeAuthorized` auditlos | **gefixt** — mutierende Tools schreiben `mcp.<tool>`-Audit-Zeile nach Commit (`04d1bed`) |
+| `standalone-books` Idempotenz global | **gefixt** — Lookups branch-scoped (`f2516fa`); Unique-Keys bleiben global |
+| `tillClosing` ohne monthlyLock | **gefixt** — `assertDayOpen` vor dem Upsert (`f2516fa`) |
+| `sourceFails` Global-Reset >5000 | **gefixt** — `pruneSourceFails()` räumt selektiv, aktive Locks überleben (`f2516fa`) |
+| Veri*Factu Pro-Prozess-Claim | **gefixt** — DB-Lease über `nextAttemptAt` (60 s), gestorbene Claims gealtert über `staleGate` (`f2516fa`) |
+| `submitChain` Rückgabewert zählt REJECTED | **gefixt** — nur `Correcto`/`AceptadoConErrores` zählen (`f2516fa`) |
+| `/api/uploads/` unauthentifiziert | **bewusst so** — Verzeichnis enthält ausschließlich UUID-benannte Bilder (jpg/png/webp/gif, Filter + Magic-Bytes; Zertifikate/CSVs laufen über memoryStorage), Kiosk braucht menü-Fotos ohne Login — public-by-URL wie `Table.qrToken` |
+| `POSTGRES_PASSWORD`-Fallback | **gefixt** — `:?`-Syntax verweigert Start ohne `.env`, auch im `DATABASE_URL` (`168796c`) |
+| requestId-Replay ohne Betragsvergleich | **gefixt** — wiederverwendete ID mit anderem Betrag → 409 (`168796c`) |
+| `equalShareCount` unvalidiert | **bewusst nicht geändert** — zod-Schema validiert bereits (int 1..50), Preisrechnung serverseitig via `equalShareCharge` aus gespeicherten Zeilen |
+| `nextOrderNumber` UTC-Tag | **gefixt** — `localDate` mit Branch-Timezone (Fallback Asia/Kolkata wie monthly-lock) (`168796c`) |
+| S3-Endpoint ohne Validierung | **gefixt** — `assertSyncUrl` + `assertSyncUrlResolves` (https, öffentlich) vor `setConfig` (`168796c`) |
+| WEBHOOK-Buzzer SSRF-Fläche | **bewusst so** — Base-Station sitzt im LAN des Restaurants (RFC1918 erlaubt per Kommentar), Link-Local/Metadaten bleibt blockiert |
+| `printerHost` TCP/9100 | **bewusst so** — Backend verbindet zum Netzwerkdrucker im Restaurant-LAN, Zielwahl ist der Funktionszweck |
+| Audit-Log ohne `restaurantId` | **gefixt** — denormalisierte Spalte + Migration `20261219160000_audit_log_restaurant_id` mit Backfill; `record()` pinnt via Aufrufer, Listen scoping auf Spalte mit Legacy-Fallback (`9d514bf`) |
+| Audit-Interceptor fire-and-forget | **bewusst so** — Audit darf nie die Mutation blockieren; Fehlschlag bleibt `logger.warn` sichtbar |
+| Menü-Import 0%-Default auf GR | **gefixt** — Per-Zeilen-Warnung bei fehlender Steuerspalte; Import läuft weiter (0% ist legale GR-Rate) (`9d514bf`) |
+| Public-Replay null-`tableId` | **nicht reproduzierbar** — `createOrAdd` legt nur Orders unter `tableId: table.id` an bzw. mergt in offene Orders derselben Tabelle; Tabellenlosen Orders kann kein Public-Order-Key zugeordnet werden. Token-Replay ist der Idempotenz-Contract. |
+
+
 ---
 
 ## Verworfen (mit Grund)
