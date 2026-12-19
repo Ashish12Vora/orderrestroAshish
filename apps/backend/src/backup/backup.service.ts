@@ -304,6 +304,11 @@ export class BackupService {
   }
 
   async clearConfig(user: SessionUser) {
+    // Same hardcoded owner re-check as setConfig() and restore(): deleting the
+    // config silently stops checkSchedule() (it returns early on a missing
+    // config row), so a scheduled offsite backup would halt with no owner
+    // notice. `backup.manage` alone must not be enough.
+    this.requireOwner(user);
     await this.prisma.backupConfig.deleteMany({ where: { id: CONFIG_ID } });
     await this.audit.record({
       userId: user.id,

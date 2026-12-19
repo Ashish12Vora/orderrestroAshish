@@ -1111,11 +1111,21 @@ export class StockJournalController {
     @Query('branchId') branchId: string,
   ) {
     await this.access(u, branchId);
+    const settings = await this.mfg.settings(u.restaurantId, branchId);
+    const canReport = permissionSatisfied(u.permissions, 'production.report');
     return {
-      ...(await this.mfg.settings(u.restaurantId, branchId)),
+      ...settings,
+      // latest.unitCost is a cost read path; without this same gate it
+      // reached every `production.record` holder via the settings payload.
+      latest:
+        settings.latest && canReport
+          ? settings.latest
+          : settings.latest
+            ? { ...settings.latest, unitCost: null }
+            : null,
       canPost: permissionSatisfied(u.permissions, 'production.post'),
       canPrice: permissionSatisfied(u.permissions, 'menu.price'),
-      canReport: permissionSatisfied(u.permissions, 'production.report'),
+      canReport,
       canQuality: permissionSatisfied(u.permissions, 'production.quality'),
     };
   }

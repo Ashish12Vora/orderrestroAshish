@@ -22,14 +22,29 @@ const DENY = [
   /^\/v1\/settings\/(email|smtp|printers?)(\/|$)/,
   /upload|\/media\b|\/photo\b|\/import/,
   /^\/v1\/paging\/buzzers\/[^/]+\/test$/, // test calls could hit a webhook address
+  // Not matched by the anchored list above: the real self-update route sits
+  // under /v1/system/, and a demo visitor must never trigger a deployment.
+  /^\/v1\/system\/update(\/apply)?$/,
+];
+
+// Sensitive reads the GET exemption must not expose: the demo owner has every
+// right, so without this a demo cookie could pull a full database dump
+// (customers, password hashes, API keys) through the export endpoints.
+const DENY_READ = [
+  /^\/v1\/backups(\/export|\/[^/]+\/download)?$/,
+  // apply is a POST route, but the guard must answer 403 for any method:
+  // an unmatched GET would fall through to Nest's 404 only after the
+  // middleware, and the deny intent is "demo never touches deployment".
+  /^\/v1\/system\/update\/apply$/,
 ];
 
 /** Exposed for tests: is this path/method off-limits in the public demo? */
 export const demoRestricted = (path: string, method: string) =>
-  method !== 'GET' &&
-  method !== 'HEAD' &&
-  method !== 'OPTIONS' &&
-  DENY.some((r) => r.test(path));
+  method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
+    ? // Reading stays open in the demo, except the endpoints whose answers
+      // are the data itself (database dumps) rather than UI state.
+      DENY_READ.some((r) => r.test(path))
+    : DENY.some((r) => r.test(path)) || DENY_READ.some((r) => r.test(path));
 
 @Injectable()
 export class DemoGuardMiddleware implements NestMiddleware {

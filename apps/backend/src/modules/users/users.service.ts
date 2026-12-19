@@ -135,6 +135,19 @@ export class UsersService {
     if (!existing) {
       throw new NotFoundException('Staff account not found');
     }
+    if (dto.email) {
+      // Same uniqueness rule as create(): emails must stay unique inside the
+      // restaurant or the login-by-email scan becomes ambiguous. Excluding the
+      // target's own row means keeping an unchanged email is not a conflict.
+      const emailTaken = await this.prisma.user.findFirst({
+        where: { restaurantId, email: dto.email, id: { not: id } },
+      });
+      if (emailTaken) {
+        throw new ConflictException(
+          'A staff account with this email already exists',
+        );
+      }
+    }
     // Only someone with at least the target's access (role plus any direct grants) may change their password, email, role or status.
     assertMayManageRole(actor, userCeilingSubject(existing));
     if (dto.roleId && dto.roleId !== existing.roleId) {

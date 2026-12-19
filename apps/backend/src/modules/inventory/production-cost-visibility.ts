@@ -45,6 +45,11 @@ export function hideProductionCost<T extends CostBearing>(
             ...l,
             unitRate: null,
             lineCost: null,
+            // OUTPUT lines additionally carry the per-unit figures written by
+            // production.service when costing a batch. Hiding only unitRate
+            // and lineCost still leaked the unit cost itself.
+            allocatedCost: null,
+            goodUnitCost: null,
           })),
         }
       : {}),

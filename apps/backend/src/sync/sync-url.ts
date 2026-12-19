@@ -62,12 +62,21 @@ export async function assertSyncUrlResolves(
       'Enter the server address, e.g. https://orders.example.com',
     );
   }
-  // Skip resolution for IP literals: the string rules above already own them.
-  if (isIP(host)) return;
+  // IP literals skip resolution (nothing to resolve), but they must still
+  // pass the private-address rules themselves — the string layer above misses
+  // IPv4-mapped IPv6 (`[::ffff:169.254.169.254]`, canonicalized by URL to
+  // `::ffff:a9fe:a9fe`), which otherwise reaches fetch() untouched.
+  // isPrivateAddress reads these forms from the hextets, so dotted and hex
+  // spellings, NAT64 and 6to4 are all covered; non-IP strings refuse.
+  if (isIP(host)) return assertAddressesPublic([host]);
   const addresses = await resolve(host).catch(() => {
     throw new BadRequestException('Could not resolve the server address');
   });
-  if (!addresses.length || addresses.some((a) => isPrivateAddress(a.address)))
+  assertAddressesPublic(addresses.map((a) => a.address));
+}
+
+function assertAddressesPublic(addresses: string[]): void {
+  if (!addresses.length || addresses.some((a) => isPrivateAddress(a)))
     throw new BadRequestException(
       'The server address must be public; internal addresses are not allowed.',
     );
