@@ -1,4 +1,5 @@
 # Security policy
+<!-- qms: id=QMS-10 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 ## Reporting a vulnerability
 Please do **not** open a public issue. Email **christinidisadm@gmail.com** with a

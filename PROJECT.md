@@ -1,4 +1,5 @@
 # EstiasiPOS — Master Project Document
+<!-- qms: id=QMS-13 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 > Start here. This file is the source of truth for scope, status, and decisions.
 > Companion docs: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (tech stack + why),

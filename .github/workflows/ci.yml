@@ -16,6 +16,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  document-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dokumentenlenkung (ISO 9001 7.5.2 / 7.5.3)
+        run: node scripts/dev/docctl.mjs check
+
   backend-web:
     runs-on: ubuntu-latest
     timeout-minutes: 30

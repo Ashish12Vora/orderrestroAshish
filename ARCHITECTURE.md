@@ -1,4 +1,5 @@
 # Architecture
+<!-- qms: id=QMS-14 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 ## Tech stack
 

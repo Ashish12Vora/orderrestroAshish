@@ -1,4 +1,5 @@
 # Contributing to EstiasiPOS
+<!-- qms: id=QMS-11 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 First off — thank you for considering a contribution. This is a young,
 fast-moving project (Phases 0-3 of a 20-module scope are done; see

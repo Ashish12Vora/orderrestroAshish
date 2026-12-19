@@ -1,4 +1,5 @@
 # Security audit report — 15 August 2026
+<!-- qms: id=QMS-15 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 Scope: full-repository security audit of EstiasiPOS (auth/sessions,
 RBAC/multi-tenant isolation, API input validation/uploads/CORS/secrets,

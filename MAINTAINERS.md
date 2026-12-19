@@ -1,4 +1,5 @@
 # Maintainers
+<!-- qms: id=QMS-12 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 | Name | Role | Contact |
 |---|---|---|

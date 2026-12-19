@@ -1,4 +1,5 @@
 ## What changed
+<!-- qms: id=QMS-20 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 <!-- What this PR does, and why — the why matters more than the what,
      the diff already shows the what. -->

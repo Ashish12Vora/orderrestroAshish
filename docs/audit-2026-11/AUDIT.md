@@ -1,4 +1,5 @@
 # EstiasiPOS audit, 2026-11-13
+<!-- qms: id=QMS-19 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 Checked against a local scratch Postgres (never production). "Verified" means exercised through UI or API against the
 database; "read" means only read in code.
