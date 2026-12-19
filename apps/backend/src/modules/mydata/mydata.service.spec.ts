@@ -276,9 +276,11 @@ describe('MyDataService.recordPaidOrder', () => {
     const ppOf = (pi: { ftPayItemCase: string }) =>
       Number(BigInt(pi.ftPayItemCase) & 0xffn);
 
-    // PP=01 cash, PP=04 POS/e-POS, PP=0A bank transfer / IRIS. UPI stays on
-    // PP=04 like every other non-cash tender it has always been.
-    expect(payItems.map(ppOf)).toEqual([0x01, 0x04, 0x0a, 0x04]);
+    // PP=01 cash, PP=04 POS/e-POS, PP=0A bank transfer. UPI is an account
+    // transfer, not a card payment — filing it under the card's mandatory
+    // payment type 7 misfiled the receipt (BSI 2026-12-19 HIGH); it and
+    // IRIS/BANK_TRANSFER/WALLET all go out as bank transfer (type 8).
+    expect(payItems.map(ppOf)).toEqual([0x01, 0x04, 0x0a, 0x0a]);
     expect(payItems[2].Description).toBe('IRIS');
     // Only IRIS is renamed; the other descriptions stay the enum name.
     expect(

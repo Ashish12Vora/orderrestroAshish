@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -68,6 +69,17 @@ export class SupplierInvoicesService {
       });
       if (!grn)
         throw new BadRequestException('Goods receipt not found in this branch');
+      // One delivery, one invoice: the DB constraint is the backstop, but the
+      // service answers with a readable message instead of a raw P2002.
+      const alreadyInvoiced = await this.prisma.supplierInvoice.findFirst({
+        where: { goodsReceiptId: dto.goodsReceiptId },
+        select: { invoiceNumber: true },
+      });
+      if (alreadyInvoiced) {
+        throw new ConflictException(
+          `This goods receipt is already invoiced (${alreadyInvoiced.invoiceNumber})`,
+        );
+      }
     }
 
     return this.prisma.supplierInvoice.create({

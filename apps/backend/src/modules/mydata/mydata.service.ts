@@ -473,6 +473,47 @@ function terminalCaseData(raw: unknown): {
 }
 
 /**
+ * Reads the stored `payItems` JSON column back into FtPayItem objects.
+ * Rows were written with `ftPayItemCase` stringified, so a bigint comes
+ * back as a string that must be normalised; corrupt shapes return an empty
+ * list and the caller falls back to the passed method.
+ */
+function safeParsePayItems(raw: unknown): FtPayItem[] {
+  if (typeof raw !== 'string' || raw.length === 0) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const out: FtPayItem[] = [];
+  for (const entry of parsed) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const rec = entry as Record<string, unknown>;
+    if (typeof rec.Description !== 'string' || typeof rec.Amount !== 'number')
+      continue;
+    out.push({
+      Description: rec.Description,
+      Amount: rec.Amount,
+      ...(rec.Position !== undefined
+        ? { Position: rec.Position as number }
+        : {}),
+      ...(rec.ftPayItemCase !== undefined && rec.ftPayItemCase !== null
+        ? { ftPayItemCase: BigInt(rec.ftPayItemCase as string | number) }
+        : {}),
+      ...(rec.ftPayItemCaseData !== undefined && rec.ftPayItemCaseData !== null
+        ? {
+            ftPayItemCaseData:
+              rec.ftPayItemCaseData as FtPayItem['ftPayItemCaseData'],
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
+/**
  * Match a signature by its SignatureCase (low 12 bits of ftSignatureType).
  *
  * fiskaltrust returns ftSignatureType as a country-coded Int64
@@ -1537,18 +1578,52 @@ export class MyDataService {
     const chargeSum = r2(chargeItems.reduce((s, ci) => s + ci.Amount, 0));
     const payAmount = -r2(refundAmount);
     const payMismatch = Math.abs(chargeSum - payAmount) > 0.05;
-    // A refund mirrors the original tender: an IRIS payment is refunded as
-    // IRIS, so the reversed pay item carries the same payment type as the
-    // original document.
-    const isIris = method === 'IRIS';
-    const payItems: FtPayItem[] = [
-      {
-        Description: isIris ? 'IRIS' : String(method),
-        Amount: payAmount,
-        Position: 1,
-        ftPayItemCase: this.payItemCase(method) | ITEM_RETURN_FLAG,
-      },
-    ];
+
+    // A refund mirrors the ORIGINAL tender, not whatever `method` the caller
+    // passes: the sale receipt's stored pay items are the authority for what
+    // the money actually was. A multi-tender sale refunds as one reversed
+    // pay item per original tender (scaled by the refunded share), a partial
+    // one scales them proportionally; each keeps the original case so an
+    // IRIS/KARTEN refund stays the right myDATA payment type. Callers whose
+    // stored row has no readable pay items (older rows) fall back to the
+    // passed method as before.
+    const salePayItems = safeParsePayItems(sale.payItems);
+    const share = saleTotal > 0 ? refundAmount / saleTotal : 1;
+    const payItems: FtPayItem[] =
+      salePayItems.length > 0
+        ? isFullRefund
+          ? salePayItems.map((pi) => ({
+              Description: pi.Description,
+              Amount: -r2(Math.abs(pi.Amount)),
+              Position: pi.Position ?? 1,
+              ftPayItemCase:
+                (pi.ftPayItemCase !== undefined
+                  ? this.repairPayItemCase(pi.ftPayItemCase)
+                  : undefined) ?? this.payItemCase(method) | ITEM_RETURN_FLAG,
+              ...(pi.ftPayItemCaseData
+                ? { ftPayItemCaseData: pi.ftPayItemCaseData }
+                : {}),
+            }))
+          : salePayItems.map((pi) => ({
+              Description: pi.Description,
+              Amount: -r2(Math.abs(pi.Amount) * share),
+              Position: pi.Position ?? 1,
+              ftPayItemCase:
+                (pi.ftPayItemCase !== undefined
+                  ? this.repairPayItemCase(pi.ftPayItemCase)
+                  : undefined) ?? this.payItemCase(method) | ITEM_RETURN_FLAG,
+              ...(pi.ftPayItemCaseData
+                ? { ftPayItemCaseData: pi.ftPayItemCaseData }
+                : {}),
+            }))
+        : [
+            {
+              Description: method === 'IRIS' ? 'IRIS' : String(method),
+              Amount: payAmount,
+              Position: 1,
+              ftPayItemCase: this.payItemCase(method) | ITEM_RETURN_FLAG,
+            },
+          ];
     if (payMismatch) {
       this.logger.error(
         `Refund ${refundId}: charge sum ${chargeSum} diverges from refunded money ${payAmount} — receipt written as FAILED`,
@@ -2610,16 +2685,24 @@ export class MyDataService {
    * The payment type byte has to match what the money actually was:
    *   CASH -> PP=01 cash
    *   CARD -> PP=04 POS/e-POS (card terminal)
-   *   IRIS -> PP=0A bank transfer, which the middleware resolves to the IRIS
-   *            sub-type from the pay item's Description ("IRIS")
+   *   IRIS, BANK_TRANSFER, UPI, WALLET -> PP=0A bank transfer; the middleware
+   *            resolves the IRIS sub-type from the pay item's Description
+   *            ("IRIS"), the rest files under myDATA payment type 8
    *
-   * Everything else stays on PP=04 as before. Reporting an A2A payment as
-   * card would file the receipt under myDATA payment type 7 instead of 8,
-   * which is wrong on a mandatory field.
+   * GIFT_CARD, STORE_CREDIT and OTHER stay on PP=04 as before: there is no
+   * dedicated GR payment type for house tender, and silently re-labeling one
+   * into a bank payment would be equally wrong. The method itself stays
+   * visible in the pay item's ftPayItemDescription either way.
    */
   private payItemCase(method: string): bigint {
     if (method === 'CASH') return PAY_CASH;
-    if (method === 'IRIS') return PAY_IRIS;
+    if (
+      method === 'IRIS' ||
+      method === 'BANK_TRANSFER' ||
+      method === 'UPI' ||
+      method === 'WALLET'
+    )
+      return PAY_IRIS;
     return PAY_CARD;
   }
 

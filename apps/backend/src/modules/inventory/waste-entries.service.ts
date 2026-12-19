@@ -169,9 +169,13 @@ export class WasteEntriesService {
       },
     });
 
-    if (!dto.includedInProduction) {
-      // Stock leaves now: the food is already in the bin. A manager can still reject it later,
-      // which puts the quantity back through a reversal.
+    if (!dto.includedInProduction && !needsApproval) {
+      // Stock leaves now: the food is already in the bin. But a PENDING entry
+      // has NOT been approved — its stock must leave only when a manager
+      // approves (below), otherwise the approval step controls nothing and
+      // the report counts unapproved shrinkage as consumed. A manager can
+      // still reject it later, which puts the quantity back through a
+      // reversal.
       await tx.$queryRaw`SELECT id FROM ingredients WHERE id = ${ing.id} FOR UPDATE`;
       const portions = await this.stock.consumeStock(
         tx,
@@ -248,6 +252,64 @@ export class WasteEntriesService {
       throw new BadRequestException(
         'Only an entry waiting for approval can be approved',
       );
+
+    // The entry was created PENDING without consuming stock (see
+    // createInTx): the approval is the moment the food leaves the books.
+    // Same transaction, so a failed consume rolls the approval back.
+    const pending = await this.prisma.wasteEntry.findUniqueOrThrow({
+      where: { id },
+      select: {
+        ingredientId: true,
+        quantity: true,
+        reason: true,
+        note: true,
+        deviceId: true,
+        idempotencyKey: true,
+      },
+    });
+    // A journal-created waste carries `sj:<lineId>`; the stock movement refs
+    // need the same link the create path wrote.
+    const journalEntryId = pending.idempotencyKey?.startsWith(
+      JOURNAL_KEY_PREFIX,
+    )
+      ? pending.idempotencyKey.slice(JOURNAL_KEY_PREFIX.length)
+      : undefined;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM ingredients WHERE id = ${pending.ingredientId} FOR UPDATE`;
+      const portions = await this.stock.consumeStock(
+        tx,
+        branchId,
+        pending.ingredientId,
+        Dec(pending.quantity),
+        {
+          type: 'WASTE',
+          note: pending.note ?? pending.reason,
+          userId,
+          allowNegative: false,
+          refs: {
+            wasteEntryId: id,
+            deviceId: pending.deviceId ?? undefined,
+            journalEntryId,
+          },
+        },
+      );
+      for (const p of portions) {
+        await tx.wasteLog.create({
+          data: {
+            branchId,
+            ingredientId: pending.ingredientId,
+            batchId: p.batchId,
+            quantity: p.quantity,
+            reason: pending.reason,
+            unitCostAtWaste: p.unitCost,
+            notes: pending.note,
+            createdById: userId,
+            entryId: id,
+          },
+        });
+      }
+    });
+
     await this.audit.record({
       userId,
       action: 'waste.approve',

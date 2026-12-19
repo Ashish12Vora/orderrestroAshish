@@ -1192,6 +1192,8 @@ model SupplierInvoice {
   payments SupplierPayment[]
 
   @@unique([branchId, invoiceNumber])
+  // A goods receipt can be invoiced only once; NULL (ad-hoc invoice) is unlimited.
+  @@unique([goodsReceiptId])
   @@index([branchId, supplierId, status])
   @@map("supplier_invoices")
 }

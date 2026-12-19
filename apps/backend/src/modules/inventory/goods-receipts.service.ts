@@ -110,6 +110,30 @@ export class GoodsReceiptsService {
             );
           }
         }
+        // A PO-referenced line may not receive more than the position still
+        // owes. Over-delivery used to pass silently (10 000 kg against 10 kg
+        // ordered booked straight into stock and cost). Ad-hoc receipts
+        // without a PO keep no cap — there is no ordered quantity to exceed.
+        const receivedThisGrn = new Map<string, number>();
+        for (const item of dto.items) {
+          if (!item.purchaseOrderItemId) continue;
+          receivedThisGrn.set(
+            item.purchaseOrderItemId,
+            (receivedThisGrn.get(item.purchaseOrderItemId) ?? 0) +
+              item.quantity,
+          );
+        }
+        for (const [poItemId, qty] of receivedThisGrn) {
+          const poItem = purchaseOrder.items.find((pi) => pi.id === poItemId)!;
+          const outstanding = round3(
+            Number(poItem.quantityOrdered) - Number(poItem.quantityReceived),
+          );
+          if (qty > outstanding + 0.0005) {
+            throw new BadRequestException(
+              `Receiving ${qty} exceeds the ${outstanding} still owed on this purchase order position`,
+            );
+          }
+        }
       }
 
       const grnNumber = await this.nextGrnNumber(tx, branchId);
