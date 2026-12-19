@@ -484,7 +484,12 @@ model AuditLog {
   entityId  String?
   metadata  Json?
   createdAt DateTime @default(now())
-
+  // BSI-BUGHUNT-2026-12-19 (Medium): denormalized tenant pin. userId alone
+  // orphans entries via SetNull when the actor's account is deleted; the
+  // restaurantId column keeps history scoped regardless. Nullable + indexed:
+  // pre-migration rows are backfilled via the user join.
+  restaurantId String?
+  @@index([restaurantId])
   @@index([entity, entityId])
   @@map("audit_logs")
 }

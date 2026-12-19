@@ -66,6 +66,7 @@ export class AuditInterceptor implements NestInterceptor {
         void this.audit
           .record({
             userId: req.user?.id ?? null,
+            restaurantId: req.user?.restaurantId ?? null,
             action: meta.action,
             entity: meta.entity,
             entityId: params.id ?? params.userId ?? params.orderId ?? resultId,

@@ -277,6 +277,20 @@ export class ImportsService {
     const claimed = new Set<string>(); // an existing item can be matched by one row only
 
     for (const r of rows) {
+      // BSI-BUGHUNT-2026-12-19 (Medium): 0% is a legal Greek rate (e.g.
+      // take-away bread), so a MISSING column silently creating 0% items
+      // must not look like business as usual. Greek branches get a per-row
+      // warning when the column is absent — the import still runs, the
+      // operator sees which rows default to 0.
+      if (greek && r.taxRatePercent === undefined) {
+        errors.push({
+          line: r.line,
+          name: r.name,
+          messages: [
+            'No tax rate column — this item is created with 0% VAT. Add taxRatePercent (e.g. 24) unless 0% is intended.',
+          ],
+        });
+      }
       if (
         greek &&
         r.taxRatePercent !== undefined &&
