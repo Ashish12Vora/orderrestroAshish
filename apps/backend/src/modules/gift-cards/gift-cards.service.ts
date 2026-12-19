@@ -36,6 +36,20 @@ export class GiftCardsService {
 
     const code = randomBytes(6).toString('hex').toUpperCase();
     const value = round2(dto.initialValue);
+    // A gift card is a bearer instrument created under customers.manage: a
+    // restaurant may cap the single-card face value (0 = no cap, previous
+    // behaviour). Without the cap one person could print an arbitrary-value
+    // card and immediately debit it, bypassing every approval the till has.
+    const restaurant = await this.prisma.restaurant.findFirst({
+      where: { branches: { some: { id: branchId } } },
+      select: { giftCardMaxValue: true },
+    });
+    const cap = restaurant ? Number(restaurant.giftCardMaxValue) : 0;
+    if (cap > 0 && value > cap) {
+      throw new BadRequestException(
+        `A single gift card is limited to ${cap} at this restaurant`,
+      );
+    }
     return this.prisma.giftCard.create({
       data: {
         branchId,

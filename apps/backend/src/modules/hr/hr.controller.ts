@@ -143,7 +143,8 @@ export class HrController {
   }
 
   // --- Pay profiles ---
-  @Auth('staff.manage')
+  @Auth('staff.payroll.view')
+  @Header('Cache-Control', 'no-store')
   @Get('pay')
   async pay(
     @CurrentUser() u: SessionUser,
@@ -168,7 +169,8 @@ export class HrController {
   }
 
   // --- Payroll ---
-  @Auth('staff.manage')
+  @Auth('staff.payroll.view')
+  @Header('Cache-Control', 'no-store')
   @Get('payroll')
   async runs(
     @CurrentUser() u: SessionUser,
@@ -178,7 +180,8 @@ export class HrController {
     return this.hr.listRuns(branchId);
   }
 
-  @Auth('staff.manage')
+  @Auth('staff.payroll.view')
+  @Header('Cache-Control', 'no-store')
   @Get('payroll/:id')
   async run(
     @CurrentUser() u: SessionUser,
@@ -270,7 +273,8 @@ export class HrController {
     return this.hr.runCsv(branchId, id);
   }
 
-  @Auth('staff.manage')
+  @Auth('staff.payroll.view')
+  @Header('Cache-Control', 'no-store')
   @Get('payroll/:id/lines/:userId/slip')
   async slip(
     @CurrentUser() u: SessionUser,

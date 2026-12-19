@@ -35,6 +35,8 @@ export const restaurantSettingsSchema = z.object({
   onlinePriceAdjustValue: z.coerce.number().min(-100000).max(100000).optional(),
   maxManualDiscountPercent: z.coerce.number().min(0).max(100).optional(),
   requireDiscountReason: z.boolean().optional(),
+  // Highest face value a single gift card may carry; 0 = uncapped.
+  giftCardMaxValue: z.coerce.number().min(0).max(1000000).optional(),
   // Fiscal year start for the yearly close: 1-12 (January-December).
   fiscalYearStartMonth: z.coerce.number().int().min(1).max(12).optional(),
 });

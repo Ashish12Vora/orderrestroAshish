@@ -93,6 +93,12 @@ model Restaurant {
   maxManualDiscountPercent Decimal @default(100) @db.Decimal(5, 2)
   requireDiscountReason    Boolean @default(false)
 
+  // Gift cards are a bearer instrument issued under customers.manage: without
+  // a cap one holder of that permission could print an arbitrary-value card
+  // and immediately debit it (BSI-BUGHUNT-2026-12-19 HIGH). 0 = no cap
+  // (previous behaviour); set a positive limit to require approval above it.
+  giftCardMaxValue         Decimal @default(0) @db.Decimal(12, 2)
+
   // Fiscal year start for the yearly close: 1-12 = January-December.
   // Month 4 = April (India/company year), 7 = July, 10 = October (US fiscal),
   // 1 keeps the plain calendar year. The yearly closing and the year lock

@@ -38,6 +38,7 @@ export class SettingsService {
         loyaltyEarnPerCurrency: true,
         maxManualDiscountPercent: true,
         requireDiscountReason: true,
+        giftCardMaxValue: true,
       },
     });
     const branch = await this.prisma.branch.findFirst({

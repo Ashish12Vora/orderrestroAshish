@@ -36,6 +36,7 @@ export const PERMISSIONS = [
   { key: "delivery.manage", label: "Manage Deliveries", category: "Delivery" },
   { key: "delivery.rider", label: "Use the Rider App (own deliveries)", category: "Delivery" },
   { key: "staff.manage", label: "Manage Staff Schedules, Leave & Payroll", category: "Staff" },
+  { key: "staff.payroll.view", label: "View Salaries & Payroll", category: "Staff" },
   { key: "accounting.manage", label: "Manage Accounting", category: "Accounting" },
   { key: "marketing.manage", label: "Manage Coupons, Promotions & Campaigns", category: "Marketing" },
   { key: "operations.manage", label: "Manage Equipment & Documents", category: "Operations" },
@@ -59,6 +60,10 @@ export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 export const PERMISSION_IMPLIES: Partial<Record<PermissionKey, PermissionKey[]>> = {
   "menu.manage": ["menu.view"],
   "tables.manage": ["tables.view"],
+  // Scheduling and payroll are different sensitivities: a shift leader needs
+  // staff.manage for rosters but must not read every salary. The implication
+  // keeps pre-existing roles working; owners can revoke per role.
+  "staff.manage": ["staff.payroll.view"],
   // Whoever manages inventory may also record and reverse production.
   "inventory.manage": ["production.record", "production.void", "production.post", "production.report", "production.quality", "journal.manage"],
   // The Stock Journal manager runs every kind of journal entry, so it carries all the production permissions too.
