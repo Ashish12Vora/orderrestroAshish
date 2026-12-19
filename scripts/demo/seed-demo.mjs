@@ -5,8 +5,13 @@
 // server running (DEMO_MODE=true, DEMO_USER_EMAIL=demo@estiasipos.example):
 //   cat seed-demo.mjs | docker exec -i estiasipos-demo-backend node --input-type=module -
 // It never touches any other database: it only talks to http://localhost:$PORT and to DATABASE_URL.
+// The customer-screen sample adverts are tracked in scripts/demo/ads/; the seed copies them into UPLOADS_DIR (or
+// DEMO_ADS_DIR / the cwd) and keeps only adverts the backend actually serves, so run it where those files are present
+// or copy reset.sh's ads/ step first.
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const require = createRequire(process.cwd() + '/');
 const { PrismaClient } = require('@prisma/client');
@@ -14,6 +19,8 @@ const bcrypt = require('bcrypt');
 const prisma = new PrismaClient();
 const BASE = `http://localhost:${process.env.PORT || 4000}/api/v1`;
 const EMAIL = process.env.DEMO_USER_EMAIL || 'demo@estiasipos.example';
+// Same default the backend uses (image-upload.config.ts), so a file written here is the file it serves.
+const UPLOADS = process.env.UPLOADS_DIR || join(process.cwd(), 'uploads');
 
 const log = (m) => console.log('  ' + m);
 const must = async (label, p) => { try { return await p; } catch (e) { console.log(`  ! ${label}: ${e.message}`); return null; } };
@@ -102,11 +109,59 @@ const floors = await api('GET', '/tables/floors');
 const tables = floors.flatMap((f) => f.tables).slice(0, 3);
 for (const t of tables) if (!t.qrToken) await must('qr', api('POST', `/tables/${t.id}/qr-token`));
 if (tables[0] && !(await api('GET', '/paging/buzzers')).length) await must('buzzer', api('POST', '/paging/buzzers', { name: 'Buzzer 1', number: '1', tableId: tables[0].id }));
+
+// The sample adverts are tracked fixtures under scripts/demo/ads/, not runtime uploads. Copy them into UPLOADS_DIR
+// before referencing them, so the seed works on its own (the documented `cat seed-demo.mjs | docker exec …` run does
+// not pre-copy anything) and never creates an advert whose file the backend would answer with 404.
+// A file on local disk is not proof by itself — UPLOADS_DIR can differ between where the seed runs and where the
+// backend serves from — so every advert URL is confirmed over HTTP before a row is written or kept.
+const adFixtures = ['sample-ad-1.png', 'sample-ad-2.png'];
+const ORIGIN = BASE.replace(/\/api\/v1$/, '');
+const fixtureDirs = [process.env.DEMO_ADS_DIR, join(process.cwd(), 'ads'), join(process.cwd(), '../../scripts/demo/ads'), join(process.cwd(), 'scripts/demo/ads')].filter(Boolean);
+const served = async (url) => {
+  try {
+    return (await fetch(ORIGIN + url)).ok;
+  } catch {
+    return false;
+  }
+};
+const installAd = (name) => {
+  const dest = join(UPLOADS, name);
+  if (existsSync(dest)) return true;
+  const src = fixtureDirs.map((d) => join(d, name)).find((p) => existsSync(p));
+  if (!src) return false;
+  try {
+    mkdirSync(UPLOADS, { recursive: true });
+    copyFileSync(src, dest);
+    return true;
+  } catch (e) {
+    log(`could not install ${name}: ${e.message}`);
+    return false;
+  }
+};
+const readyAds = [];
+for (const name of adFixtures) {
+  const url = `/api/uploads/${name}`;
+  if (installAd(name) && (await served(url))) readyAds.push(name);
+  else log(`note: ${name} is not servable at ${url} — advert skipped`);
+}
+
+// An earlier run may have left the two sample adverts pointing at files that were never installed; drop just those
+// (never a real uploaded advert) instead of showing a broken image on the customer screen.
+const stale = [];
+for (const a of await prisma.displayAd.findMany({ where: { branchId: branch.id, url: { in: adFixtures.map((f) => `/api/uploads/${f}`) } } })) {
+  if (!(await served(a.url))) stale.push(a);
+}
+if (stale.length) {
+  await prisma.displayAd.deleteMany({ where: { id: { in: stale.map((a) => a.id) } } });
+  log(`removed ${stale.length} advert(s) whose image was missing`);
+}
+
 let term = await prisma.displayTerminal.findFirst({ where: { branchId: branch.id } });
 if (!term) {
   term = await prisma.displayTerminal.create({ data: { branchId: branch.id, name: 'Counter 1', token: randomBytes(18).toString('base64url'), idleSeconds: 30, adSlideSeconds: 6 } });
-  for (const [i, f] of ['sample-ad-1.png', 'sample-ad-2.png'].entries()) await prisma.displayAd.create({ data: { branchId: branch.id, kind: 'IMAGE', url: `/api/uploads/${f}`, title: `Sample advert ${i + 1}`, durationSec: 6, sortOrder: i + 1 } });
-  log('created a customer screen with sample adverts');
+  for (const [i, f] of readyAds.entries()) await prisma.displayAd.create({ data: { branchId: branch.id, kind: 'IMAGE', url: `/api/uploads/${f}`, title: `Sample advert ${i + 1}`, durationSec: 6, sortOrder: i + 1 } });
+  log(`created a customer screen with ${readyAds.length} sample advert(s)`);
 }
 
 // 7. A few paid orders with ratings, so the Ratings screen has real feedback to read.
