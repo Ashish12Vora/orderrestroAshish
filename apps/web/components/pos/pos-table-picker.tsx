@@ -99,6 +99,7 @@ export function PosTablePicker({
               type="button"
               disabled={!clickable}
               title={fmt.label(STATUS_LABEL[table.status])}
+              aria-label={`${table.name ?? `T${table.number}`}, ${fmt.label(STATUS_LABEL[table.status])}, ${table.capacity} ${translate("Guests")}`}
               onClick={() => onSelect(table)}
               className={cn(
                 "flex h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 p-3 text-xs font-medium shadow-sm transition-transform lg:h-36 lg:gap-1.5",
