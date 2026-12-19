@@ -432,6 +432,74 @@ d('VERI*FACTU against PostgreSQL', () => {
     );
   });
 
+  it('rectifies a sale invoiced before the TEST->PRODUCTION switch', async () => {
+    // The go-live path: a branch sells in TEST, then flips to PRODUCTION while
+    // keeping the invoices it already issued. recordRefund used to scope the
+    // original lookup to the branch's *current* environment, so every refund
+    // of a pre-switch sale found nothing, logged one WARN and returned null —
+    // money left the till with no Veri*Factu record and no visible failure.
+    const o = await paidOrder(41, [{ price: 20, qty: 1, rate: 10 }]);
+    const orig = await record(o.id);
+    expect(orig?.environment).toBe('TEST');
+
+    // Go live. Same series, because records already exist.
+    await svc.saveSettings(ids.restaurantId, ids.userId, ids.branchId, {
+      enabled: true,
+      environment: 'PRODUCTION',
+      seriesPrefix: 'T1',
+    });
+
+    const refund = await prisma.refund.create({
+      data: {
+        orderId: o.id,
+        amount: 20,
+        method: 'CASH',
+        createdById: ids.userId,
+      },
+    });
+    const r5 = await prisma.$transaction((tx) =>
+      svc.recordRefund(tx, o.id, refund.id, 20),
+    );
+
+    // A corrective record exists at all — that is the defect being closed.
+    expect(r5).not.toBeNull();
+    expect(r5?.invoiceType).toBe('R5');
+    // It belongs to the chain that issued the invoice, not to today's
+    // environment: appending it to PRODUCTION would break both chains.
+    expect(r5?.environment).toBe('TEST');
+    expect(r5?.issuerNif).toBe(orig?.issuerNif);
+    expect(r5?.totalCents).toBe(-2000);
+    // Chained on the sale it rectifies.
+    const prev = await prisma.verifactuRecord.findFirstOrThrow({
+      where: { orderId: o.id, invoiceType: 'F2' },
+    });
+    expect(r5?.previousHash).toBe(prev.hash);
+    expect(r5?.seq).toBe(prev.seq + 1);
+
+    // Restore TEST so later specs see the environment they expect.
+    await svc.saveSettings(ids.restaurantId, ids.userId, ids.branchId, {
+      enabled: true,
+      environment: 'TEST',
+      seriesPrefix: 'T1',
+    });
+  });
+
+  it('still returns null when the sale has no invoice in any environment', async () => {
+    const o = await paidOrder(42, [{ price: 9, qty: 1, rate: 10 }]);
+    const refund = await prisma.refund.create({
+      data: {
+        orderId: o.id,
+        amount: 9,
+        method: 'CASH',
+        createdById: ids.userId,
+      },
+    });
+    const r = await prisma.$transaction((tx) =>
+      svc.recordRefund(tx, o.id, refund.id, 9),
+    );
+    expect(r).toBeNull();
+  });
+
   it('never records for a branch outside Spain, even with the switch left on', async () => {
     await prisma.branch.update({
       where: { id: ids.branchId },

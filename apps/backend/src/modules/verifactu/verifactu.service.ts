@@ -489,19 +489,36 @@ export class VerifactuService {
     });
     const s = order.branch.verifactuSettings;
     if (!s?.enabled || order.branch.country !== 'ES') return null;
+    // The original must be found across environments, not only in the one the
+    // branch runs today. A branch that went live flips TEST -> PRODUCTION while
+    // keeping the invoices it already issued; scoping this lookup to
+    // s.environment meant every refund of a pre-switch sale found no original,
+    // logged one WARN and returned null — money left the till with no
+    // Veri*Factu record and no operator-visible failure. recordPaidOrder
+    // already treats an order as invoiced regardless of environment (its
+    // duplicate check has no environment filter), so at most one ALTA F2 exists
+    // per order and the lookup stays unambiguous.
     const original = await tx.verifactuRecord.findFirst({
-      where: {
-        orderId,
-        type: 'ALTA',
-        invoiceType: 'F2',
-        environment: s.environment,
-      },
+      where: { orderId, type: 'ALTA', invoiceType: 'F2' },
+      orderBy: { seq: 'desc' },
     });
     if (!original) {
+      // No invoice anywhere: genuinely a sale from before VERI*FACTU was on.
+      // There is nothing to rectify, so the refund proceeds unfiscalised — but
+      // say so loudly enough that it is not mistaken for the environment bug.
       this.logger.warn(
-        `Refund ${refundId}: order ${order.orderNumber} was sold before VERI*FACTU was on, so there is no invoice to rectify`,
+        `Refund ${refundId}: order ${order.orderNumber} has no ALTA F2 in any environment (sold before VERI*FACTU was on); the refund cannot be fiscalised`,
       );
       return null;
+    }
+    // The corrective record belongs to the chain that issued the invoice, so it
+    // inherits the original's environment and issuer, not the branch's current
+    // settings. Appending it to today's environment would break both chains.
+    const chainEnvironment = original.environment;
+    if (chainEnvironment !== s.environment) {
+      this.logger.warn(
+        `Refund ${refundId}: order ${order.orderNumber} was invoiced in ${chainEnvironment} but the branch now runs ${s.environment}; the corrective record is appended to the ${chainEnvironment} chain`,
+      );
     }
     const bumped = await tx.verifactuSettings.update({
       where: { branchId: s.branchId },
@@ -515,7 +532,7 @@ export class VerifactuService {
       issuerName: (
         order.branch.restaurant.legalName ?? order.branch.restaurant.name
       ).trim(),
-      environment: s.environment,
+      environment: chainEnvironment,
       installationNumber: s.installationNumber,
       invoiceType: 'R5',
       number,
