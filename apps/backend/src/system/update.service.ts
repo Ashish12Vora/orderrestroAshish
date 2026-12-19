@@ -96,6 +96,17 @@ export class UpdateService {
     if (!info.updateAvailable || !info.latestVersion) {
       throw new ConflictException('You are already on the latest version');
     }
+    // Only a semver tag reaches the updater: updateAvailable already implies
+    // isNewer (semver-parseable), but this pins the exact format the updater
+    // interpolates into an image tag, so an unexpected GitHub answer can
+    // never smuggle shell/tag syntax through. Full digest pinning is not
+    // possible here — the API's tags endpoint carries no digest.
+    const version = info.latestVersion.replace(/^v/i, '');
+    if (!/^\d+\.\d+\.\d+$/.test(version)) {
+      throw new InternalServerErrorException(
+        `refusing the non-semver latest tag ${info.latestVersion}`,
+      );
+    }
 
     let res: Response;
     try {
@@ -106,7 +117,7 @@ export class UpdateService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          version: info.latestVersion.replace(/^v/i, ''),
+          version,
         }),
         signal: AbortSignal.timeout(10000),
       });

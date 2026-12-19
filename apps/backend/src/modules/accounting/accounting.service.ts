@@ -73,6 +73,11 @@ export class AccountingService {
       where: { id, branchId },
     });
     if (!expense) throw new NotFoundException('Expense not found');
+    // spentOn is stored as a UTC-midnight Date; the lock speaks YYYY-MM-DD.
+    await this.monthlyLock.assertDayOpen(
+      branchId,
+      expense.spentOn.toISOString().slice(0, 10),
+    );
     const closed = await this.prisma.cashClosing.findUnique({
       where: {
         branchId_businessDate: { branchId, businessDate: expense.spentOn },
