@@ -4050,5 +4050,6 @@
   "Payment request sent to {phone} — waiting for customer PIN...": "Demande de paiement envoyée à {phone} — en attente du code PIN du client…",
   "the customer's phone": "le téléphone du client",
   "The bill closes only after {name} confirms the payment; this updates by itself.": "L’addition ne se clôture qu’après confirmation du paiement par {name} ; l’état se met à jour automatiquement.",
-  "{table} requested to pay with {method}.": "{table} souhaite payer par {method}."
+  "{table} requested to pay with {method}.": "{table} souhaite payer par {method}.",
+  "Not updating": "Pas de mise à jour"
 }
