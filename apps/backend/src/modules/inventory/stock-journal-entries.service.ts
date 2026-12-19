@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -630,6 +631,18 @@ export class StockJournalEntriesService {
     id: string,
     reason: string,
   ) {
+    // Segregation of duties: whoever posted the entry must not void it
+    // themselves, or one journal.manage holder could book a CORRECTION and
+    // silently bury it again. voiding is a reversal decision by someone else.
+    const posted = await tx.stockJournalEntry.findFirst({
+      where: { id, branchId },
+      select: { createdById: true },
+    });
+    if (posted?.createdById === userId) {
+      throw new ForbiddenException(
+        'You cannot reverse your own journal entry — ask another manager',
+      );
+    }
     const claimed = await tx.stockJournalEntry.updateMany({
       where: { id, branchId, status: 'POSTED' },
       data: {
