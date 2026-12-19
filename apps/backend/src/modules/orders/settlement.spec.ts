@@ -186,6 +186,26 @@ describe('settlePayments', () => {
     });
   });
 
+  it('keeps a cash line the excess absorbed to zero, with its change', () => {
+    // Two cash lines: the later one is fully absorbed by the over-payment,
+    // so its amount drops to 0 — but its changeGiven is real money that must
+    // still reach changeDue and the stored payments (regression:
+    // kept = amount > 0 dropped it, the change was never booked).
+    const s = settlePayments({
+      balance: 100,
+      payments: [
+        { method: 'CASH', amount: 100, tendered: 100 },
+        { method: 'CASH', amount: 40, tendered: 40 },
+      ],
+    });
+    expect(s.paidNow).toBe(100);
+    expect(s.fullyPaid).toBe(true);
+    const absorbed = s.payments.find((l) => l.amount === 0);
+    expect(absorbed).toBeDefined();
+    expect(absorbed!.changeGiven).toBe(40);
+    expect(s.changeDue).toBe(40);
+  });
+
   it('refuses an overpayment that cash cannot absorb', () => {
     expect(() =>
       settlePayments({

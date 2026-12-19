@@ -210,7 +210,10 @@ export function settlePayments(args: {
     }
   }
 
-  const kept = lines.filter((l) => l.amount > 0);
+  // A cash line the excess absorbed down to 0 still carries real till data
+  // (tendered / changeGiven): dropping it from the result loses the change
+  // handed back and the drawer never balances. Keep it when it holds change.
+  const kept = lines.filter((l) => l.amount > 0 || (l.changeGiven ?? 0) > 0);
   const paidNow = round2(
     kept.reduce((sum, l) => sum + l.amount, 0) + giftCardApplied,
   );

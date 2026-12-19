@@ -582,6 +582,26 @@ export class OrdersService {
     );
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Re-check status and payments inside the transaction: the pre-flight
+      // checks above ran before it, so a checkout committed in between could
+      // have the order PAID while new lines and new totals are still written
+      // under the pre-check assumptions (receipt ≠ money; the late lines are
+      // never deducted from stock). CAS on the status: the write only lands
+      // while the order is still OPEN.
+      const guarded = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          status: 'OPEN',
+          payments: { none: {} },
+        },
+        data: {},
+      });
+      if (guarded.count === 0) {
+        throw new ConflictException(
+          'Order was paid or closed while items were being added — reload',
+        );
+      }
+
       const newItems = await Promise.all(
         lineInputs.map((line) =>
           tx.orderItem.create({
@@ -625,7 +645,6 @@ export class OrdersService {
           totalAmount: totals.subtotal,
         },
       });
-
       // An order still waiting for its online payment sends nothing to the kitchen, including extra rounds.
       if (!order.heldForPayment)
         await this.generateKots(tx, orderId, branchId, newItems);
@@ -858,6 +877,40 @@ export class OrdersService {
       throw new BadRequestException(
         'Sales with a VERI*FACTU invoice cannot be deleted - the fiscal log must keep them. Refund the sale instead.',
       );
+    }
+
+    // Same protection on the Greek side: a myDATA receipt (any state — a
+    // PENDING row is still an obligation to submit) pins its order.
+    const withMyData = await this.prisma.myDataReceipt.findMany({
+      where: { orderId: { in: ids } },
+      select: { orderId: true },
+      distinct: ['orderId'],
+    });
+    if (withMyData.length > 0) {
+      throw new BadRequestException(
+        'Sales with a myDATA receipt cannot be deleted — the fiscal log must keep them. Refund the sale instead.',
+      );
+    }
+
+    // Refund rows are money that really left the till; deleting the sale
+    // would orphan that ledger entry. Refunds must be reversed (and the
+    // reversal is itself fiscal) before the transaction history loses them.
+    const refunded = await this.prisma.refund.findMany({
+      where: { orderId: { in: ids } },
+      select: { orderId: true },
+      distinct: ['orderId'],
+    });
+    if (refunded.length > 0) {
+      throw new BadRequestException(
+        'Sales with refunds cannot be deleted — the refund trail must stay complete. Reverse the refund first.',
+      );
+    }
+
+    // A closed month is frozen — refund() refuses it via monthlyLock and so
+    // must the deletion, otherwise the frozen MonthlyClosing snapshot drifts
+    // silently against the live data.
+    for (const o of orders) {
+      await this.monthlyLock.assertInstantOpen(branchId, o.createdAt);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -1159,6 +1212,26 @@ export class OrdersService {
     }
   }
 
+  /**
+   * Re-check the order status inside the transaction. The pre-flight checks
+   * (editableOrder/addItems) run outside it, so a checkout committed in
+   * between must abort the mutation before any line or total is written.
+   */
+  private async assertOrderStillOpenTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const row = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { status: true },
+    });
+    if (!row || row.status !== 'OPEN') {
+      throw new ConflictException(
+        'This order was just paid or closed - refresh and reload it',
+      );
+    }
+  }
+
   private assertNoPayments(order: { payments: unknown[] }) {
     if (order.payments.length > 0) {
       throw new ConflictException(
@@ -1296,6 +1369,7 @@ export class OrdersService {
       // A part-payment can land between editableOrder() and here; the bill's
       // figures are frozen once money is on it, so re-check under the tx.
       await this.assertNoPaymentsTx(tx, orderId);
+      await this.assertOrderStillOpenTx(tx, orderId);
       await this.assertLineNotStarted(tx, itemId);
       const unit = Number(item.lineTotal) / item.quantity;
       await tx.orderItem.update({
@@ -1344,6 +1418,7 @@ export class OrdersService {
 
     await this.prisma.$transaction(async (tx) => {
       await this.assertNoPaymentsTx(tx, orderId);
+      await this.assertOrderStillOpenTx(tx, orderId);
       await this.assertLineNotStarted(tx, itemId);
       await tx.orderItem.delete({ where: { id: itemId } });
       // A ticket left with nothing on it is cancelled, not left dangling.
@@ -1769,7 +1844,14 @@ export class OrdersService {
 
     const saved = await this.prisma.$transaction(async (tx) => {
       // Serialise concurrent split saves of this order (a double-tapped Save).
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'split:' + orderId}))`;
+      // SAME namespace as checkout(): the replace-all below deletes and
+      // recreates every BillSplitGroup row, so it must be mutually exclusive
+      // with a checkout settling against a group it is holding. Two separate
+      // lock namespaces (`split:` vs `checkout:`) did not exclude each other —
+      // a checkout's group validation ran before its lock, and the payment
+      // could land on a group deleted right under it, with isSplitOrderSettledTx
+      // then seeing 0 groups and the same items remaining chargeable.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'checkout:' + orderId}))`;
 
       // Re-check under the lock: a payment that slipped in between the read
       // above and here makes the split uneditable.
@@ -3670,6 +3752,10 @@ export class OrdersService {
       // KotItem rows are removed with the lines, so the rejected lines are
       // preserved in the audit snapshot below.
       if (lineIds.length > 0) {
+        // The checks above ran before the transaction; a checkout committed
+        // in between must not take lines off a bill money already settled.
+        await this.assertNoPaymentsTx(tx, order.id);
+        await this.assertOrderStillOpenTx(tx, order.id);
         await tx.orderItem.deleteMany({ where: { id: { in: lineIds } } });
         await this.recomputeTotals(tx, order.id);
       }
