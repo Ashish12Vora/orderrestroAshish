@@ -1552,9 +1552,9 @@ async function openPay() {
   const draw = async () => {
     if (finished || !panel.isConnected || stopPausedPayment()) return;
     if (savedSale && !editingSavedPayment) {
-      panel.innerHTML = `<header><h2>Finish saved sale</h2><button class="x" data-close aria-label="Close">&times;</button></header>
-        <div class="body"><p class="note" role="status">Payment for bill ${esc(savedSale.localNumber)} is already recorded. Finish saving it on this phone.</p></div>
-        <footer><button class="btn line" id="editpay">Edit payment details</button><button class="btn block" id="finish">Finish saved sale</button></footer>`;
+      panel.innerHTML = `<header><h2>${esc(matchText('finishSavedSale'))}</h2><button class="x" data-close aria-label="Close">&times;</button></header>
+        <div class="body" lang="${matchLanguage()}"><p class="note" role="status">${esc(matchText('savedPaymentNote', { number: savedSale.localNumber }))}</p></div>
+        <footer><button class="btn line" id="editpay">${esc(matchText('editPaymentDetails'))}</button><button class="btn block" id="finish">${esc(matchText('finishSavedSale'))}</button></footer>`;
       panel.querySelector('[data-close]').onclick = openCart;
       panel.querySelector('#editpay').onclick = () => { editingSavedPayment = true; draw(); };
       panel.querySelector('#finish').onclick = () => complete(
@@ -1575,18 +1575,18 @@ async function openPay() {
     if (finished || !panel.isConnected || stopPausedPayment()) return;
     const root = panel;
     root.innerHTML = `
-      <header><h2>Payment</h2><button class="x" data-close aria-label="Close">&times;</button></header>
-      <div class="body">
+      <header><h2>${esc(matchText('paymentTitle'))}</h2><button class="x" data-close aria-label="Close">&times;</button></header>
+      <div class="body" lang="${matchLanguage()}">
         <div class="paycard" role="status">
-          <div class="tot big"><span>Bill total</span><span>${payMoney(bill.total)}</span></div>
-          <div class="tot"><span>Customer pays now</span><span>${payMoney(bill.total - st.balance)}</span></div>
-          ${st.change > 0 ? `<div class="tot big ok"><span>Change to give</span><span>${payMoney(st.change)}</span></div>` : ''}
-          ${!st.fullyPaid ? `<div class="tot big due"><span>Balance due${can('offlineOptions') ? ' (goes to dues)' : ''}</span><span>${payMoney(st.balance)}</span></div>` : ''}
+          <div class="tot big"><span>${esc(matchText('billTotal'))}</span><span>${payMoney(bill.total)}</span></div>
+          <div class="tot"><span>${esc(matchText('customerPaysNow'))}</span><span>${payMoney(bill.total - st.balance)}</span></div>
+          ${st.change > 0 ? `<div class="tot big ok"><span>${esc(matchText('changeToGive'))}</span><span>${payMoney(st.change)}</span></div>` : ''}
+          ${!st.fullyPaid ? `<div class="tot big due"><span>${esc(can('offlineOptions') ? matchText('balanceDueDues') : matchText('balanceDue'))}</span><span>${payMoney(st.balance)}</span></div>` : ''}
         </div>
         ${rows
           .map(
-            (r, i) => `<div class="mt"><div class="seg" role="group" aria-label="Payment method">${METHODS.map(([m, l]) => `<button data-m="${i}:${m}" aria-pressed="${r.method === m}">${l}</button>`).join('')}</div>
-            <label for="am${i}">${rows.length === 1 ? 'Customer pays now' : r.method === 'CASH' ? 'Cash received' : 'Amount'}${currencyLabel(paymentCurrency)}</label>
+            (r, i) => `<div class="mt"><div class="seg" role="group" aria-label="${esc(matchText('paymentMethod'))}">${METHODS.map(([m, l]) => `<button data-m="${i}:${m}" aria-pressed="${r.method === m}">${l}</button>`).join('')}</div>
+            <label for="am${i}">${esc(rows.length === 1 ? matchText('customerPaysNow') : r.method === 'CASH' ? matchText('cashReceived') : matchText('amount'))}${currencyLabel(paymentCurrency)}</label>
             <input id="am${i}" data-am="${i}" type="number" inputmode="decimal" value="${esc(r.amount)}">
             ${r.method === 'CASH' ? `<div class="chips mt" style="padding-bottom:0">${[bill.total, 100, 200, 500, 2000].filter((q, k, a) => a.indexOf(q) === k).map((q) => `<button class="chip" data-q="${i}:${q}">${q === bill.total ? 'Exact' : payMoney(q)}</button>`).join('') + (can('offlineOptions') ? `<button class="chip" data-q="${i}:0">Nothing now</button>` : '')}</div>` : ''}
             ${r.method !== 'CASH' ? `<label for="rf${i}">Reference (optional)</label><input id="rf${i}" data-rf="${i}" value="${esc(r.reference || '')}" placeholder="Transaction id">` : ''}</div>`,
@@ -1603,8 +1603,8 @@ async function openPay() {
       </div>
       <footer>${
         !st.fullyPaid && can('offlineOptions')
-          ? `<button class="btn block" id="later" ${phoneOk(S.customer.phone) ? '' : 'aria-disabled="true"'}>Save sale &middot; ${payMoney(st.balance)} on credit</button>`
-          : `<button class="btn block" id="done" ${st.fullyPaid ? '' : 'disabled'}>Complete sale</button>`
+          ? `<button class="btn block" id="later" ${phoneOk(S.customer.phone) ? '' : 'aria-disabled="true"'}>${esc(matchText('saveSaleOnCredit', { amount: payMoney(st.balance) }))}</button>`
+          : `<button class="btn block" id="done" ${st.fullyPaid ? '' : 'disabled'}>${esc(matchText('completeSale'))}</button>`
       }</footer>`;
     root.querySelector('[data-close]').onclick = openCart;
     root.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => ((rows[Number(b.dataset.m.split(':')[0])].method = b.dataset.m.split(':')[1]), draw())));
