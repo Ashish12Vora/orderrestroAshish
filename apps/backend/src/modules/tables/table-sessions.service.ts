@@ -41,6 +41,31 @@ const ACCESS_MINUTES = 30; // how long a verified tag tap stays good for placing
 // it can no longer lock every real guest out of a table with the static QR. In memory on purpose: a restart only
 // forgives a blocked source, while the session-wide limit below is stored in the database.
 const sourceFails = new Map<string, { fails: number; until: number }>();
+// BSI-BUGHUNT-2026-12-19 (Medium): memory budget for the per-source fail map.
+// Once hit, expired entries are swept (see pruneSourceFails); only if that is
+// not enough do the oldest ENTRIES go — an active LOCK (until > now) survives
+// because it is kept at the front of the insertion order.
+const MAX_SOURCE_FAIL_ENTRIES = 5000;
+
+function pruneSourceFails() {
+  const now = Date.now();
+  // First pass: drop entries that are neither blocking nor counting toward a
+  // lock (fully idle).
+  for (const [k, v] of sourceFails) {
+    if (v.until === 0 && v.fails === 0) sourceFails.delete(k);
+  }
+  // Second pass: drop expired locks.
+  for (const [k, v] of sourceFails) {
+    if (v.until !== 0 && v.until <= now) sourceFails.delete(k);
+  }
+  // Still over budget? Trim oldest entries except active locks.
+  if (sourceFails.size > MAX_SOURCE_FAIL_ENTRIES) {
+    for (const [k, v] of sourceFails) {
+      if (sourceFails.size <= MAX_SOURCE_FAIL_ENTRIES) break;
+      if (v.until === 0 || v.until <= now) sourceFails.delete(k);
+    }
+  }
+}
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const same = (a: string, b: string) =>
@@ -226,7 +251,13 @@ export class TableSessionsService {
       nowWindow - window <= 1 &&
       same(mac, macOf(s.joinSecret, s.id, window));
     if (!fresh) {
-      if (sourceFails.size > 5000) sourceFails.clear();
+      // BSI-BUGHUNT-2026-12-19 (Medium): the old wholesale clear() reset
+      // every active lock once the map grew past 5000 — an attacker with
+      // rotating source keys lifted their own block and everyone else's.
+      // Now: sweep only expired/lock-free entries; if the map is still at
+      // capacity after the sweep, drop the OLDEST entries instead of all,
+      // so an active lock survives.
+      if (sourceFails.size > MAX_SOURCE_FAIL_ENTRIES) pruneSourceFails();
       const fails = (mine && mine.until === 0 ? mine.fails : 0) + 1;
       sourceFails.set(
         key,

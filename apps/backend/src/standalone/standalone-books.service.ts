@@ -47,8 +47,12 @@ export class StandaloneBooksService {
   }
 
   async refund(user: SessionUser, branchId: string, dto: PhoneRefundDto) {
-    const done = await this.prisma.refund.findUnique({
-      where: { clientRequestId: dto.idempotencyKey },
+    // BSI-BUGHUNT-2026-12-19 (Medium): the unique key is global, but the
+    // idempotency answer must stay inside this branch — a key collision (or
+    // a hostile phone replaying another tenant's key) answers as a fresh
+    // create instead of leaking a foreign refund id.
+    const done = await this.prisma.refund.findFirst({
+      where: { clientRequestId: dto.idempotencyKey, order: { branchId } },
       select: { id: true, amount: true },
     });
     if (done) return { status: 'duplicate', refundId: done.id };
@@ -79,8 +83,10 @@ export class StandaloneBooksService {
   }
 
   async expense(user: SessionUser, branchId: string, dto: PhoneExpenseDto) {
-    const done = await this.prisma.expense.findUnique({
-      where: { clientRequestId: dto.idempotencyKey },
+    // Same branch scoping as refund(): a foreign idempotency key must not
+    // surface another tenant's expense id.
+    const done = await this.prisma.expense.findFirst({
+      where: { clientRequestId: dto.idempotencyKey, branchId },
       select: { id: true },
     });
     if (done) return { status: 'duplicate', expenseId: done.id };
@@ -183,6 +189,9 @@ export class StandaloneBooksService {
     branchId: string,
     dto: PhoneTillClosingDto,
   ) {
+    // BSI-BUGHUNT-2026-12-19 (Medium): a synced cash count is a fiscal
+    // record and must not land in a closed month.
+    await this.monthlyLock.assertDayOpen(branchId, dto.businessDate);
     const businessDate = dayStart(dto.businessDate);
     const data = {
       deviceName: dto.deviceName || 'Phone',

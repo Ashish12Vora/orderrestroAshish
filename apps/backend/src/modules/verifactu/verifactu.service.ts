@@ -49,6 +49,10 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const BATCH = 100;
+// BSI-BUGHUNT-2026-12-19 (Medium): lease held by a replica that claimed a
+// chain for submission; short on purpose — a crashed submitter re-releases
+// its rows through the staleGate read after this window.
+const CLAIM_LEASE_MS = 60_000;
 const RETRY_MS = 5 * 60_000;
 
 export interface VerifactuQr {
@@ -794,6 +798,16 @@ export class VerifactuService {
       where: { ...pendingWhere, nextAttemptAt: { gt: staleGate } },
       data: { nextAttemptAt: new Date() },
     });
+    // BSI-BUGHUNT-2026-12-19 (Medium): claim the batch atomically in the DB
+    // (lease on nextAttemptAt, now + CLAIM_LEASE_MS) so a second replica
+    // finds nothing to submit. this.sending alone is per-process. If this
+    // process dies after claiming, the rows age out of the claim window and
+    // the existing staleGate read re-queues them.
+    const claimed = await this.prisma.verifactuRecord.updateMany({
+      where: { ...pendingWhere, nextAttemptAt: { lte: new Date() } },
+      data: { nextAttemptAt: new Date(Date.now() + CLAIM_LEASE_MS) },
+    });
+    if (claimed.count === 0) return 0;
     const recs = await this.prisma.verifactuRecord.findMany({
       where: pendingWhere,
       orderBy: { seq: 'asc' },
@@ -870,6 +884,10 @@ export class VerifactuService {
     const byKey = new Map(
       resp.lines.map((l) => [`${l.number}|${l.issueDate}|${l.operation}`, l]),
     );
+    // BSI-BUGHUNT-2026-12-19 (Medium): the return value (and the {sent} the
+    // controller surfaces) must reflect real acceptances, not the batch
+    // size — REJECTED/ERROR rows are not "sent" in any meaningful sense.
+    let accepted = 0;
     for (const r of recs) {
       const l = byKey.get(
         `${r.invoiceNumber}|${r.issueDate}|${r.type === 'ALTA' ? 'Alta' : 'Anulacion'}`,
@@ -877,13 +895,18 @@ export class VerifactuService {
       let status: 'ACCEPTED' | 'ACCEPTED_WITH_ERRORS' | 'REJECTED' | 'ERROR';
       let errorCode: string | null = null;
       let errorText: string | null = null;
-      if (!l && resp.state === 'Correcto') status = 'ACCEPTED';
-      else if (!l) {
+      if (!l && resp.state === 'Correcto') {
+        status = 'ACCEPTED';
+        accepted += 1;
+      } else if (!l) {
         status = 'ERROR';
         errorText = 'AEAT returned no result for this record';
-      } else if (l.state === 'Correcto') status = 'ACCEPTED';
-      else if (l.state === 'AceptadoConErrores') {
+      } else if (l.state === 'Correcto') {
+        status = 'ACCEPTED';
+        accepted += 1;
+      } else if (l.state === 'AceptadoConErrores') {
         status = 'ACCEPTED_WITH_ERRORS';
+        accepted += 1;
         errorCode = l.errorCode;
         errorText = l.errorText;
       } else {
@@ -908,6 +931,6 @@ export class VerifactuService {
       });
     }
     await releaseAfter(Math.max(resp.waitSeconds, 60) * 1000);
-    return recs.length;
+    return accepted;
   }
 }
