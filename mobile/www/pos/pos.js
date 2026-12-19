@@ -2700,6 +2700,28 @@ async function autoBackup(force = false) {
 setInterval(() => autoBackup(), 60 * 60000);
 
 // -------------------------------------------------------------------- sync ---
+// About, help and share. Links go to the maker's site; the Play listing is the one place a rating can be left.
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.nodedr.orderrestro';
+function aboutCard() {
+  return `<div class="card mt about">
+    <h2 style="font-size:1.05rem">Help and feedback</h2>
+    <a class="btn ghost block" href="https://raktimranjit.com/contact" target="_blank" rel="noopener">Contact us</a>
+    <a class="btn ghost block mt" href="${PLAY_URL}" target="_blank" rel="noopener">Rate this app</a>
+    <button class="btn ghost block mt" type="button" data-share-app>Share this app</button>
+    <a class="by" href="https://raktimranjit.com/" target="_blank" rel="noopener" aria-label="Raktim Ranjit"><img src="../raktim-ranjit-logo.png" alt="Raktim Ranjit" width="132" height="44"></a>
+  </div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-share-app]');
+  if (!b) return;
+  const text = 'OrderRestro: a free restaurant POS for billing, tables and kitchen tickets that also works with no internet.';
+  try {
+    if (navigator.share) { await navigator.share({ title: 'OrderRestro', text, url: PLAY_URL }); return; }
+    await navigator.clipboard.writeText(`${text} ${PLAY_URL}`);
+    b.textContent = 'Link copied';
+  } catch { /* The share sheet was closed. */ }
+});
+
 async function viewSyncLocal() {
   const printer = savedPrinter();
   $('view').innerHTML = `
@@ -2720,6 +2742,7 @@ async function viewSyncLocal() {
       <button class="btn ghost block" id="pick">${printer ? 'Change printer' : 'Choose printer'}</button>
     </div>
     ${await settingsCard()}
+    ${aboutCard()}
     <div class="card mt"><button class="btn line block" id="lock">Lock</button><button class="btn line block mt" id="chpw">Change password</button></div>`;
   bindSettings(viewSync);
   $('chpw').onclick = () => passwordSheet();
@@ -2843,6 +2866,7 @@ async function viewSync() {
     </div>
     ${servers}
     ${await settingsCard()}
+    ${aboutCard()}
     <div class="card mt" id="nearby"></div>
     <div class="card mt">
       <h2 style="font-size:1.05rem">Bluetooth printer</h2>

@@ -8,7 +8,7 @@ export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
   if (collapsed) {
     return (
       <div className="border-t border-sidebar-border px-1 py-3 text-center">
-        <a href="https://raktimranjit.com/" target="_blank" rel="noopener noreferrer" className="text-[10px] font-medium leading-tight text-sidebar-foreground/70 hover:underline">Raktim</a>
+        <a href="https://raktimranjit.com/" target="_blank" rel="noopener noreferrer" aria-label="Raktim Ranjit"><img src="/raktim-ranjit-logo.png" alt="Raktim Ranjit" className="mx-auto h-5 w-auto opacity-80 dark:invert" /></a>
       </div>
     );
   }
@@ -30,6 +30,10 @@ export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
         className="text-left text-xs font-medium leading-tight text-sidebar-foreground/70 hover:text-sidebar-foreground hover:underline"
       >
         {t("Made by Raktim Ranjit")}
+      </a>
+      <a href="https://raktimranjit.com/" target="_blank" rel="noopener noreferrer" aria-label="Raktim Ranjit">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/raktim-ranjit-logo.png" alt="Raktim Ranjit" width={132} height={44} className="h-8 w-auto opacity-80 dark:invert" />
       </a>
     </div>
   );

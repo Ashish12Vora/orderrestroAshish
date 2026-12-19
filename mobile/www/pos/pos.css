@@ -157,3 +157,8 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 .row:has(+ .lnote){border-bottom:0;padding-bottom:.1rem}
 .grid .btn{padding-inline:.5rem;font-size:.95rem}
+
+.about a.btn{text-decoration:none;text-align:center;display:block}
+.about .by{display:block;text-align:center;margin:1rem auto 0}
+.about .by img{height:2.25rem;width:auto;opacity:.8}
+@media (prefers-color-scheme:dark){.about .by img{filter:invert(1)}}

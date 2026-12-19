@@ -19,7 +19,7 @@ export function DemoBanner() {
           ? t("Everything resets every {hours} hours (next about {time}). Some admin features are switched off.", { hours: data.resetEveryHours ?? "", time: at })
           : t("Everything resets every {hours} hours. Some admin features are switched off.", { hours: data.resetEveryHours ?? "" })}
       </span>
-      <a href="https://orderrestro.nodedr.com/" className="underline">{t("Get OrderRestro")}</a>
+      <a href="https://raktimranjit.com/" className="underline">{t("Get OrderRestro")}</a>
     </div>
   );
 }

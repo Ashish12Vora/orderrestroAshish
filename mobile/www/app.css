@@ -23,6 +23,9 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid color
 .recent button{width:100%;text-align:left;min-height:48px;padding:.7rem .9rem;margin-bottom:.5rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
 .foot{text-align:center;color:var(--mute);font-size:.8rem;margin-top:1.5rem}
 .foot a{color:inherit}
+.by{display:block;text-align:center;margin:.75rem auto 0}
+.by img{height:2.25rem;width:auto;opacity:.75}
+@media (prefers-color-scheme:dark){.by img{filter:invert(1)}}
 @media (prefers-reduced-motion:no-preference){.btn{transition:background .15s}}
 
 label.gap{margin-top:1.1rem}

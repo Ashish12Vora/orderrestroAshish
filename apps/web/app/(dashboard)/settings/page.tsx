@@ -764,7 +764,7 @@ function GeneralSettingsForm({
         </form>
       </Card>
 
-      <p className="text-xs text-muted-foreground">{t("Nodedr OrderRestro is free software under the GNU AGPL-3.0. The source code of the version you are using is available to every user of this service at")} <a
+      <p className="text-xs text-muted-foreground">{t("OrderRestro is free software under the GNU AGPL-3.0. The source code of the version you are using is available to every user of this service at")} <a
           className="underline"
           href="https://github.com/Raktim94/nodedr-restaurant-pos"
           target="_blank"

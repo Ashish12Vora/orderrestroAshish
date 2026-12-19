@@ -5,8 +5,8 @@
 **Play video:** https://www.youtube.com/watch?v=L7nXdduvExc
 **Search terms targeted:** restaurant POS, free restaurant POS, restaurant app, restaurant billing, KOT, table management
 **Category:** Business (Play: Business; App Store: Business, secondary Food & Drink)
-**Contact email:** info@nodedr.com
-**Website:** https://orderrestro.nodedr.com
+**Contact email:** mail@raktimranjit.com
+**Website:** https://raktimranjit.com
 **Privacy policy:** https://orderrestro.nodedr.com/privacy
 **Delete account page:** https://orderrestro.nodedr.com/delete-account
 **Support URL:** https://raktimranjit.com/contact

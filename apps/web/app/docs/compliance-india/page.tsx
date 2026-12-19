@@ -24,8 +24,8 @@ export default function ComplianceIndiaPage() {
 
       <DocSection heading="Who is the &ldquo;data fiduciary&rdquo;?">
         <p>
-          OrderRestro is self-hosted software, not a cloud service Nodedr
-          Infotech operates on your behalf. When a restaurant deploys
+          OrderRestro is self-hosted software, not a cloud service
+          Raktim Ranjit operates on your behalf. When a restaurant deploys
           OrderRestro on its own server, <strong className="text-foreground">
           that restaurant is the Data Fiduciary</strong> under the Digital
           Personal Data Protection Act, 2023 (DPDP Act) for the customer and
