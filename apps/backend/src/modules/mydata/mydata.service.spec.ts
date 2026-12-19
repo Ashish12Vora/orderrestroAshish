@@ -498,6 +498,135 @@ describe('MyDataService.sendPending', () => {
     );
   });
 
+  it('submits the stored terminal signature inside ftPayItemCaseData', async () => {
+    // The checkout stores the pair as a nested object on the queued pay item
+    // (recordPaidOrder writes { aadeSignatureData: {...} } into the payItems
+    // JSON). parseAadeSignatureData used to accept only a JSON *string*, so
+    // every stored signature was re-read as undefined and type 7/8 receipts
+    // reached AADE unsigned — the whole 7d72a2b feature was inert.
+    const { svc, prisma } = build();
+    const aade = {
+      aadeProviderSignature: 'MEUCIDuAb04dX6PTi1eI1LY=',
+      aadeTransactionId: '400012345678901',
+    };
+    prisma.myDataReceipt.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        orderId: 'o1',
+        orderNumber: 'ORD-1001',
+        sandbox: true,
+        receiptCase: RECEIPT_CASE_POS_RECEIPT,
+        amounts: '[]',
+        chargeItems: JSON.stringify([
+          {
+            Quantity: 1,
+            Description: 'Souvlaki',
+            Amount: 124,
+            VATRate: 24,
+            Position: 1,
+          },
+        ]),
+        payItems: JSON.stringify([
+          {
+            Description: 'CARD',
+            Amount: 124,
+            Position: 1,
+            ftPayItemCase: (COUNTRY_GR | 0x0000200000000004n).toString(),
+            ftPayItemCaseData: { aadeSignatureData: aade },
+          },
+        ]),
+        tableArea: null,
+        totalAmount: 124,
+        cbReceiptMoment: new Date(),
+        retryCount: 0,
+      },
+    ]);
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ftSignatures: [
+          {
+            ftSignatureType: 0x14,
+            ftSignature: 'MARK123',
+            ftSignatureCaption: 'invoiceMark',
+            ftSignatureFormat: 2,
+          },
+        ],
+      }),
+    });
+    global.fetch = fetchMock;
+
+    await svc.sendPending();
+
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent.cbPayItems[0].ftPayItemCaseData).toEqual({
+      aadeSignatureData: aade,
+    });
+  });
+
+  it('still accepts a bare pair string from an older queued row', async () => {
+    // Rows queued before the nested write shape carry the bare pair as a
+    // JSON string. Both spellings must survive to the submission.
+    const { svc, prisma } = build();
+    const aade = {
+      aadeProviderSignature: 'OLD-SIG=',
+      aadeTransactionId: '400000000000009',
+    };
+    prisma.myDataReceipt.findMany.mockResolvedValue([
+      {
+        id: 'r2',
+        orderId: 'o1',
+        orderNumber: 'ORD-1002',
+        sandbox: true,
+        receiptCase: RECEIPT_CASE_POS_RECEIPT,
+        amounts: '[]',
+        chargeItems: JSON.stringify([
+          {
+            Quantity: 1,
+            Description: 'X',
+            Amount: 10,
+            VATRate: 24,
+            Position: 1,
+          },
+        ]),
+        payItems: JSON.stringify([
+          {
+            Description: 'CARD',
+            Amount: 10,
+            Position: 1,
+            ftPayItemCase: (COUNTRY_GR | 0x0000200000000004n).toString(),
+            ftPayItemCaseData: JSON.stringify(aade),
+          },
+        ]),
+        tableArea: null,
+        totalAmount: 10,
+        cbReceiptMoment: new Date(),
+        retryCount: 0,
+      },
+    ]);
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ftSignatures: [
+          {
+            ftSignatureType: 0x14,
+            ftSignature: 'MARK456',
+            ftSignatureCaption: 'invoiceMark',
+            ftSignatureFormat: 2,
+          },
+        ],
+      }),
+    });
+    global.fetch = fetchMock;
+
+    await svc.sendPending();
+
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent.cbPayItems[0].ftPayItemCaseData).toEqual({
+      aadeSignatureData: aade,
+    });
+  });
+
   it('increments retryCount but keeps PENDING below MAX_RETRIES', async () => {
     const { svc, prisma } = build();
     prisma.myDataReceipt.findMany.mockResolvedValue([

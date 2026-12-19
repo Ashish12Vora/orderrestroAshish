@@ -412,25 +412,46 @@ interface ResolvedMyDataConfig {
 // ─── Signature matching helpers ──────────────────────────────────────────────
 
 /**
- * Parses stored terminal data (provider signature + AADE transaction id) for
- * one payment into the generic `aadeSignatureData` shape the Middleware reads
- * case-insensitively from ftPayItemCaseData.
+ * Normalises stored terminal data (provider signature + AADE transaction id)
+ * for one payment into the generic `aadeSignatureData` shape the Middleware
+ * reads case-insensitively from ftPayItemCaseData.
  *
- * Stored JSON from the checkout is `{ aadeProviderSignature, aadeTransactionId }`;
- * older or corrupt rows return undefined so a bad row never aborts a batch.
+ * Three shapes reach this function, and all of them must survive:
+ *
+ *   - the `payments.aadeSignatureData` column: a JSON *string* of
+ *     `{ aadeProviderSignature, aadeTransactionId }` (written by checkout);
+ *   - the queued `payItems` entry written by recordPaidOrder, which already
+ *     holds the parsed wrapper `{ aadeSignatureData: { … } }` as an object;
+ *   - nothing at all, for cash and for older rows.
+ *
+ * The object form used to be dropped because this only accepted a string,
+ * so every CARD/IRIS receipt was submitted without the signature A.1155/2023
+ * requires. Corrupt rows still return undefined — one bad row must never
+ * abort a batch — but a well-formed stored object is no longer treated as
+ * corrupt.
  */
 function parseAadeSignatureData(
-  raw: string | null | undefined,
+  raw: unknown,
 ): FtPayItem['ftPayItemCaseData'] | undefined {
-  if (typeof raw !== 'string' || raw.length === 0) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
+  if (raw === null || raw === undefined) return undefined;
+
+  let parsed: unknown = raw;
+  if (typeof raw === 'string') {
+    if (raw.length === 0) return undefined;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined;
-  const rec = parsed as Record<string, unknown>;
+
+  // Unwrap the already-normalised wrapper written into the queued pay item.
+  const wrapper = (parsed as Record<string, unknown>).aadeSignatureData;
+  const rec = (
+    typeof wrapper === 'object' && wrapper !== null ? wrapper : parsed
+  ) as Record<string, unknown>;
+
   const aadeProviderSignature = rec.aadeProviderSignature;
   const aadeTransactionId = rec.aadeTransactionId;
   if (
@@ -441,6 +462,14 @@ function parseAadeSignatureData(
   if (typeof aadeTransactionId !== 'string' || aadeTransactionId.length === 0)
     return undefined;
   return { aadeSignatureData: { aadeProviderSignature, aadeTransactionId } };
+}
+
+/** Spreadable form: `{ ftPayItemCaseData }` or `{}` when the row is corrupt. */
+function terminalCaseData(raw: unknown): {
+  ftPayItemCaseData?: FtPayItem['ftPayItemCaseData'];
+} {
+  const parsed = parseAadeSignatureData(raw);
+  return parsed ? { ftPayItemCaseData: parsed } : {};
 }
 
 /**
@@ -2161,9 +2190,7 @@ export class MyDataService {
         // skipped rather than aborting the submission — a missing signature
         // fails at the middleware with a clear error, a corrupt row should
         // not take the whole batch down.
-        ...(parseAadeSignatureData(pi.ftPayItemCaseData)
-          ? { ftPayItemCaseData: parseAadeSignatureData(pi.ftPayItemCaseData) }
-          : {}),
+        ...terminalCaseData(pi.ftPayItemCaseData),
       }),
     );
 
