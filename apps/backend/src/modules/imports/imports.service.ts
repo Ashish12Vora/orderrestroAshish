@@ -283,12 +283,11 @@ export class ImportsService {
       // warning when the column is absent — the import still runs, the
       // operator sees which rows default to 0.
       if (greek && r.taxRatePercent === undefined) {
-        errors.push({
+        // Warnings channel, not errors: 0% is a legal Greek rate, the row is
+        // imported as written, the operator just gets told it defaulted.
+        warnings.push({
           line: r.line,
-          name: r.name,
-          messages: [
-            'No tax rate column — this item is created with 0% VAT. Add taxRatePercent (e.g. 24) unless 0% is intended.',
-          ],
+          message: `No tax rate column — "${r.name}" is created with 0% VAT. Add taxRatePercent (e.g. 24) unless 0% is intended.`,
         });
       }
       if (

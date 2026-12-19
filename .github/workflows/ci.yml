@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # setup-node@v5 auto-enables the package-manager cache when the root
+          # package.json declares `packageManager` (pnpm) and then dies with
+          # "Unable to locate executable file: pnpm" in jobs that never install
+          # pnpm — the same fix mobile-offline-layer already carries.
+          package-manager-cache: false
       - name: Dokumentenlenkung (ISO 9001 7.5.2 / 7.5.3)
         run: node scripts/dev/docctl.mjs check
 

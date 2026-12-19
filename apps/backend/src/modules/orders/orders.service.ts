@@ -66,6 +66,14 @@ const KOT_FORWARD_STATUSES = [
   'SERVED',
 ] as const;
 
+// Interactive transactions default to a 5 s timeout. A checkout does real work
+// inside one transaction — stock deduction, fiscal records, audit, a couple of
+// advisory-locked reads — and on a large bill that legitimately exceeds 5 s,
+// which would otherwise roll back a payment the guest already handed over. The
+// per-order lock is a try-lock (see checkout()), so waiters no longer queue on
+// a connection; this timeout covers the winner's own work, not a queue.
+const CHECKOUT_TX_OPTS = { timeout: 30_000, maxWait: 10_000 } as const;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -1855,6 +1863,11 @@ export class OrdersService {
       // a checkout's group validation ran before its lock, and the payment
       // could land on a group deleted right under it, with isSplitOrderSettledTx
       // then seeing 0 groups and the same items remaining chargeable.
+      //
+      // Blocking form on purpose, unlike checkout(): a double-tapped Save must
+      // end with the split saved once, not with an error on the second tap. A
+      // split save is cheap and short, so the waiter cannot starve the pool the
+      // way a queue of full checkouts could.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'checkout:' + orderId}))`;
 
       // Re-check under the lock: a payment that slipped in between the read
@@ -2089,10 +2102,22 @@ export class OrdersService {
         // Serialise concurrent checkouts of this order. The PAID update's
         // `status: 'OPEN'` guard protects the settling path on its own, but two
         // simultaneous PARTIAL payments would both read `locked === false` and
-        // both apply lockedFigures and redeem coupon/loyalty/gift-card. A
-        // transaction-scoped advisory lock (same pattern as table-session and
-        // order-number) makes the loser wait, then the re-read below decides.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'checkout:' + orderId}))`;
+        // both apply lockedFigures and redeem coupon/loyalty/gift-card.
+        //
+        // TRY-lock, not the blocking pg_advisory_xact_lock: a waiter blocked
+        // inside its transaction still holds a pool connection, so a burst of
+        // duplicate submits (double-taps, a retry storm) parks every waiter on
+        // a connection and the pool dies with P2024 before any of them sees the
+        // winner's result. Failing fast with 409 costs one round-trip and the
+        // client re-reads the order — same outcome the waiter wanted.
+        const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
+          SELECT pg_try_advisory_xact_lock(hashtext(${'checkout:' + orderId})) AS locked
+        `;
+        if (!lock?.locked) {
+          throw new ConflictException(
+            'This order is being checked out by another request right now. Reload the order to see its current state.',
+          );
+        }
 
         // `locked` above was computed from the pre-transaction read; under the
         // lock this count is authoritative. If another partial payment slipped
@@ -2426,12 +2451,20 @@ export class OrdersService {
         // Greece myDATA (AADE): same transaction, same guarantee. A no-op unless
         // myDATA is enabled for this deployment (see MyDataService.isEnabled).
         await this.mydata.recordPaidOrder(tx, orderId);
-      });
+      }, CHECKOUT_TX_OPTS);
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
         if (err.code === 'P2025') {
           throw new ConflictException(
             'This order was already checked out by another request.',
+          );
+        }
+        // P2028: this transaction ran past its timeout while queued on the
+        // per-order lock. The winner's commit decided the outcome, so the
+        // caller must re-read the order rather than see a bare 500.
+        if (err.code === 'P2028') {
+          throw new ConflictException(
+            'This order is being checked out by another request right now. Reload the order to see its current state.',
           );
         }
         // Same requestId arrived twice at once: the second is a replay.

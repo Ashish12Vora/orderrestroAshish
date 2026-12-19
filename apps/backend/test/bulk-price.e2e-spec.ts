@@ -3,6 +3,7 @@
 //   BULKPRICE_E2E=1 DATABASE_URL=... JWT_SECRET=x npx jest --config ./test/jest-e2e.json --runInBand bulk-price
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -22,7 +23,21 @@ run('Bulk price change (e2e)', () => {
   beforeAll(async () => {
     const mod = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      // bulk-price carries a 5/min throttle (BSI-BUGHUNT-2026-12-19); this
+      // suite fires seven POSTs in one minute by design, so neutralise the
+      // limiter the same way attendance/auth-signup/branches specs do.
+      .overrideProvider(ThrottlerStorage)
+      .useValue({
+        increment: () =>
+          Promise.resolve({
+            totalHits: 1,
+            timeToExpire: 60,
+            isBlocked: false,
+            timeToBlockExpire: 0,
+          }),
+      })
+      .compile();
     app = mod.createNestApplication();
     app.use(cookieParser());
     app.setGlobalPrefix('api');
