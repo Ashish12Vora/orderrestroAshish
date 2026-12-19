@@ -31,6 +31,7 @@ import type { NotifyPayload } from '../notifications/notifications.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { uploadsDir } from '../common/upload/image-upload.config';
+import { assertSyncUrl, assertSyncUrlResolves } from '../sync/sync-url';
 
 const execFileAsync = promisify(execFile);
 const CONFIG_ID = 'singleton';
@@ -231,6 +232,19 @@ export class BackupService {
     // Same hardcoded owner re-check requireOwner() applies to restore, per
     // that endpoint's own comment (infra-level change, single hard check).
     this.requireOwner(user);
+    // BSI-BUGHUNT-2026-12-19 (Medium): the S3 endpoint receives full instance
+    // dumps, so it must be a public https host — same string + resolution
+    // rules as the sync server URL (no http, no IP literals, no .local/
+    // .internal, no DNS answers into private ranges). A pointed-elsewhere
+    // endpoint is exfiltration, not misconfiguration.
+    const url = assertSyncUrl(dto.endpoint);
+    try {
+      await assertSyncUrlResolves(url);
+    } catch (e) {
+      throw new BadRequestException(
+        `S3 endpoint must be a public https address: ${(e as Error).message}`,
+      );
+    }
     const candidate: EffectiveConfig = {
       endpoint: dto.endpoint,
       bucket: dto.bucket,

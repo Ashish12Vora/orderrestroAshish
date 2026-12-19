@@ -56,6 +56,7 @@ import { ReferralsService } from '../referrals/referrals.service';
 import { VerifactuService } from '../verifactu/verifactu.service';
 import { MyDataService } from '../mydata/mydata.service';
 import { MonthlyLockService } from '../accounting/monthly-lock.service';
+import { localDate } from '../../common/time';
 import { fromMinor } from '../../payment-gateways/money';
 
 const KOT_FORWARD_STATUSES = [
@@ -1981,12 +1982,29 @@ export class OrdersService {
     if (!order) throw new NotFoundException('Order not found');
 
     // A retry of an attempt that already went through gets that result back.
+    // BSI-BUGHUNT-2026-12-19 (Medium): a reused requestId with a DIFFERENT
+    // amount is not a replay — answer 409 instead of silently returning the
+    // old result while nothing was written for the new money.
     if (dto.requestId) {
-      const replay = order.payments.some(
+      const replayRows = order.payments.filter(
         (p) => p.clientRequestId === dto.requestId,
       );
-      if (replay)
+      if (replayRows.length > 0) {
+        const replayTotal = replayRows.reduce(
+          (a, p) => a + Number(p.amount),
+          0,
+        );
+        const attemptedTotal = dto.payments.reduce(
+          (a, p) => a + Number(p.amount),
+          0,
+        );
+        if (Math.abs(replayTotal - attemptedTotal) > 0.005) {
+          throw new ConflictException(
+            'That request id was already used for a different amount.',
+          );
+        }
         return this.checkoutResult(branchId, orderId, dto.splitGroupId);
+      }
     }
     if (order.status !== 'OPEN') {
       throw new BadRequestException('Order is not open for checkout');
@@ -3362,7 +3380,16 @@ export class OrdersService {
     branchId: string,
     tx: Prisma.TransactionClient,
   ): Promise<string> {
-    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    // BSI-BUGHUNT-2026-12-19 (Medium): the day bucket must follow the
+    // restaurant's local calendar, not UTC — for a Greek branch (UTC+2/+3)
+    // orders between local and UTC midnight were numbered under the previous
+    // day. Same tz source as monthly-lock.service (Asia/Kolkata default).
+    const branch = await tx.branch.findUnique({
+      where: { id: branchId },
+      select: { restaurant: { select: { timezone: true } } },
+    });
+    const tz = branch?.restaurant?.timezone ?? 'Asia/Kolkata';
+    const datePart = localDate(new Date(), tz).replace(/-/g, '');
     // Held until the transaction ends, so the next order sees this one's number. (executeRaw: the function returns void.)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order-number:' + branchId + ':' + datePart}))`;
     const latest = await tx.order.findFirst({
