@@ -134,6 +134,28 @@ export class SettingsService {
       dto.taxRegime && dto.taxMode === undefined
         ? { ...dto, taxMode: TAX_REGIME_PRESETS[dto.taxRegime].defaultMode }
         : dto;
+    // The issuer tax id is the chain root of every Veri*Factu invoice: it
+    // lands on each record as issuerNif and feeds the hash chain. Changing
+    // it with records on file would start a second chain at seq 1 while
+    // refunds of old sales still hang off the old chain (both drawing from
+    // one number counter — gaps in every chain). Freeze it once invoices
+    // exist; AEAT registration changes are an operator process, not a
+    // settings edit.
+    if (dto.taxId) {
+      const existing = await this.prisma.branch.findUnique({
+        where: { id: branchId },
+        select: { taxId: true },
+      });
+      if (
+        existing &&
+        existing.taxId !== dto.taxId &&
+        (await this.prisma.verifactuRecord.count({ where: { branchId } })) > 0
+      ) {
+        throw new BadRequestException(
+          'This branch has VERI*FACTU invoices — the tax id cannot change afterwards. Contact support to migrate the fiscal chain.',
+        );
+      }
+    }
     const updated = await this.prisma.branch.update({
       where: { id: branchId },
       data,
