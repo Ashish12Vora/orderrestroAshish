@@ -35,7 +35,7 @@ function TableCard({ t }: { t: TableBoardRow }) {
   const { t: translate } = useI18n();
   const s = STATE[t.state];
   return (
-    <Card className={`flex flex-col gap-2 border-2 p-4 ${s.edge}`} aria-label={translate("Table {number}, {label}", { number: t.number, label: s.label })}>
+    <Card className={`flex flex-col gap-2 border-2 p-4 ${s.edge}`} aria-label={translate("Table {number}, {label}", { number: t.number, label: translate(s.label) })}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold text-foreground">{t.name ?? translate("Table {number}", { number: t.number })}</p>
