@@ -111,6 +111,7 @@ export default function ReservationsPage() {
                 className="flex flex-col text-left transition hover:opacity-80"
                 title={t("Manage booking")}
               >
+                <span className="sr-only">{t("Manage booking")}:</span>
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                   {r.customerName}
                   <ChannelBadge channel={r.channel} />
