@@ -455,6 +455,11 @@ export class AiService {
         select: { id: true },
       });
       targetBranchId = firstBranch?.id;
+      // BSI-BUGHUNT-2026-12-19 (Medium): run the fallback through the same
+      // assertAccess the explicit path uses, so both paths fail identically
+      // if the restaurant-scope assumption ever changes.
+      if (targetBranchId)
+        await this.branchAccess.assertAccess(user.restaurantId, targetBranchId);
     }
 
     if (!targetBranchId) {

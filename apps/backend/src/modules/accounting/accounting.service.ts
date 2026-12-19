@@ -219,6 +219,9 @@ export class AccountingService {
   }
 
   async closeDay(branchId: string, userId: string, dto: CashClosingDto) {
+    // BSI-BUGHUNT-2026-12-19 (Medium): a cash closing is a fiscal booking and
+    // must honor the monthly lock like every other booking service call here.
+    await this.monthlyLock.assertDayOpen(branchId, dto.businessDate);
     const existing = await this.prisma.cashClosing.findUnique({
       where: {
         branchId_businessDate: {

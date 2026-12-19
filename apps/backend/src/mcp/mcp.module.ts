@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { BranchAccessService } from '../common/services/branch-access.service';
 import { StaffApiKeyGuard } from '../common/guards/staff-api-key.guard';
+import { AuditModule } from '../audit/audit.module';
+import { AuditService } from '../audit/audit.service';
 import { OrdersModule } from '../modules/orders/orders.module';
 import { ReservationsModule } from '../modules/reservations/reservations.module';
 import { DashboardModule } from '../modules/dashboard/dashboard.module';
@@ -18,6 +20,7 @@ import { McpToolsBuilder } from './mcp-tools.builder';
 
 @Module({
   imports: [
+    AuditModule,
     OrdersModule,
     ReservationsModule,
     DashboardModule,
@@ -32,7 +35,12 @@ import { McpToolsBuilder } from './mcp-tools.builder';
     OperationsModule,
   ],
   controllers: [McpController],
-  providers: [McpToolsBuilder, StaffApiKeyGuard, BranchAccessService],
+  providers: [
+    McpToolsBuilder,
+    StaffApiKeyGuard,
+    BranchAccessService,
+    AuditService,
+  ],
   exports: [McpToolsBuilder],
 })
 export class McpModule {}

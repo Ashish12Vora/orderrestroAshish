@@ -1,4 +1,4 @@
-import { IngredientUnit } from '@prisma/client';
+import { IngredientUnit, Prisma } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
@@ -14,6 +14,7 @@ import {
   type SessionUser,
 } from '@estiasipos-restaurant/types';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { assertMayManageRole } from '../common/privilege-ceiling';
 import { BranchAccessService } from '../common/services/branch-access.service';
 import { OrdersService } from '../modules/orders/orders.service';
@@ -291,6 +292,7 @@ export class McpToolsBuilder {
   constructor(
     private readonly prisma: PrismaService,
     private readonly branchAccess: BranchAccessService,
+    private readonly audit: AuditService,
     private readonly orders: OrdersService,
     private readonly reservations: ReservationsService,
     private readonly dashboard: DashboardService,
@@ -369,7 +371,24 @@ export class McpToolsBuilder {
       );
     }
     try {
-      return await tool.handler(new Args(args));
+      const result = await tool.handler(new Args(args));
+      // BSI-BUGHUNT-2026-12-19 (Medium): MCP tool calls bypass the HTTP
+      // audit interceptor, so mutating tools record a line here, after the
+      // handler committed. Read-only tools stay unlogged.
+      if (!tool.readOnly) {
+        await this.audit
+          .record({
+            userId: actor.id,
+            action: `mcp.${tool.name}`,
+            entity: 'McpToolCall',
+            entityId: tool.name,
+            metadata: {
+              args: JSON.parse(JSON.stringify(args)) as Prisma.InputJsonValue,
+            },
+          })
+          .catch(() => undefined);
+      }
+      return result;
     } catch (err) {
       return errorResult(err);
     }

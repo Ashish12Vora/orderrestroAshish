@@ -8,9 +8,11 @@ describe('shared MCP execution authorization', () => {
   } as unknown as SessionUser;
   const access = { assertAccess: jest.fn().mockResolvedValue(undefined) };
   const dashboard = { getSummary: jest.fn().mockResolvedValue({ total: 12 }) };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const builder = new McpToolsBuilder(
     {} as never,
     access as never,
+    audit as never,
     {} as never,
     {} as never,
     dashboard as never,
