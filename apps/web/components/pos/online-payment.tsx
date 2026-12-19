@@ -41,6 +41,7 @@ export function OnlinePayment({
   disabled,
   splitGroupId,
   equalShareCount,
+  rail,
 }: {
   orderId: string;
   branchId: string | null;
@@ -49,6 +50,8 @@ export function OnlinePayment({
   splitGroupId?: string;
   /** Equal "split between N guests": charge one of N outstanding shares. */
   equalShareCount?: number;
+  /** CARD (default) or IRIS: the rail recorded on the intent and booked by the settle path. */
+  rail?: "CARD" | "IRIS";
 }) {
   const { t } = useI18n();
   const { data: active } = useActiveGateway();
@@ -83,7 +86,7 @@ export function OnlinePayment({
   const start = () => {
     setError(null);
     create.mutate(
-      { orderId, customerPhone: phone, splitGroupId, equalShareCount },
+      { orderId, customerPhone: phone, splitGroupId, equalShareCount, rail },
       { onSuccess: setPay, onError: (e) => setError(e instanceof ApiError ? e.message : t("pos.online.createError")) },
     );
   };

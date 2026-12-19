@@ -61,6 +61,7 @@ export function TerminalPayment({
   disabled,
   splitGroupId,
   equalShareCount,
+  rail,
   onCreated,
 }: {
   orderId: string;
@@ -70,6 +71,8 @@ export function TerminalPayment({
   splitGroupId?: string;
   /** Equal "split between N guests": charge one of N outstanding shares. */
   equalShareCount?: number;
+  /** CARD (default) or IRIS: the rail recorded on the intent and booked by the settle path. */
+  rail?: "CARD" | "IRIS";
   /** Fires once with the server-created payment row; optional. */
   onCreated?: (pay: GatewayPaymentRow) => void;
 }) {
@@ -168,7 +171,7 @@ export function TerminalPayment({
     setConnectErr(null);
     setPhase("connecting");
     try {
-      const created = await create.mutateAsync({ orderId, splitGroupId, equalShareCount });
+      const created = await create.mutateAsync({ orderId, splitGroupId, equalShareCount, rail });
       setPay(created);
       onCreated?.(created);
       // A reused attempt (double-tap on the charge button) returns no client

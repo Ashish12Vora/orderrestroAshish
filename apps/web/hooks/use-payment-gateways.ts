@@ -156,6 +156,8 @@ export function useCreateGatewayPayment(branchId: string) {
       splitGroupId?: string;
       /** Equal "split between N guests": charge one of N outstanding shares. */
       equalShareCount?: number;
+      /** CARD (default) or IRIS: which rail this intent is for. */
+      rail?: "CARD" | "IRIS";
     }) =>
       api.post<GatewayPaymentRow & { clientSecret?: string }>(`/orders/${v.orderId}/gateway-payments?branchId=${branchId}`, {
         customerPhone: v.customerPhone || undefined,
@@ -163,6 +165,7 @@ export function useCreateGatewayPayment(branchId: string) {
         origin: typeof window === "undefined" ? undefined : window.location.origin,
         splitGroupId: v.splitGroupId || undefined,
         equalShareCount: v.equalShareCount || undefined,
+        rail: v.rail || undefined,
       }),
   });
 }

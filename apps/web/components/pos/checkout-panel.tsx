@@ -795,22 +795,28 @@ export function CheckoutPanel({
               group balance, not the whole bill. Without it Stripe would take
               the full amount while the cashier only meant to collect one
               person's part. */}
-          {method === "CARD" && remainingDue > 0 && (
+          {/* IRIS rides the same gateway flows as CARD (rail: IRIS): booking a
+              bare payments[{method:"IRIS"}] row on the cashier's word alone used
+              to take the money with no settlement confirmation and no AADE
+              transaction id, and the settle path filed it as card type 7. */}
+          {(method === "CARD" || method === "IRIS") && remainingDue > 0 && (
             <OnlinePayment
               orderId={order.id}
               branchId={branchId}
               splitGroupId={activeGroup?.id}
+              rail={method === "IRIS" ? "IRIS" : "CARD"}
               // Without saved groups the "Split between N" box still means
               // pay-one-share: pass N so the intent covers 1/N of the bill
               // instead of the whole balance (the 31-euro-instead-of-15.50 bug).
               equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
             />
           )}
-          {method === "CARD" && remainingDue > 0 && branchId && (
+          {(method === "CARD" || method === "IRIS") && remainingDue > 0 && branchId && (
             <TerminalPayment
               orderId={order.id}
               branchId={branchId}
               splitGroupId={activeGroup?.id}
+              rail={method === "IRIS" ? "IRIS" : "CARD"}
               equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
             />
           )}

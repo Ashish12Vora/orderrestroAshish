@@ -3135,6 +3135,11 @@ model PaymentGatewayConnection {
   @@map("payment_gateway_connections")
 }
 
+enum GatewayRail {
+  CARD
+  IRIS
+}
+
 model GatewayPayment {
   id                String               @id @default(cuid())
   restaurantId      String
@@ -3153,6 +3158,11 @@ model GatewayPayment {
   // the normal whole-order payment). Snapshot at intend time; the checkout
   // that books it is then attributed to the same group.
   splitGroupId      String?
+  // Which rail the customer chose at the terminal: CARD (default) or IRIS
+  // (Greek account-to-account, myDATA payment type 8). The settle path books
+  // the checkout payment with this method, so an IRIS charge is never filed
+  // as a card payment. Snapshot at intend time; null in old rows means CARD.
+  rail              GatewayRail?   @default(CARD)
   // Equal "split between N guests" payment (no saved groups): this intent
   // covers 1/N guest of the remaining bill. The server priced it as the
   // remaining balance divided by the shares still outstanding, so the last

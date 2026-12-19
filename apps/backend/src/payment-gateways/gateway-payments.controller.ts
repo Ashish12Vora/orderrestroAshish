@@ -44,6 +44,10 @@ const createSchema = z.object({
   // remaining balance and how many shares are still outstanding; the client
   // never carries an amount.
   equalShareCount: z.coerce.number().int().min(1).max(50).optional(),
+  // Which rail the customer is paying on: CARD (default) or IRIS. Recorded
+  // on the intent and booked as the checkout payment's method, so an IRIS
+  // charge is never filed under the card's myDATA payment type 7.
+  rail: z.enum(['CARD', 'IRIS']).optional(),
 });
 
 const refundSchema = z.object({

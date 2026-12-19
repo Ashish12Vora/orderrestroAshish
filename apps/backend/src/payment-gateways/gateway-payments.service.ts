@@ -125,6 +125,8 @@ export class GatewayPaymentsService {
       splitGroupId?: string;
       /** Equal "split between N guests" (no saved groups): cover ONE of N guests. */
       equalShareCount?: number;
+      /** CARD (default) or IRIS: recorded on the intent, booked by the settle path. */
+      rail?: 'CARD' | 'IRIS';
     },
   ) {
     const branch = await this.prisma.branch.findFirst({
@@ -251,6 +253,7 @@ export class GatewayPaymentsService {
         mode,
         amountMinor,
         currency,
+        rail: input.rail ?? 'CARD',
         splitGroupId: input.splitGroupId ?? null,
         // Snapshot of the equal-share arrangement this intent belongs to; the
         // checkout that books it re-checks the outstanding share counts.
@@ -522,7 +525,9 @@ export class GatewayPaymentsService {
       await this.orders.checkout(p.branchId, p.orderId, p.createdById, {
         payments: [
           {
-            method: 'CARD',
+            // The intend-time rail decides the booked method: an IRIS
+            // terminal flow files myDATA payment type 8, not card type 7.
+            method: p.rail === 'IRIS' ? 'IRIS' : 'CARD',
             amount: booked,
             reference:
               `${p.provider}:${providerPaymentId ?? p.providerRef}`.slice(
@@ -825,7 +830,8 @@ export class GatewayPaymentsService {
         userId,
         {
           amount: input.amount,
-          method: 'CARD',
+          // Mirror the intent's rail for the same reason as the settle path.
+          method: p.rail === 'IRIS' ? 'IRIS' : 'CARD',
           reason: input.reason
             ? `${input.reason} (via ${adapter.name})`
             : `Refunded via ${adapter.name}`,
