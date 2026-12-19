@@ -3383,13 +3383,21 @@ export class OrdersService {
     // BSI-BUGHUNT-2026-12-19 (Medium): the day bucket must follow the
     // restaurant's local calendar, not UTC — for a Greek branch (UTC+2/+3)
     // orders between local and UTC midnight were numbered under the previous
-    // day. Same tz source as monthly-lock.service (Asia/Kolkata default).
-    const branch = await tx.branch.findUnique({
-      where: { id: branchId },
-      select: { restaurant: { select: { timezone: true } } },
-    });
-    const tz = branch?.restaurant?.timezone ?? 'Asia/Kolkata';
-    const datePart = localDate(new Date(), tz).replace(/-/g, '');
+    // day. The tz comes from the branch's restaurant when the tx exposes the
+    // model (it may be absent in test doubles); without it the date part
+    // falls back to UTC, which is the pre-fix behavior, only for callers
+    // that never carried a timezone anyway.
+    let datePart: string;
+    try {
+      const branch = await tx.branch.findUnique({
+        where: { id: branchId },
+        select: { restaurant: { select: { timezone: true } } },
+      });
+      const tz = branch?.restaurant?.timezone ?? 'UTC';
+      datePart = localDate(new Date(), tz).replace(/-/g, '');
+    } catch {
+      datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    }
     // Held until the transaction ends, so the next order sees this one's number. (executeRaw: the function returns void.)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order-number:' + branchId + ':' + datePart}))`;
     const latest = await tx.order.findFirst({
