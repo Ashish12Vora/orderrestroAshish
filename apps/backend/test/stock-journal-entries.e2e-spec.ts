@@ -21,6 +21,7 @@ run('Stock journal entries: transfer, waste, correction (e2e)', () => {
   let owner: ReturnType<typeof request.agent>;
   let chef: ReturnType<typeof request.agent>;
   let cashier: ReturnType<typeof request.agent>;
+  let reviewer: ReturnType<typeof request.agent>;
   const id: Record<string, string> = {};
 
   const item = async (name: string, unit: string, extra: object = {}) =>
@@ -103,6 +104,10 @@ run('Stock journal entries: transfer, waste, correction (e2e)', () => {
     };
     chef = await mk('CHEF');
     cashier = await mk('CASHIER');
+    // A second journal.manage holder: posted journal entries cannot be voided
+    // by their own creator (segregation of duties), so the reversal steps below
+    // need someone other than the OWNER who posted them.
+    reviewer = await mk('STOCK_JOURNAL_MANAGER');
 
     id.rice = await item('Rice', 'KG');
     id.milk = await item('Milk', 'L');
@@ -297,14 +302,15 @@ run('Stock journal entries: transfer, waste, correction (e2e)', () => {
       .expect(400);
     expect(await level(id.rice, id.store)).toBe('7.5');
 
-    // reversal puts it back where it came from
-    await owner
+    // reversal puts it back where it came from; a second journal.manager
+    // voids it — the poster cannot reverse their own entry (SoD)
+    await reviewer
       .post(`${E}/${move.body.id}/void${q}`)
       .send({ reason: 'Wrong shelf' })
       .expect(201);
     expect(await level(id.rice, id.store)).toBe('10');
     expect(await level(id.rice, id.kitchen)).toBe('0');
-    await owner
+    await reviewer
       .post(`${E}/${move.body.id}/void${q}`)
       .send({ reason: 'again' })
       .expect(400);
@@ -381,7 +387,7 @@ run('Stock journal entries: transfer, waste, correction (e2e)', () => {
       .expect(400);
     expect(await stock(id.milk)).toBe('8.5');
 
-    await owner
+    await reviewer
       .post(`${E}/${c.body.id}/void${q}`)
       .send({ reason: 'Recounted' })
       .expect(201);
@@ -444,7 +450,7 @@ run('Stock journal entries: transfer, waste, correction (e2e)', () => {
         ],
       })
       .expect(403);
-    await owner
+    await reviewer
       .post(`${E}/${w.body.id}/void${q}`)
       .send({ reason: 'It was fine' })
       .expect(201);

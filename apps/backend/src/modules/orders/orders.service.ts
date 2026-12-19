@@ -587,14 +587,17 @@ export class OrdersService {
       // have the order PAID while new lines and new totals are still written
       // under the pre-check assumptions (receipt ≠ money; the late lines are
       // never deducted from stock). CAS on the status: the write only lands
-      // while the order is still OPEN.
+      // while the order is still OPEN. The updatedAt write is what makes
+      // this a real UPDATE — with `data: {}` Prisma 6 updateMany performs no
+      // write at all and always reports count 0, which would 409 every
+      // legitimate addItems call.
       const guarded = await tx.order.updateMany({
         where: {
           id: orderId,
           status: 'OPEN',
           payments: { none: {} },
         },
-        data: {},
+        data: { updatedAt: new Date() },
       });
       if (guarded.count === 0) {
         throw new ConflictException(

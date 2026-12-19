@@ -20,6 +20,7 @@ run('Stock journal, production and waste (e2e)', () => {
   let owner: ReturnType<typeof request.agent>;
   let chef: ReturnType<typeof request.agent>;
   let cashier: ReturnType<typeof request.agent>;
+  let reviewer: ReturnType<typeof request.agent>;
   const id: Record<string, string> = {};
 
   const item = async (name: string, unit: string, extra: object = {}) =>
@@ -112,6 +113,10 @@ run('Stock journal, production and waste (e2e)', () => {
     };
     chef = await mk('CHEF');
     cashier = await mk('CASHIER');
+    // A second production.void holder: waste entries cannot be approved,
+    // rejected or reversed by their own creator (segregation of duties), so
+    // the four-eyes steps below act through someone other than the poster.
+    reviewer = await mk('STOCK_JOURNAL_MANAGER');
 
     id.rice = await item('Rice', 'KG');
     id.dal = await item('Urad dal', 'KG');
@@ -410,7 +415,9 @@ run('Stock journal, production and waste (e2e)', () => {
       })
       .expect(201);
     expect(w.body.status).toBe('PENDING_APPROVAL');
-    expect(Number(await stock(id.idli))).toBe(Number(before) - 60);
+    // A PENDING entry books nothing yet — the approval is the moment the
+    // food leaves the stock, so the quantity is still on the books here.
+    expect(Number(await stock(id.idli))).toBe(Number(before));
     expect(
       (
         await chef
@@ -434,14 +441,15 @@ run('Stock journal, production and waste (e2e)', () => {
 
   it('reversing waste restores the stock once', async () => {
     const before = await stock(id.idli);
-    await owner
+    // The owner recorded this waste, so a second manager must reverse it (SoD).
+    await reviewer
       .post(`/api/v1/inventory/waste/entries/${id.waste}/reverse${q}`)
       .send({ reason: 'Logged on the wrong day' })
       .expect(201);
     expect(Number(await stock(id.idli))).toBe(Number(before) + 8);
     expect(
       (
-        await owner
+        await reviewer
           .post(`/api/v1/inventory/waste/entries/${id.waste}/reverse${q}`)
           .send({ reason: 'twice' })
       ).status,
