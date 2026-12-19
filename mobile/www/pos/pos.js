@@ -2682,7 +2682,9 @@ function bindSettings(redraw) {
 async function autoBackup(force = false) {
   const np = plugins().NativePrinter;
   if (!np || !np.saveBackup || !S.snap) return false;
-  const day = today();
+  // The restaurant's calendar day, like every other business stamp (stamp(), day close) --
+  // a phone in another time zone must not name the backup with the wrong day or skip one.
+  const day = today(undefined, restaurantZone());
   if (!force && (await kv.get('autoBackupDay')) === day) return false;
   try {
     const data = await readEverything();
