@@ -337,7 +337,7 @@ d('VERI*FACTU against PostgreSQL', () => {
         p12,
         'wrong',
       ),
-    ).rejects.toThrow(/Cannot read/);
+    ).rejects.toThrow(/certificate could not be read/);
     const s = await svc.uploadCertificate(
       ids.restaurantId,
       ids.userId,
