@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   menuCategorySchema,
   menuItemSchema,
@@ -162,6 +163,7 @@ export class MenuController {
   }
 
   @Auth('menu.manage')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('items/bulk-price')
   @UsePipes(new ZodValidationPipe(bulkPriceSchema))
   async bulkPrice(

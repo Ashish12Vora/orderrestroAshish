@@ -69,6 +69,7 @@ export class NfcController {
   }
 
   @Auth('nfc.manage')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('tags')
   @UsePipes(new ZodValidationPipe(createTagSchema))
   async create(
@@ -95,6 +96,7 @@ export class NfcController {
   }
 
   @Auth('nfc.manage')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('tags/:id/rotate')
   async rotate(
     @CurrentUser() u: SessionUser,

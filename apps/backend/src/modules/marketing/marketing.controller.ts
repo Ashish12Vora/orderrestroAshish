@@ -207,8 +207,10 @@ export class MarketingController {
   }
 
   @Auth('marketing.manage', 'data.export')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('campaigns/:id/audience.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
   async audienceCsv(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,
@@ -219,9 +221,24 @@ export class MarketingController {
       branchId,
       id,
     );
+    // BSI-BUGHUNT-2026-12-19 (Medium): cap the unbounded findMany — send()
+    // already limits campaigns to 500 recipients, the CSV export now honors
+    // the same ceiling.
+    const capped = recipients.slice(0, 500);
+    await this.audit.record({
+      userId: u.id,
+      action: 'campaign.audience_exported',
+      entity: 'Campaign',
+      entityId: campaign.id,
+      metadata: {
+        branchId,
+        rows: capped.length,
+        truncated: recipients.length > capped.length,
+      },
+    });
     return toCsv(
       ['Name', campaign.channel === 'EMAIL' ? 'Email' : 'Phone', 'Message'],
-      recipients.map((r) => [r.name, r.contact, campaign.message]),
+      capped.map((r) => [r.name, r.contact, campaign.message]),
     );
   }
 }
