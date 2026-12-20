@@ -99,12 +99,15 @@ function iso4217NumericToAlpha(numeric: string): string {
  * `instoreapp://result?...` carrying the AADE fiscal fields.
  *
  * Documented request parameters (Viva App-to-app Sale request):
- *  - merchantid / appid  client identity
+ *  - appId               our registered client app id
+ *  - action              'sale' — REQUIRED; without it the terminal app
+ *                        opens with no pending transaction (no amount)
  *  - amount              minor units (e.g. cents)
- *  - clientTitle         visible on the terminal screen
+ *  - clientTransactionId our idempotent reference (echoed back in the
+ *                        sales export's Merchant Reference)
  *  - customerTrns        short description shown on the receipt
- *  - clientTrxRef        our idempotent reference (echoed back)
- *  - showTransaction     show the transaction on the terminal screen
+ *  - callback            the URI the terminal app calls with the result
+ *  - ISV_merchantId      the sub-merchant to switch to (ISV schema, 10 digits)
  */
 export function buildSaleDeepLink(input: {
   merchantId: string;
@@ -115,13 +118,16 @@ export function buildSaleDeepLink(input: {
   clientTrxRef: string;
 }): string {
   const qs = new URLSearchParams({
-    merchantid: input.merchantId,
-    appid: input.appId,
+    appId: input.appId,
+    action: 'sale',
     amount: String(input.amountMinor),
+    clientTransactionId: input.clientTrxRef,
     clientTitle: input.clientTitle,
-    clientTrxRef: input.clientTrxRef,
-    showTransaction: 'true',
-    preauth: 'false',
+    // The terminal app returns the sale result to this URI; the POS web
+    // panel parses verbatim whatever arrives (parseSaleResult) and the
+    // server never trusts it before it verifies against the transaction API.
+    callback: 'estiasipos://viva-result',
+    ISV_merchantId: input.merchantId,
   });
   if (input.customerTrns) {
     qs.set('customerTrns', input.customerTrns);
