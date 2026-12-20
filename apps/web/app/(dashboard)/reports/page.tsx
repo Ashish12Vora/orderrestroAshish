@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
+import { useDisplaySettings } from "@/hooks/use-settings";
+import { resolveTaxLabel } from "@nodedr-restaurant/types";
 import { api, ApiError } from "@/lib/api";
 import { localDate, monthToDate } from "@/lib/report-dates";
 import { cn } from "@/lib/utils";
@@ -96,6 +98,10 @@ export default function ReportsPage() {
   });
 
   const groups = [...new Set(catalog?.map((c) => c.group))];
+  // The server names the tax report "Tax (GST) summary"; show the branch's own tax name (Sales Tax, VAT, IVA...).
+  const { data: display } = useDisplaySettings(branchId);
+  const taxName = display?.branch ? resolveTaxLabel(display.branch.taxRegime, display.branch.taxLabel) : null;
+  const reportTitle = (title: string) => (taxName ? fmt.label(title).replace("GST", taxName) : fmt.label(title));
 
   return (
     <div className="flex flex-col gap-6">
@@ -121,7 +127,7 @@ export default function ReportsPage() {
                       key === c.key ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-secondary",
                     )}
                   >
-                    {fmt.label(c.title)}
+                    {reportTitle(c.title)}
                   </button>
                 ))}
             </div>
@@ -171,7 +177,7 @@ export default function ReportsPage() {
           </div>
 
           <Card className="overflow-x-auto p-4">
-            <h2 className="mb-3 text-lg font-semibold text-foreground">{fmt.label(data?.title ?? catalog?.find((c) => c.key === key)?.title ?? "")}</h2>
+            <h2 className="mb-3 text-lg font-semibold text-foreground">{reportTitle(data?.title ?? catalog?.find((c) => c.key === key)?.title ?? "")}</h2>
             {key === "production-variance" && (
               <p className="mb-3 max-w-4xl text-sm text-muted-foreground">
                 {t("All posted production inputs in the selected period, in each ingredient's stock unit. A dash means unavailable: if any voucher lacks an expected quantity, the expected total and variance are unknown. A zero expectation has no percentage variance. Quantities are not totalled across ingredients.")}
@@ -259,7 +265,7 @@ export default function ReportsPage() {
             <SchedulesPanel
               branchId={branchId}
               reportKey={key}
-              titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, fmt.label(c.title)]))}
+              titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, reportTitle(c.title)]))}
             />
           )}
         </div>
