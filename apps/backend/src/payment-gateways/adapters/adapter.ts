@@ -51,6 +51,12 @@ export interface CreatePaymentResult {
    * without the reader; returned on create, not persisted.
    */
   clientSecret?: string;
+  /**
+   * App-to-app only: a custom-scheme URL (vivapayclient://…) the POS device
+   * opens so the provider's terminal app takes over. Not a guest-facing web
+   * link; never persisted — the create response is its only carrier.
+   */
+  deepLink?: string;
 }
 
 export interface RemoteStatus {

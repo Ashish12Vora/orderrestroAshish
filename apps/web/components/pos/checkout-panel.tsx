@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { QueryError } from "@/components/ui/query-error";
 import { OnlinePayment } from "@/components/pos/online-payment";
 import { TerminalPayment } from "@/components/pos/terminal-payment";
+import { VivaTerminalPayment } from "@/components/pos/viva-terminal-payment";
 import { BillShareDialog } from "@/components/pos/bill-share-dialog";
 import { BillSplitEditor } from "@/components/pos/bill-split-editor";
 import { PaymentMethodButtons } from "@/components/pos/payment-method-buttons";
@@ -808,6 +809,15 @@ export function CheckoutPanel({
               // Without saved groups the "Split between N" box still means
               // pay-one-share: pass N so the intent covers 1/N of the bill
               // instead of the whole balance (the 31-euro-instead-of-15.50 bug).
+              equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
+            />
+          )}
+          {(method === "CARD" || method === "IRIS") && remainingDue > 0 && branchId && (
+            <VivaTerminalPayment
+              orderId={order.id}
+              branchId={branchId}
+              splitGroupId={activeGroup?.id}
+              rail={method === "IRIS" ? "IRIS" : "CARD"}
               equalShareCount={!activeGroup && bill && split > 1 ? split : undefined}
             />
           )}

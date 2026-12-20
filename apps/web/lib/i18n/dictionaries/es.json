@@ -147,5 +147,16 @@
   "pos.split.saveFailed": "No se pudo guardar la división",
   "pos.split.unassigned": "{count} artículo(s) sin grupo: no formarán parte del saldo de ningún comensal.",
   "pos.split.noGroups": "Aún no hay grupos",
-  "pos.split.groupPaidRecorded": "{label} · {paid} registrado, quedan {due} para este comensal"
+  "pos.split.groupPaidRecorded": "{label} · {paid} registrado, quedan {due} para este comensal",
+  "pos.viva.description": "Envía la cuenta a la app Viva.com Terminal de este dispositivo. El cliente paga con tarjeta o escanea el QR de IRIS; la cuenta se cierra solo cuando Viva confirma el pago desde el servidor.",
+  "pos.viva.start": "Cobrar en el terminal",
+  "pos.viva.waitingTerminal": "Esperando el terminal: toca 'Abrir Viva Terminal' en este dispositivo.",
+  "pos.viva.openTerminalApp": "Abrir Viva Terminal",
+  "pos.viva.hintCallback": "¿Nada que pegar? El estado se actualiza solo. Si la app muestra una URL de resultado, pégala abajo para liquidar de inmediato.",
+  "pos.viva.callbackLabel": "URL de resultado de la app del terminal (opcional)",
+  "pos.viva.submitCallback": "Comprobar resultado",
+  "pos.viva.checking": "Comprobando…",
+  "pos.viva.autoRefresh": "Consultando a Viva cada pocos segundos.",
+  "pos.viva.paid": "Pago confirmado por Viva.",
+  "pos.viva.failed": "El terminal no informó de un pago completado."
 }

@@ -159,7 +159,7 @@ export function useCreateGatewayPayment(branchId: string) {
       /** CARD (default) or IRIS: which rail this intent is for. */
       rail?: "CARD" | "IRIS";
     }) =>
-      api.post<GatewayPaymentRow & { clientSecret?: string }>(`/orders/${v.orderId}/gateway-payments?branchId=${branchId}`, {
+      api.post<GatewayPaymentRow & { clientSecret?: string; deepLink?: string }>(`/orders/${v.orderId}/gateway-payments?branchId=${branchId}`, {
         customerPhone: v.customerPhone || undefined,
         customerName: v.customerName || undefined,
         origin: typeof window === "undefined" ? undefined : window.location.origin,
@@ -173,6 +173,16 @@ export function useCreateGatewayPayment(branchId: string) {
 export function useRefreshGatewayPayment(branchId: string) {
   return useMutation({
     mutationFn: (id: string) => api.post<GatewayPaymentRow>(`/gateway-payments/${id}/refresh?branchId=${branchId}`),
+  });
+}
+
+/** Reports the terminal app's callback URL; the server verifies, never the browser. */
+export function useTerminalResult(branchId: string) {
+  return useMutation({
+    mutationFn: (v: { id: string; callbackUrl: string }) =>
+      api.post<GatewayPaymentRow>(`/gateway-payments/${v.id}/terminal-result?branchId=${branchId}`, {
+        callbackUrl: v.callbackUrl,
+      }),
   });
 }
 
