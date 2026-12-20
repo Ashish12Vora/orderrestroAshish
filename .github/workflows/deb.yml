@@ -35,14 +35,22 @@ jobs:
     # CI-Run laeuft also noch — das Skript wartet auf ihn (statt sofort zu
     # urteilen). Ein v*-Tag-Push startet kein eigenes CI; dann wird der bereits
     # abgeschlossene Run des Branch-Push per head_sha gefunden.
+    #
+    # publish=false heisst: der CI-Run dieses Commits wurde von einem neueren
+    # Push abgebrochen (concurrency cancel-in-progress). Build und Test duerfen
+    # trotzdem laufen (sie validieren nur), veroeffentlicht wird dann nichts.
+    # Siehe scripts/dev/release-gate.mjs.
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       actions: read
       contents: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
       - name: CI-Ergebnis fuer diesen Commit pruefen
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -152,7 +160,10 @@ jobs:
 
   publish:
     name: Publish release assets
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.version != '' &&
+      needs.release-gate.outputs.publish == 'true'
     needs: [release-gate, build, test, deps-debian12]
     runs-on: ubuntu-24.04
     permissions:

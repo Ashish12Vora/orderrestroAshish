@@ -66,14 +66,22 @@ jobs:
     # CI-Run laeuft also noch — das Skript wartet auf ihn (statt sofort zu
     # urteilen). Ein v*-Tag-Push startet kein eigenes CI; dann wird der bereits
     # abgeschlossene Run des Branch-Push per head_sha gefunden.
+    #
+    # publish=false heisst: der CI-Run dieses Commits wurde von einem neueren
+    # Push abgebrochen (concurrency cancel-in-progress). Dann wird nichts
+    # veroeffentlicht — sonst wuerde der Merge-Schritt :edge rueckwaerts auf
+    # einen aelteren Commit schieben. Siehe scripts/dev/release-gate.mjs.
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       actions: read
       contents: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
       - name: CI-Ergebnis fuer diesen Commit pruefen
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
@@ -113,6 +121,7 @@ jobs:
 
   build:
     needs: [release-gate, version]
+    if: needs.release-gate.outputs.publish == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -175,6 +184,7 @@ jobs:
 
   merge:
     needs: [release-gate, version, build]
+    if: needs.release-gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
