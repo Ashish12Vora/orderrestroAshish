@@ -19,10 +19,12 @@ import {
   floorSchema,
   floorUpdateSchema,
   tableSchema,
+  tableStatusUpdateSchema,
   tableUpdateSchema,
   tableLayoutUpdateSchema,
   type SessionUser,
   type TableLayoutUpdateDto,
+  type TableStatusUpdateDto,
 } from '@nodedr-restaurant/types';
 import { z } from 'zod';
 import { Auth } from '../../common/decorators/auth.decorator';
@@ -301,11 +303,12 @@ export class TablesController {
 
   @Auth('tables.view', 'orders.edit')
   @Patch(':id/status')
+  @UsePipes(new ZodValidationPipe(tableStatusUpdateSchema))
   async updateStatus(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
-    @Body() body: { status: never; assignedWaiterId?: string },
+    @Body() body: TableStatusUpdateDto,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.tablesService.updateTableStatus(

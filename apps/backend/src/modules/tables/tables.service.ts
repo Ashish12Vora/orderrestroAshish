@@ -359,9 +359,22 @@ export class TablesService {
     branchId: string,
     id: string,
     status: TableStatusDto,
-    assignedWaiterId?: string,
+    assignedWaiterId?: string | null,
   ) {
     await this.assertTableInBranch(branchId, id);
+    // The waiter is shown (with their name) on this branch's floor view, so it
+    // must be someone who actually works here -- never a user id from another
+    // restaurant. null clears it.
+    if (assignedWaiterId) {
+      const staff = await this.prisma.userBranch.findFirst({
+        where: { userId: assignedWaiterId, branchId },
+        select: { userId: true },
+      });
+      if (!staff)
+        throw new BadRequestException(
+          'That staff member does not work at this branch',
+        );
+    }
     // A table with an unpaid bill cannot be marked free/reserved/cleaning by
     // hand - that is how a live order ended up hidden behind an "Available"
     // tile. Pay or cancel the bill first (both release the table themselves).
@@ -391,7 +404,8 @@ export class TablesService {
       data: {
         status,
         statusSince: new Date(),
-        ...(assignedWaiterId ? { assignedWaiterId } : {}),
+        // undefined leaves it alone; null clears it.
+        ...(assignedWaiterId !== undefined ? { assignedWaiterId } : {}),
       },
     });
     this.realtime.emitToBranch(branchId, 'table.updated', table);
