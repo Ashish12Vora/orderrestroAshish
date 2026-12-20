@@ -1,68 +1,51 @@
-# EU/Germany/Greece compliance notes
-<!-- qms: id=QMS-16 version=1.1 stand=2026-12-20 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
+# India compliance notes
+<!-- qms: id=QMS-16 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
-Last updated 20 December 2026. Replaces the former India-specific compliance notes, which are retained as `COMPLIANCE-INDIA-RETIRED.md` (same structure, different jurisdiction).
+Last updated 15 August 2026. Also published as a live page at `/docs/compliance-india` on any running deployment.
 
 ## This is not legal advice
 
-This document explains how EstiasiPOS is built with reference to EU law (GDPR, EU VAT Directive) and the national fiscalization regimes it ships integrations for — Germany (KassenSichV/TSE via fiskaltrust), Greece (myDATA/AADE via fiskaltrust), Spain (VeriFactu/AEAT). It is not a legal opinion, a certification, or a substitute for review by a qualified lawyer, Steuerberater, or λογιστής. Laws referenced are current as of this document's last-updated date and may have changed since.
+This document explains how EstiasiPOS is built with reference to Indian law, so a restaurant operator deploying it can have an informed conversation with their own advisor — it is not a legal opinion, a certification, or a substitute for review by a qualified lawyer or chartered accountant. Laws referenced here (the DPDP Act 2023, IT Rules, CGST Rules, and CCPA guidelines) are current as of this document's last-updated date and may have changed since.
 
-## Roles under the GDPR
+## Who is the "data fiduciary"?
 
-EstiasiPOS is self-hosted software, not a cloud service operated by the upstream vendor. When a restaurant deploys it on its own server, **that restaurant is the Controller** (Art. 4 Nr. 7 DSGVO) for customer and staff personal data it collects through the app. EstiasiPOS itself is not a processor in a self-hosted deployment — it receives, stores, and processes nothing on its own infrastructure.
+EstiasiPOS is self-hosted software, not a cloud service the upstream vendor operates on your behalf. When a restaurant deploys EstiasiPOS on its own server, **that restaurant is the Data Fiduciary** under the Digital Personal Data Protection Act, 2023 (DPDP Act) for the customer and staff personal data it collects through the app — the same way a restaurant using a paper register or a locally-run spreadsheet would be. EstiasiPOS (as a self-hosted product) does not receive, store, or process that data on its own infrastructure in a self-hosted deployment.
 
-Third-party services the *operator* connects are the operator's processors/subprocessors to contract for under **Art. 28 DSGVO**: fiskaltrust (fiscalization), payment gateways, email delivery, hosting provider. The software stores the credentials for these; the data-processing agreements are the operator's job.
+This has a practical upside: because the entire stack (Postgres, API, and web app) runs on hardware the restaurant controls, data residency and cross-border transfer questions under the DPDP Act are largely avoided by construction — the data simply never leaves the deploying operator's own server unless they choose to move it.
 
-Because the entire stack (Postgres, API, web app) runs on hardware the restaurant controls, **Art. 44–49 (third-country transfers) are avoided by construction** — data leaves the operator's server only into services they have chosen.
+## DPDP Act, 2023 — what the software supports
 
-## GDPR core principles — what the software supports
+The DPDP Act gives individuals ("Data Principals") rights to access, correct, and erase their personal data, and requires Data Fiduciaries to collect only what's needed for a stated purpose, retain it no longer than necessary, and provide a grievance-redressal channel. EstiasiPOS's data model and controls that a deploying restaurant can use to meet these:
 
-**Art. 5(1)(b), 5(1)(c) — purpose limitation / minimisation.** Only the data fields actually used by POS/CRM/loyalty features are collected; no speculative profile fields. Customer records (name, phone, order/visit history, loyalty points) are used for order fulfilment and loyalty, not silently repurposed.
+- Customer records (name, phone, order/visit history, loyalty points) are editable and deletable by any staff member with the `customers.manage` permission — supporting correction and erasure requests.
+- Only the data fields actually used by POS/CRM/loyalty features are collected — no speculative profile fields.
+- Role-based access control restricts who on staff can view customer contact details and order history, supporting a purpose-limitation and least-privilege posture.
+- Every table/order/session is scoped to the restaurant that created it — verified during a security audit that one restaurant's staff cannot query another restaurant's customer data, relevant if you run EstiasiPOS for multiple outlets on shared infrastructure.
 
-**Art. 5(1)(f), 25 — integrity, confidentiality, data protection by design.** Verified in a security audit (see `docs/audit-2026-11`, `docs/BSI-BUGHUNT-2026-12-17/19`):
+What EstiasiPOS does *not* provide out of the box: a built-in consent-capture flow, an automated data-retention/deletion schedule, or a hosted grievance-officer contact form — these are organizational obligations the deploying restaurant (as Data Fiduciary) needs to put in place itself (e.g. a printed/posted privacy notice, a designated grievance contact, and a manual or scripted retention policy for old customer records).
+
+## IT Act, 2000 & reasonable security practices
+
+The IT (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules, 2011 expect a body corporate handling sensitive personal data (which includes financial information and, in a POS context, payment details) to implement documented, reasonable security controls. What's implemented here, verified in a security audit rather than just claimed:
+
 - Passwords hashed with bcrypt (cost factor 12), never stored or logged in plaintext.
-- Session cookies are `httpOnly`, `SameSite=lax` (`apps/backend/src/auth/auth.controller.ts`); JWT sessions re-verified against live user/active status on every request.
-- Rate limiting on auth endpoints (`@nestjs/throttler`).
-- Role-based authorization and strict tenant/branch isolation enforced server-side (e.g. `BranchAccessService`, `@Auth('customers.manage')` guards on every customer endpoint) — the frontend is never an authorization boundary.
-- All money calculations computed server-side with race-safe checkout/refund handling.
-- Uploaded files validated by actual file-signature bytes, stored under randomised non-executable names.
-- No hardcoded secrets; backend refuses placeholder/short JWT secrets.
-- Audit trail via `AuditService` for fiscal and destructive actions (see `mydata.service.ts` double-audits of cancellations).
+- Session cookies are httpOnly and SameSite-restricted; JWT sessions verified against a live user/active-status check on every request, not just at login.
+- Rate limiting on authentication endpoints to resist credential-stuffing/brute-force attempts.
+- Strict tenant isolation and role-based authorization enforced server-side on every request — the frontend is never trusted as an authorization boundary.
+- All money calculations (prices, tax, discounts, totals) are computed server-side, never trusted from client input, with race-condition-safe checkout and refund handling.
+- Uploaded files are validated against their actual file-signature bytes, not just a client-declared filename or MIME type, and stored under randomized, non-executable filenames.
+- No hardcoded secrets in source; the backend refuses to start with a placeholder or short JWT signing secret.
 
-**Art. 5(1)(e) — storage limitation.** *Not automated.* There is no built-in retention/deletion schedule for old customer records. This is an organisational obligation for the operator (scripted or manual retention policy).
+Transport encryption (HTTPS/TLS) for any deployment reachable beyond a trusted LAN is the deploying operator's responsibility — typically via a reverse proxy (Caddy, nginx, or a tunnel provider) in front of the app. A LAN-only deployment behind a restaurant's own router is not directly exposed to the public internet by default.
 
-## Betroffenenrechte (data subject rights) — what the software supports
+## GST invoicing (CGST Rules, Rule 46)
 
-- **Art. 16 (rectification):** customer records editable by staff with `customers.manage`.
-- **Art. 17 (erasure):** customer records are hard-deleted, including cleanup of referencing rows (`customers.service.ts` uses a transaction that deletes addresses and nulls/detaches order references before `customer.delete`).
-- **Art. 15/20 (access/portability):** *gap.* There is no self-service export endpoint producing a machine-readable copy of one person's data. An operator can fulfil a request manually today; a structured export is a sensible feature request.
-- **Staff data:** staff accounts with order/purchase/inventory history cannot be hard-deleted — they are disabled (`isActive: false`) instead. This is defensible (commercial/tax retention duties typically override erasure here); the response body tells the requester why.
-- **Art. 12 transparency:** no built-in privacy notice or consent flow. *Gap:* consent capture (e.g. for loyalty marketing under Art. 6(1)(a)/ePrivacy) is an organisational obligation; a printed/posted privacy notice with a contact Point is recommended for every deployment.
+Receipts generated by EstiasiPOS display the branch's GSTIN (when configured in Settings), an itemized CGST/SGST breakup, and a per-order invoice/order number. Whether your specific invoice numbering and layout fully satisfies Rule 46 of the CGST Rules, 2017 for your registration and turnover bracket (e.g. sequential numbering per financial year, HSN/SAC code requirements at your turnover level) is something to confirm with your chartered accountant before relying on EstiasiPOS receipts as your sole tax-invoice record — this software generates a receipt in the right shape, it does not itself certify GST compliance for your specific registration.
 
-## Fiscal / tax law per member state
+## Honest UI, on purpose (CCPA dark-patterns guidelines, 2023)
 
-| Aspect | Germany | Greece | Spain |
-|---|---|---|---|
-| Fiscalization | KassenSichV + TSE | myDATA / AADE | VeriFactu / AEAT |
-| Signaturing | Local middleware (fiskaltrust BYODC) | Cloud (fiskaltrust CloudCloudbox SaaS) | AEAT REST API |
-| Receipt proofs | TSE signature + QR | MARK + UID + QR + AuthCode on the bon | QR-URL + AEAT signature |
-| Cancellation | DSFinV-K export | `CancelInvoice` via invoiceMark | Storno per VeriFactu |
-| Env config | `FISKALTRUST_*` | `MYDATA_*` | `VERIFACTU_*` |
-
-Greek specifics verified in code (`packages/types/src/tax.ts`, `packages/types/src/orders.ts`, `apps/backend/src/modules/mydata/`): only valid Greek VAT rates are accepted (myDATA rejects others), charge items are mapped to myDATA charge types, card/IRIS payments map to myDATA payment types 7/8, and TSE-locked POS payments cannot be issued as card/IRIS. Submissions are queued as `PENDING` and retried by a 5-minute cron; cancellations are audited twice.
-
-Whether invoices fully satisfy **Art. 226/227a Directive 2006/112/EC** (sequential numbering, VAT ID on invoices, country-specific fields such as HSN/Pa. numbers) and each national rule set for *your* registration and turnover bracket is to be confirmed with your tax advisor — this software generates receipts in the right shape, it does not certify fiscal compliance for a specific registration.
-
-## Kassen-/Hardware-Kontext
-
-- **Germany:** a TSE (Stick or Cloud-TSE from fiskaltrust) is required hardware for the KassenSichV; the DSFinV-K export obligation sits on the operator.
-- **Greece/Spain:** no mandatory local fiscal hardware in this design — signing happens in the cloud/AADE/AEAT path. Physical network isolation (LAN-only deployment) is the default posture; HTTPS/TLS via reverse proxy for anything internet-reachable is the operator's responsibility.
-- KDS/kiosk/NFC hardware follows the separate guides (`docs/KIOSK-AND-KDS.md`, `docs/NFC_SECURITY_ARCHITECTURE.md`); NFC key provisioning is documented and audited.
-
-## Honest UI, on purpose
-
-As in the former India notes: no dark-pattern counters; the download counter is a real server-side count starting from zero. Under the EU **Digital Services Act** advertising/UX practice and the upcoming EU rules on manipulative design patterns, keep it that way.
+The Central Consumer Protection Authority's 2023 guidelines on misleading advertisements and dark patterns explicitly name fabricated urgency, fake activity counters, and false social proof as prohibited practices. The marketing site's download counter is a real, server-side count of actual link click-throughs, starting from zero — never pre-seeded with an invented number (see `apps/backend/src/modules/downloads`). If you build on this codebase, we'd ask you to keep that practice rather than quietly seed it later.
 
 ## Questions
 
-For architecture or security posture questions, [open an issue on GitHub](https://github.com/chrisadm-code/estiasipos/issues). For your own restaurant's obligations as a Controller, fiskaltrust/myDATA/VeriFactu operator, or VAT-registered business, consult a qualified lawyer, Steuerberater, or λογιστής — this document cannot answer those for your specific situation.
+For questions about this software's architecture or security posture, [open an issue on GitHub](https://github.com/chrisadm-code/estiasipos/issues). For questions about your own restaurant's legal obligations as a Data Fiduciary or GST-registered business, please consult a qualified lawyer or chartered accountant — this document cannot answer those for your specific situation.
