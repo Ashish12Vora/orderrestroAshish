@@ -95,15 +95,29 @@ export async function saveSnap(snap) {
  * has. Keeps the ids of add-ons that were already there, so open orders still match.
  */
 export function parseAddOns(text, old = [], locale = globalThis.navigator?.language) {
-  const format = new Intl.NumberFormat(locale, { numberingSystem: 'latn', useGrouping: false });
-  const decimal = format.formatToParts(1.5).find((p) => p.type === 'decimal').value;
+  const format = new Intl.NumberFormat(locale, { numberingSystem: 'latn' });
+  const decimal = format.formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
+  const group = format.formatToParts(1234.5).find((p) => p.type === 'group')?.value ?? ',';
+  // "1.234,56" (pt-BR) or "1,234.56" (en-US): decide from the LAST separator and the
+  // locale -- a trailing group of exactly 3 digits in the locale's group separator is
+  // grouping; anything else is the decimal part. A plain Number() would read the
+  // first separator as the decimal point and silently truncate the price.
+  const parsePrice = (rawPrice) => {
+    const s = rawPrice.replace(/[^\d.,٫-]/g, '');
+    const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','), s.lastIndexOf('٫'));
+    if (last < 0) return Number(s);
+    const sep = s[last];
+    const tail = s.slice(last + 1);
+    if (sep !== decimal && sep === group && /^\d{3}$/.test(tail)) return Number(s.split(sep).join(''));
+    return Number(`${s.slice(0, last).replace(/[.,٫]/g, '')}.${tail}`);
+  };
   const choices = [];
   for (const raw of String(text || '').split(/\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(/^(.*?)(?:\s*[=:]\s*(?:₹|rs\.?)?\s*(-?\d+(?:[.,٫]\d+)?))?$/i);
+    const m = line.match(/^(.*?)(?:\s*[=:]\s*(?:₹|rs\.?)?\s*(-?\d[\d.,٫]*))?$/i);
     const name = (m[1] || '').trim().slice(0, 60);
-    const price = m[2] != null ? Number(m[2].replace(decimal, '.')) : 0;
+    const price = m[2] != null ? parsePrice(m[2]) : 0;
     if (!name) continue;
     if (!Number.isFinite(price) || price < 0) throw new Error(`Add-on "${name}" needs a price of 0 or more.`);
     if (choices.some((c) => c.name.toLowerCase() === name.toLowerCase())) continue;

@@ -115,3 +115,12 @@ test('a dish that cannot be sold from the phone cannot be chosen', () => {
   assert.equal(r.errorCode, 'unavailable');
   assert.match(r.error, /cannot be sold/);
 });
+
+test('a price with a thousands separator parses by locale and survives the edit round-trip', () => {
+  const pt = parseAddOns('Cheese = 1.234,56\nIce = 2', [], 'pt-BR');
+  assert.deepEqual(pt.map(({ name, price }) => [name, price]), [['Cheese', 1234.56], ['Ice', 2]]);
+  const en = parseAddOns('Cheese = 1,234.56', [], 'en-US');
+  assert.equal(en[0].price, 1234.56);
+  const item = { options: [{ choices: [{ name: 'Cheese', price: 1234.56 }] }] };
+  assert.equal(parseAddOns(addOnsText(item, 'pt-BR'), [], 'pt-BR')[0].price, 1234.56);
+});
