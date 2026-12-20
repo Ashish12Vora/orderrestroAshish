@@ -9,6 +9,13 @@ export const tableStatusSchema = z.enum([
 ]);
 export type TableStatusDto = z.infer<typeof tableStatusSchema>;
 
+// Body of PATCH /tables/:id/status. `assignedWaiterId: null` clears the waiter.
+export const tableStatusUpdateSchema = z.object({
+  status: tableStatusSchema,
+  assignedWaiterId: z.string().min(1).nullable().optional(),
+});
+export type TableStatusUpdateDto = z.infer<typeof tableStatusUpdateSchema>;
+
 export const floorSchema = z.object({
   name: z.string().min(1),
   sortOrder: z.number().int().default(0),
