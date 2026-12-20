@@ -59,8 +59,10 @@ Safety rules built in:
   to the audit log under the key's owner (ids only, never the arguments).
 - **Rate limited** per IP at 240 requests a minute.
 
-Still deliberately not available to any MCP key, whatever the role: user and
-role management, API-key management, backup restore and permanent deletion of
+A key whose owner holds `users.manage` can add a staff member, within the same
+privilege ceiling as the Staff screen. Still deliberately not available to any
+MCP key, whatever the role: editing or deleting roles and existing staff
+accounts, API-key management, backup restore and permanent deletion of
 order history. Those can lock people out or wipe data, so they stay in the app.
 
 | Tool | Required permission | What it does |
@@ -100,6 +102,10 @@ order history. Those can lock people out or wipe data, so they stay in the app.
 | `clock_in` / `clock_out` | — (any staff) | Clock the calling staff member in at a location / out of their open shift |
 | `create_menu_category` / `update_menu_category` / `delete_menu_category` | `menu.manage` | Manage menu categories |
 | `create_menu_item` / `update_menu_item` / `delete_menu_item` | `menu.manage` | Manage menu items (price, image, availability, etc.) |
+| `create_staff_member` | `users.manage` | Add a staff member (name, email, role, PIN). Never above the caller's own access, never an owner |
+| `create_menu_item_with_recipe` | `menu.manage` + `inventory.manage` | Create or update a dish and link its recipe ingredients, with automatic stock deduction |
+| `clean_menu_and_create_stock` | `menu.manage` + `inventory.manage` | Move accidental raw-ingredient items off the sales menu into the stockroom |
+| `assign_storage_areas` | `inventory.manage` | Allocate unassigned ingredients to Dry Store, Walk-in Fridge or Freezer by food-safety rules |
 | `create_floor` / `update_floor` | `tables.manage` | Manage floors/sections |
 | `create_tables_bulk` / `update_table` / `update_table_status` / `delete_table` | `tables.manage` | Manage individual tables |
 
@@ -517,6 +523,17 @@ function verify(secret, rawBody, header) {
   return crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(p.v1));
 }
 ```
+
+## Orders from delivery platforms (inbound webhook)
+
+Zomato, Swiggy and aggregators (UrbanPiper, Petpooja, Dotpe) send orders *to*
+OrderRestro through a signed endpoint per restaurant and provider,
+`POST /api/v1/integration-hub/webhook/<restaurantId>/<provider>`, with
+`X-OrderRestro-Timestamp` and `X-OrderRestro-Signature: sha256=<hmac>` headers
+(different from the outbound webhook headers above). The URL and secret are in
+**Settings > Integrations > Food Delivery Platforms**. Full contract, events and
+guarantees: [INTEGRATIONS.md](INTEGRATIONS.md). If you publish it through a
+tunnel, expose only that path and return 404 for everything else.
 
 ## Email
 
