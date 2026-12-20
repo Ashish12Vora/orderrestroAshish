@@ -20,13 +20,16 @@ describe('viva adapter skeleton', () => {
       const qs = new URLSearchParams(
         link.slice('vivapayclient://pay/v1?'.length),
       );
-      expect(qs.get('merchantid')).toBe('m-1');
-      expect(qs.get('appid')).toBe('app-1');
+      // Canonical parameter names per the Viva Sale request doc:
+      // appId, action=sale, amount, clientTransactionId, callback, ISV_merchantId.
+      expect(qs.get('appId')).toBe('app-1');
+      expect(qs.get('action')).toBe('sale');
+      expect(qs.get('ISV_merchantId')).toBe('m-1');
       expect(qs.get('amount')).toBe('1250'); // minor units, e.g. 12.50 EUR
       expect(qs.get('clientTitle')).toBe('EstiasiPOS');
       expect(qs.get('customerTrns')).toBe('Tisch 4');
-      expect(qs.get('clientTrxRef')).toBe('order-42');
-      expect(qs.get('showTransaction')).toBe('true');
+      expect(qs.get('clientTransactionId')).toBe('order-42');
+      expect(qs.get('callback')).toBe('estiasipos://viva-result');
     });
 
     it('omits customerTrns when not given', () => {
@@ -91,9 +94,10 @@ describe('viva adapter skeleton', () => {
       expect(r.checkoutUrl).toBeNull();
       expect(r.providerRef).toBe('gp_1');
       expect(r.deepLink).toContain('vivapayclient://pay/v1');
-      expect(r.deepLink).toContain('merchantid=1234567890');
+      expect(r.deepLink).toContain('action=sale');
+      expect(r.deepLink).toContain('ISV_merchantId=1234567890');
       expect(r.deepLink).toContain('amount=1250');
-      expect(r.deepLink).toContain('clientTrxRef=gp_1');
+      expect(r.deepLink).toContain('clientTransactionId=gp_1');
     });
 
     it('rejects createPayment without a merchantId', async () => {
