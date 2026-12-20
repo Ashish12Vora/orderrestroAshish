@@ -116,24 +116,30 @@ jobs:
           (cd "$RUNNER_TEMP/csp-pw" && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1.49.1 >/dev/null)
           cp -R apps/web/public apps/web/.next/standalone/apps/web/public
           cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
-          PORT=3055 HOSTNAME=127.0.0.1 node apps/web/.next/standalone/apps/web/server.js > "$RUNNER_TEMP/csp-server.log" 2>&1 &
-          web_pid=$!
-          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:3055/login >/dev/null; then break; fi
-            sleep 1
-          done
-          curl --fail --silent http://127.0.0.1:3055/login >/dev/null || { cat "$RUNNER_TEMP/csp-server.log"; exit 1; }
           export NODE_PATH="$RUNNER_TEMP/csp-pw/node_modules" CHROME="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
-          STAFF_URL=http://127.0.0.1:3055 SHOTS="$RUNNER_TEMP/csp-shots" node apps/web/e2e/csp-nonce.mjs
+          # Run the same browser checks twice: with the default enforced policy, and with
+          # CSP_REPORT_ONLY=true (the documented way back), which must keep working.
+          for mode in enforce report-only; do
+            if [ "$mode" = report-only ]; then export CSP_REPORT_ONLY=true; unset CSP_EXPECT; else unset CSP_REPORT_ONLY; export CSP_EXPECT=enforce; fi
+            PORT=3055 HOSTNAME=127.0.0.1 node apps/web/.next/standalone/apps/web/server.js > "$RUNNER_TEMP/csp-server-$mode.log" 2>&1 &
+            web_pid=$!
+            for attempt in $(seq 1 60); do
+              if curl --fail --silent http://127.0.0.1:3055/login >/dev/null; then break; fi
+              sleep 1
+            done
+            curl --fail --silent http://127.0.0.1:3055/login >/dev/null || { cat "$RUNNER_TEMP/csp-server-$mode.log"; kill "$web_pid" 2>/dev/null; exit 1; }
+            STAFF_URL=http://127.0.0.1:3055 SHOTS="$RUNNER_TEMP/csp-shots-$mode" node apps/web/e2e/csp-nonce.mjs || { kill "$web_pid" 2>/dev/null; exit 1; }
+            kill "$web_pid" 2>/dev/null || true
+            wait "$web_pid" 2>/dev/null || true
+          done
       - name: CSP browser evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: csp-browser-evidence
           path: |
-            ${{ runner.temp }}/csp-server.log
-            ${{ runner.temp }}/csp-shots
+            ${{ runner.temp }}/csp-server-*.log
+            ${{ runner.temp }}/csp-shots-*
           if-no-files-found: ignore
       - name: Save Next.js build cache (master only)
         if: github.ref == 'refs/heads/master' && steps.next-cache.outputs.cache-hit != 'true'

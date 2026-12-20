@@ -31,17 +31,27 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
-  // Report-Only on the response: violations are reported, not enforced.
-  response.headers.set("Content-Security-Policy-Report-Only", csp);
-  // Opt-in embedding: only when the operator lists sites in EMBED_ALLOWED_ORIGINS does the public
-  // table-ordering page get an enforced policy, and then only frame-ancestors plus the same nonce'd
-  // script-src the app already runs under. (Next derives the page's script nonce from a response CSP
-  // header, so any enforced header must carry the nonce; none is sent by default.)
+  // Opt-in embedding: only when the operator lists sites in EMBED_ALLOWED_ORIGINS may the public
+  // table-ordering page be framed, so only there does frame-ancestors list them.
   const embedOrigins = parseEmbedOrigins(process.env.EMBED_ALLOWED_ORIGINS);
-  if (embedOrigins.length > 0 && request.nextUrl.pathname.startsWith("/order/")) {
+  const embedding = embedOrigins.length > 0 && request.nextUrl.pathname.startsWith("/order/");
+  // The policy is enforced by default. CSP_REPORT_ONLY=true is the one-line way back to observing
+  // violations without blocking (see docs/WEB-CSP.md); the nonce and /csp-report collection stay on.
+  const reportOnly = process.env.CSP_REPORT_ONLY === "true";
+  if (reportOnly) {
+    response.headers.set("Content-Security-Policy-Report-Only", csp);
+    // Even in report-only mode the embeddable page needs an enforced frame-ancestors plus the same
+    // nonce'd script-src (Next derives the page's script nonce from a response CSP header).
+    if (embedding) {
+      response.headers.set(
+        "Content-Security-Policy",
+        `${frameAncestors(embedOrigins)}; ${scriptSrc(nonce, process.env.NODE_ENV !== "production")}`,
+      );
+    }
+  } else {
     response.headers.set(
       "Content-Security-Policy",
-      `${frameAncestors(embedOrigins)}; ${scriptSrc(nonce, process.env.NODE_ENV !== "production")}`,
+      embedding ? buildCsp({ nonce, development: process.env.NODE_ENV !== "production", socketUrl: process.env.NEXT_PUBLIC_WS_URL, embedOrigins }) : csp,
     );
   }
   // A cached HTML document would reuse a nonce or mismatch a fresh header.

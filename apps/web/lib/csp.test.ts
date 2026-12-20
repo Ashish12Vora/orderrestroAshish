@@ -33,3 +33,10 @@ test("development permits Next debugging eval without weakening the production p
   assert.match(buildCsp({ nonce, development: true }), /'unsafe-eval'/);
   assert.doesNotMatch(buildCsp({ nonce }), /'unsafe-eval'/);
 });
+
+test("embedding origins widen only frame-ancestors, nothing else", () => {
+  const base = buildCsp({ nonce });
+  const embedded = buildCsp({ nonce, embedOrigins: ["https://shop.example", "http://192.168.1.5:8080"] });
+  assert.match(embedded, /frame-ancestors 'self' https:\/\/shop.example http:\/\/192.168.1.5:8080;/);
+  assert.equal(embedded.replace(/frame-ancestors[^;]*/, ""), base.replace(/frame-ancestors[^;]*/, ""));
+});
