@@ -95,8 +95,15 @@ export function VivaTerminalPayment({
         onSuccess: (r) => {
           setPay(r);
           // Not persisted server-side; this create response is its only carrier.
-          setDeepLink(r.deepLink ?? null);
+          const link = r.deepLink ?? null;
+          setDeepLink(link);
           startPolling(r.id);
+          // Hand the sale straight to the Viva Terminal app within the same
+          // user-gesture context — mobile browsers only honor custom scheme
+          // navigation triggered by a tap, never from a later timer/poll.
+          if (link) {
+            window.location.href = link;
+          }
         },
         onError: (e) =>
           setError(e instanceof ApiError ? e.message : t("pos.online.createError")),
