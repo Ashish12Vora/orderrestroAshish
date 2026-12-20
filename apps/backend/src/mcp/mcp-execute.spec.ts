@@ -58,4 +58,64 @@ describe('shared MCP execution authorization', () => {
   it('rejects unknown or partially matching tool names', async () => {
     expect((await builder.execute(actor, 'dashboard')).isError).toBe(true);
   });
+
+  // A tool that writes two domains must require both permissions: an explicit
+  // inventory.manage denial must not be bypassed through a menu.manage grant.
+  describe('multi-permission tools', () => {
+    const tx = {
+      menuItem: {
+        findMany: () => Promise.resolve([]),
+        updateMany: () => Promise.resolve({}),
+      },
+      ingredient: {
+        findFirst: () => Promise.resolve(null),
+        create: () => Promise.resolve({}),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const makeBuilder = () =>
+      new McpToolsBuilder(
+        prisma as never,
+        access as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+    const withPerms = (permissions: string[]) =>
+      ({ restaurantId: 'restaurant-1', permissions }) as unknown as SessionUser;
+
+    it('refuses a stock-creating menu tool without inventory.manage', async () => {
+      const result = await makeBuilder().execute(
+        withPerms(['menu.manage']),
+        'clean_menu_and_create_stock',
+        { branchId: 'b1', itemNames: ['Salt'] },
+      );
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('inventory.manage');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('runs it when both menu.manage and inventory.manage are held', async () => {
+      const result = await makeBuilder().execute(
+        withPerms(['menu.manage', 'inventory.manage']),
+        'clean_menu_and_create_stock',
+        { branchId: 'b1', itemNames: ['Salt'] },
+      );
+      expect(result.isError).toBeUndefined();
+      expect(prisma.$transaction).toHaveBeenCalled();
+    });
+  });
 });

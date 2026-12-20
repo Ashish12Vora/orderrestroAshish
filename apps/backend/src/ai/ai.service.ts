@@ -538,14 +538,22 @@ export class AiService {
       }
 
       // 3. Permission enforcement check for the calling user
+      // A tool may require several permissions (e.g. it writes both the menu
+      // and the stock room); every one of them must be held.
+      const neededPermission = matchedTool.requiredPermission
+        ? Array.isArray(matchedTool.requiredPermission)
+          ? matchedTool.requiredPermission
+          : [matchedTool.requiredPermission]
+        : [];
       if (
-        matchedTool.requiredPermission &&
-        !permissionSatisfied(user?.permissions, matchedTool.requiredPermission)
+        neededPermission.some(
+          (key) => !permissionSatisfied(user?.permissions, key),
+        )
       ) {
         return {
           success: false,
           branchId: targetBranchId,
-          message: `Permission Denied: Your account role does not have permission "${matchedTool.requiredPermission}" required to execute "${matchedTool.name}".`,
+          message: `Permission Denied: Your account role does not have permission "${neededPermission.join(', ')}" required to execute "${matchedTool.name}".`,
         };
       }
       const stepParams = {

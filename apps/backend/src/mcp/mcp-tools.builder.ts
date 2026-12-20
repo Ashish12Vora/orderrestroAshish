@@ -244,8 +244,19 @@ export interface ToolDef {
     required?: string[];
   };
   readOnly: boolean;
-  requiredPermission?: string;
+  /** One key, or every key in the list is required (a tool that writes two domains). */
+  requiredPermission?: string | string[];
   handler: (args: Args) => Promise<CallToolResult>;
+}
+
+/** True when the actor holds every permission the tool requires. */
+function toolAllowed(
+  actor: SessionUser,
+  required: string | string[] | undefined,
+): boolean {
+  if (!required) return true;
+  const keys = Array.isArray(required) ? required : [required];
+  return keys.every((key) => permissionSatisfied(actor.permissions, key));
 }
 
 // The model proposes unit names; only real enum values may reach the database (anything else becomes PIECE).
@@ -317,11 +328,7 @@ export class McpToolsBuilder {
       // permissions, but listing them to an AI client leaks the internal
       // tool catalog and invites calls that can only end in an error.
       tools: tools
-        .filter(
-          (t) =>
-            !t.requiredPermission ||
-            permissionSatisfied(actor.permissions, t.requiredPermission),
-        )
+        .filter((t) => toolAllowed(actor, t.requiredPermission))
         .map((t) => ({
           name: t.name,
           title: t.title,
@@ -360,13 +367,11 @@ export class McpToolsBuilder {
   ): Promise<CallToolResult> {
     const tool = tools.find((t) => t.name === name);
     if (!tool) return errorResult(new Error(`Unknown tool "${name}"`));
-    if (
-      tool.requiredPermission &&
-      !permissionSatisfied(actor.permissions, tool.requiredPermission)
-    ) {
-      return errorResult(
-        new Error(`Missing permission: ${tool.requiredPermission}`),
-      );
+    if (!toolAllowed(actor, tool.requiredPermission)) {
+      const keys = Array.isArray(tool.requiredPermission)
+        ? tool.requiredPermission
+        : [tool.requiredPermission];
+      return errorResult(new Error(`Missing permission: ${keys.join(', ')}`));
     }
     try {
       return await tool.handler(new Args(args));
@@ -1871,7 +1876,8 @@ export class McpToolsBuilder {
           required: ['branchId'],
         },
         readOnly: false,
-        requiredPermission: 'menu.manage',
+        // Writes BOTH domains: archives menu items and creates stock-room ingredients.
+        requiredPermission: ['menu.manage', 'inventory.manage'],
         handler: async (args) => {
           const branchId = args.string('branchId');
           await this.assertBranch(actor, branchId);
@@ -1954,7 +1960,8 @@ export class McpToolsBuilder {
           required: ['branchId', 'name'],
         },
         readOnly: false,
-        requiredPermission: 'menu.manage',
+        // Creates a menu item AND stock-room ingredients for its recipe.
+        requiredPermission: ['menu.manage', 'inventory.manage'],
         handler: async (args) => {
           const branchId = args.string('branchId');
           await this.assertBranch(actor, branchId);
