@@ -1,5 +1,5 @@
 // Amounts sent to gateways are integers in the currency's smallest unit
-// (Stripe, Razorpay) or a 2-decimal figure derived from those integers
+// (Stripe) or a 2-decimal figure derived from those integers
 // (Cashfree). Floats never reach a provider.
 
 const ZERO_DECIMAL = new Set([

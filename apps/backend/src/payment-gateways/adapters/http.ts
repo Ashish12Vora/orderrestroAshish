@@ -52,7 +52,6 @@ interface ProviderErrorShape {
 function providerMessage(json: unknown): string | null {
   const j = (json ?? {}) as ProviderErrorShape;
   const m =
-    j.error?.description ?? // Razorpay
     j.error?.message ?? // Stripe
     j.message; // Cashfree
   return typeof m === 'string' ? m.slice(0, 200) : null;

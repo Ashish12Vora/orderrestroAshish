@@ -9,7 +9,7 @@
 // established acquirer/aggregator that serves merchants in that country
 // according to its own documentation or its regulator; (3) breadth of
 // documented developer APIs. The order is NOT a ranking. Vendor documents
-// were read for Razorpay, Stripe and Cashfree (the three with adapters);
+// were read for Stripe and Cashfree (the two with adapters);
 // the others were checked only for country availability from the sources
 // below and have no adapter, so they are listed for reference and are not
 // presented as working integrations.
@@ -28,9 +28,6 @@ export interface CatalogSeed {
 export const RESEARCHED_AT = '2026-11-05';
 
 const S = {
-  razorpay:
-    'https://razorpay.com/docs/api/payments/payment-links/create-standard',
-  razorpayWh: 'https://razorpay.com/docs/webhooks/validate-test/',
   stripeCheckout: 'https://docs.stripe.com/api/checkout/sessions/create',
   stripeWh: 'https://docs.stripe.com/webhooks',
   cashfree:
@@ -54,15 +51,6 @@ const S = {
 const NO_ADAPTER = 'No EstiasiPOS integration yet: listed for reference only.';
 
 export const BUILTIN_CATALOG: CatalogSeed[] = [
-  {
-    key: 'razorpay',
-    name: 'Razorpay',
-    countries: ['IN'],
-    integration: 'Hosted Payment Link',
-    docsUrl: S.razorpay,
-    adapter: 'razorpay',
-    sources: [S.razorpay, S.razorpayWh],
-  },
   {
     key: 'cashfree',
     name: 'Cashfree Payments',

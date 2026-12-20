@@ -5,7 +5,6 @@ import {
   cashfreeIdempotencyKey,
   extractLinkId,
 } from './adapters/cashfree.adapter';
-import { razorpayAdapter } from './adapters/razorpay.adapter';
 import { stripeAdapter } from './adapters/stripe.adapter';
 import { fromMinor, toMinor } from './money';
 import { BUILTIN_CATALOG } from './catalog-data';
@@ -104,42 +103,6 @@ describe('Stripe webhook verification', () => {
   });
 });
 
-describe('Razorpay webhook verification', () => {
-  const secret = 'rzp_whsec';
-  const ctx = { mode: 'TEST' as const, credentials: { webhookSecret: secret } };
-  const body =
-    '{"event":"payment_link.paid","payload":{"payment_link":{"entity":{"id":"plink_1"}}}}';
-  it('verifies the raw body and derives a dedup id from signed bytes', () => {
-    const r = razorpayAdapter.verifyWebhook(
-      ctx,
-      {
-        'x-razorpay-signature': hex(secret, body),
-        'x-razorpay-event-id': 'ev_9', // unsigned header must not control dedup
-      },
-      body,
-    );
-    expect(r).toEqual({
-      eventId: createHash('sha256').update(body).digest('hex'),
-      legacyEventId: 'ev_9',
-      providerRef: 'plink_1',
-    });
-  });
-  it('fails if even whitespace changes', () => {
-    expect(() =>
-      razorpayAdapter.verifyWebhook(
-        ctx,
-        { 'x-razorpay-signature': hex(secret, body) },
-        body.replace(',"payload"', ', "payload"'),
-      ),
-    ).toThrow();
-  });
-  it('checks key mode', () => {
-    const f = razorpayAdapter.fields.find((x) => x.key === 'keyId')!;
-    expect(f.validate!('rzp_live_x', 'TEST')).toMatch(/not a test/);
-    expect(f.validate!('rzp_test_x', 'TEST')).toBeNull();
-  });
-});
-
 describe('Cashfree webhook verification', () => {
   const secret = 'cf_secret';
   const ctx = { mode: 'TEST' as const, credentials: { clientSecret: secret } };
@@ -213,7 +176,7 @@ describe('catalog', () => {
     const forIN = BUILTIN_CATALOG.filter(
       (e) => e.countries.includes('IN') && e.active !== false,
     ).map((e) => e.key);
-    expect(forIN).toEqual(expect.arrayContaining(['razorpay', 'cashfree']));
+    expect(forIN).toEqual(expect.arrayContaining(['cashfree']));
     expect(forIN).not.toContain('redsys');
     expect(forIN).not.toContain('stripe'); // Stripe India was invite-only in the sources checked
   });
@@ -249,39 +212,6 @@ describe('refund requests', () => {
       'refund-gr1',
     );
     expect(r).toEqual({ providerRefundId: 're_1', state: 'DONE' });
-  });
-
-  it('Razorpay: refunds the payment id in paise and reports pending until processed', async () => {
-    const f = ok({ id: 'rfnd_1', status: 'pending' });
-    const r = await razorpayAdapter.refund!(
-      { mode: 'LIVE', credentials: { keyId: 'rzp_live_a', keySecret: 's' } },
-      {
-        providerPaymentId: 'pay_9',
-        amountMinor: 5000,
-        currency: 'INR',
-        reference: 'gr1',
-      },
-    );
-    const [url, init] = f.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.razorpay.com/v1/payments/pay_9/refund');
-    expect(JSON.parse(String(init.body))).toMatchObject({
-      amount: 5000,
-      receipt: 'gr1',
-    });
-    expect(r.state).toBe('PENDING');
-  });
-
-  it('Razorpay: fetches the refund status at /v1/refunds, not /api/v1/refunds', async () => {
-    const f = ok({ id: 'rfnd_1', status: 'processed' });
-    const r = await razorpayAdapter.fetchRefundStatus!(
-      { mode: 'LIVE', credentials: { keyId: 'rzp_live_a', keySecret: 's' } },
-      'rfnd_1',
-    );
-    // Regression: the URL was mistakenly built as /api/v1/refunds, a 404 that
-    // left every refund stuck in PENDING forever.
-    const [url] = f.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.razorpay.com/v1/refunds/rfnd_1');
-    expect(r).toEqual({ providerRefundId: 'rfnd_1', state: 'DONE' });
   });
 
   it('a failed provider refund is a definite rejection', async () => {

@@ -68,7 +68,7 @@ ESTIASIPOS SYSTEM DOMAINS & CAPABILITIES:
     - Network ESC/POS thermal printers, USB receipt printers, Bluetooth mobile printers, kitchen bump bars, cash drawer kickers.
 
 14. PAYMENT GATEWAYS (/settings/payment-gateways):
-    - Online and integrated payment processors: Razorpay, Stripe, Square, UPI QR.
+    - Online and integrated payment processors: Stripe, Square, UPI QR.
 
 15. INTEGRATIONS & APIS (/settings/integrations, /settings/api-keys):
     - External Website Integration API (server-side only with ordr_ext_ scoped keys).
