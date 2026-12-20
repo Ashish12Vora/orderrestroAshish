@@ -1,7 +1,7 @@
 # EU/Germany/Greece compliance notes
 <!-- qms: id=QMS-21 version=1.0 stand=2026-12-20 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
-Last updated 20 December 2026. Companion to `COMPLIANCE-INDIA.md` (DPDP Act, GST, CCPA) — same structure, different jurisdiction. This file is the source text; there is no `/docs/compliance-eu` web page yet (the public docs site still renders the India page only).
+Last updated 20 December 2026. This is the compliance document for this fork: EU law (GDPR, EU VAT Directive) plus the fiscalization regimes the software integrates with — Germany (KassenSichV/TSE via fiskaltrust), Greece (myDATA/AADE via fiskaltrust), Spain (VeriFactu/AEAT). The India-specific notes of the upstream project are not part of this fork. This file is the source text; there is no `/docs/compliance-eu` web page yet.
 
 ## This is not legal advice
 
@@ -61,7 +61,7 @@ Whether invoices fully satisfy **Art. 226/227a Directive 2006/112/EC** (sequenti
 
 ## Honest UI, on purpose
 
-As in `COMPLIANCE-INDIA.md`: no dark-pattern counters; the download counter is a real server-side count starting from zero. Under the EU **Digital Services Act** advertising/UX practice and the upcoming EU rules on manipulative design patterns, keep it that way.
+The download counter is a real, server-side count of actual link click-throughs, starting from zero — never pre-seeded with an invented number. Under the EU **Digital Services Act** advertising/UX practice and the upcoming EU rules on manipulative design patterns, keep it that way.
 
 ## Questions
 

@@ -20,7 +20,6 @@ const columns = [
       { href: downloadHref("github"), labelKey: null, label: "GitHub" },
       { href: "/docs/api", labelKey: "crm.mk.footer.apiMcp" },
       { href: "/docs/accessibility", labelKey: "crm.mk.footer.accessibility" },
-      { href: "/docs/compliance-india", labelKey: "crm.mk.footer.compliance" },
     ],
   },
   {

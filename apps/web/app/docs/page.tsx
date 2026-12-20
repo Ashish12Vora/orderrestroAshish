@@ -5,7 +5,7 @@ import { downloadHref } from "@/lib/downloads";
 
 export const metadata: Metadata = {
   title: "Documentation — EstiasiPOS",
-  description: "API & MCP, accessibility, and India compliance docs for a self-hosted EstiasiPOS instance.",
+  description: "API & MCP and accessibility docs for a self-hosted EstiasiPOS instance.",
 };
 
 const docs = [
@@ -18,11 +18,6 @@ const docs = [
     href: "/docs/accessibility",
     title: "Accessibility",
     description: "How EstiasiPOS is built to work with keyboards, screen readers, and reduced motion.",
-  },
-  {
-    href: "/docs/compliance-india",
-    title: "India compliance",
-    description: "GST, receipts, and data-residency notes for running EstiasiPOS in India.",
   },
 ];
 

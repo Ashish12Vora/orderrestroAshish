@@ -1,6 +1,6 @@
 "use client";
 
-import { FileCheck2, Lock, ScanEye, ServerCog } from "lucide-react";
+import { Lock, ScanEye, ServerCog } from "lucide-react";
 import Link from "next/link";
 import { Reveal, RevealGroup, RevealItem } from "@/components/marketing/reveal";
 import { useI18n } from "@/lib/i18n/context";
@@ -20,11 +20,6 @@ const points = [
     icon: ScanEye,
     titleKey: "crm.mk.security.dataTitle",
     descriptionKey: "crm.mk.security.dataDesc",
-  },
-  {
-    icon: FileCheck2,
-    titleKey: "crm.mk.security.complianceTitle",
-    descriptionKey: "crm.mk.security.complianceDesc",
   },
 ];
 
@@ -67,13 +62,6 @@ export function SecuritySection() {
             className="text-sm font-medium text-primary underline underline-offset-4"
           >
             {t("crm.mk.security.readAccessibility")}
-          </Link>
-          <span className="text-sm text-muted-foreground">·</span>
-          <Link
-            href="/docs/compliance-india"
-            className="text-sm font-medium text-primary underline underline-offset-4"
-          >
-            {t("crm.mk.security.readCompliance")}
           </Link>
         </Reveal>
       </div>
