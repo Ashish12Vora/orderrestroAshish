@@ -45,7 +45,7 @@ if (!SHA || !REPO) {
 const headers = {
   Accept: 'application/vnd.github+json',
   'User-Agent': 'estiasipos-release-gate',
-  ...(GH_TOKEN ? { Authorization: `Bearer ***}` } : {}),
+  ...(GH_TOKEN ? { Authorization: ['Bearer', GH_TOKEN].join(' ') } : {}),
 };
 
 // Conclusions that prove the commit is broken. Anything not listed here
