@@ -1,60 +1,55 @@
-name: nodedr-restaurant-pos
+name: orderrestro
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: nodedr-restaurant-pos-postgres
-    hostname: nodedr-restaurant-pos-postgres
+  orderrestro-web:
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.55.2
+    container_name: orderrestro-web
+    hostname: orderrestro-web
+    restart: unless-stopped
+    ports:
+      - target: 3000
+        published: "1995"
+        protocol: tcp
+    environment:
+      BACKEND_URL: http://orderrestro-backend:4000
+    depends_on:
+      - orderrestro-backend
+    networks:
+      - orderrestro
+    x-casaos:
+      ports:
+        - container: "3000"
+          description:
+            en_US: OrderRestro web interface
+            es_ES: Interfaz web de OrderRestro
+
+  orderrestro-backend:
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.55.2
+    container_name: orderrestro-backend
+    hostname: orderrestro-backend
     restart: unless-stopped
     environment:
-      POSTGRES_USER: nodedr
-      POSTGRES_PASSWORD: "please-change-this-password"
-      POSTGRES_DB: nodedr_restaurant
+      PORT: "4000"
+      JWT_EXPIRES_IN: "12h"
+      UPLOADS_DIR: /data/uploads
+      CORS_ORIGIN: http://localhost:1995
+      COOKIE_SECURE: "false"
+      SETUP_TOKEN: ""
+    # DATABASE_URL (with the generated password) comes from the file that
+    # orderrestro-init writes. JWT_SECRET is not set on purpose: the app creates
+    # a random one on first start and keeps it in /data/state.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        . /run/orderrestro/database.env
+        npx prisma migrate deploy
+        exec node dist/src/main.js
     volumes:
       - type: bind
-        source: /DATA/AppData/$AppID/postgres
-        target: /var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nodedr"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - nodedr-restaurant-pos
-
-  backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.55.2
-    container_name: nodedr-restaurant-pos-backend
-    hostname: nodedr-restaurant-pos-backend
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: "postgresql://nodedr:please-change-this-password@nodedr-restaurant-pos-postgres:5432/nodedr_restaurant"
-      # No JWT_SECRET here on purpose — the app generates a real random one
-      # itself on first boot and persists it to the /data/state volume
-      # below (see apps/backend/src/main.ts's resolveJwtSecret()). A
-      # hardcoded placeholder here would either be a real security hole
-      # (most CasaOS installers never change it) or, since a later backend
-      # update made the app refuse to boot with a known placeholder value,
-      # a broken install out of the box — this way nobody ever has to
-      # touch it and it still works correctly.
-      JWT_EXPIRES_IN: "12h"
-      PORT: "4000"
-      CORS_ORIGIN: "http://localhost:1995"
-      COOKIE_SECURE: "false"
-      UPLOADS_DIR: "/data/uploads"
-      # Spain VERI*FACTU producer identifier (see docs/verifactu.md). Only needed for Spanish installs.
-      VERIFACTU_PRODUCER_ID: ""
-      # Set to a long random key to make this server the sync hub for Windows
-      # PCs (Settings > Server Sync). Empty = sync server off.
-      SYNC_API_KEY: ""
-      # AI assistant (Ask page): paste your own Gemini or OpenAI key. Either
-      # one enables it; empty = the assistant explains it has no key.
-      GEMINI_API_KEY: ""
-      OPENAI_API_KEY: ""
-      # In-app "Update now" button (Settings > Updates) -> the updater below.
-      UPDATER_URL: "http://nodedr-restaurant-pos-updater:8080"
-      UPDATER_TOKEN: "nodedr-restaurant-updater"
-    volumes:
+        source: /DATA/AppData/$AppID/secrets
+        target: /run/orderrestro
+        read_only: true
       - type: bind
         source: /DATA/AppData/$AppID/uploads
         target: /data/uploads
@@ -62,314 +57,190 @@ services:
         source: /DATA/AppData/$AppID/state
         target: /data/state
     depends_on:
-      postgres:
+      orderrestro-init:
+        condition: service_completed_successfully
+      orderrestro-db:
         condition: service_healthy
     networks:
-      - nodedr-restaurant-pos
+      - orderrestro
     x-casaos:
       envs:
-        - container: DATABASE_URL
+        - container: SETUP_TOKEN
           description:
-            en_US: Must match the Postgres password below if you change it. Leave as default unless you know why you're changing it.
+            en_US: Optional. A passphrase of 16 or more characters that you will type on the first-run setup page. Leave empty and the app generates one and prints it in this container's logs.
+            es_ES: Opcional. Una frase de 16 o más caracteres que escribirás en la página de configuración inicial. Si la dejas vacía, la app genera una y la muestra en los registros de este contenedor.
         - container: CORS_ORIGIN
           description:
-            en_US: Origin allowed to call the API (CORS). Leave as the default for local/LAN use — only change for a VPS behind real HTTPS.
-        - container: VERIFACTU_PRODUCER_ID
-          description:
-            en_US: Spain only. The software producer's identifier for VERI*FACTU records (at most 20 characters). Leave empty outside Spain.
+            en_US: The address you open OrderRestro at. The default is fine on your home network; change it only if you put the app behind an HTTPS domain.
+            es_ES: La dirección con la que abres OrderRestro. El valor por defecto sirve en tu red local; cámbialo solo si usas un dominio HTTPS.
         - container: COOKIE_SECURE
           description:
-            en_US: Set to true only when served over real HTTPS. Leave false for plain local/LAN use — a true value on plain HTTP silently breaks login (the session cookie gets dropped by the browser).
+            en_US: Set to true only when you open the app over HTTPS. On plain http it must stay false, otherwise sign-in silently fails.
+            es_ES: Pon true solo si abres la app por HTTPS. Con http simple debe quedar en false; si no, el inicio de sesión falla sin aviso.
       volumes:
         - container: /data/uploads
           description:
-            en_US: Uploaded images (menu items, staff avatars, etc.) — back this up.
+            en_US: Uploaded images such as dish photos and staff avatars
+            es_ES: Imágenes subidas, como fotos de platos y avatares del personal
         - container: /data/state
           description:
-            en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
+            en_US: Generated login key and first-run setup token. Created on first start; leave it alone.
+            es_ES: Clave de inicio de sesión generada y token de configuración inicial. Se crea en el primer arranque; no la modifiques.
 
-  web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.55.2
-    container_name: nodedr-restaurant-pos-web
-    hostname: nodedr-restaurant-pos-web
-    restart: unless-stopped
-    ports:
-      - target: 3000
-        published: "1995"
-        protocol: tcp
-    depends_on:
-      - backend
-    networks:
-      - nodedr-restaurant-pos
-    x-casaos:
-      ports:
-        - container: "3000"
-          description:
-            en_US: Nodedr OrderRestro web interface
-          protocol: tcp
-
-  # In-app "Update now" (Settings > Updates): pulls the newer OrderRestro
-  # images above and recreates those two containers (nothing else). Needs the
-  # Docker socket to do that; data in /DATA/AppData is untouched. This repo's
-  # own hardened updater is published by .github/workflows/docker-publish.yml;
-  # :edge tracks master until the next version tag publishes a pinned tag.
-  updater:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-updater:edge
-    container_name: nodedr-restaurant-pos-updater
-    hostname: nodedr-restaurant-pos-updater
+  orderrestro-db:
+    image: postgres:16-alpine
+    container_name: orderrestro-db
+    hostname: orderrestro-db
     restart: unless-stopped
     environment:
-      UPDATER_TOKEN: "nodedr-restaurant-updater"
-      TARGET_CONTAINERS: "nodedr-restaurant-pos-backend,nodedr-restaurant-pos-web"
+      POSTGRES_USER: orderrestro
+      POSTGRES_PASSWORD_FILE: /run/orderrestro/password
+      POSTGRES_DB: orderrestro
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: /DATA/AppData/$AppID/postgres
+        target: /var/lib/postgresql/data
+      - type: bind
+        source: /DATA/AppData/$AppID/db-secret
+        target: /run/orderrestro
+        read_only: true
+    depends_on:
+      orderrestro-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderrestro -d orderrestro"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
-      - nodedr-restaurant-pos
+      - orderrestro
     x-casaos:
       volumes:
-        - container: /var/run/docker.sock
+        - container: /var/lib/postgresql/data
           description:
-            en_US: Docker socket, used only by the in-app "Update now" button to move the two OrderRestro containers to a newer version.
+            en_US: PostgreSQL database with all restaurant data. Back this up.
+            es_ES: Base de datos PostgreSQL con todos los datos del restaurante. Haz copias de seguridad.
+
+  # Runs once per start: creates a random database password the first time and
+  # keeps it afterwards. Postgres runs as UID 70 and the app as root, but Docker
+  # creates the bind-mounted folders as root, so the files get their owner here.
+  # This script deliberately uses no shell variables (ZimaOS interpolates the
+  # file twice and would empty them).
+  orderrestro-init:
+    image: alpine:3.22
+    container_name: orderrestro-init
+    restart: "no"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        if [ -s /pgdata/PG_VERSION ] && [ ! -s /secrets/database.env ]; then
+          echo "An OrderRestro database already exists but its saved password is missing from the secrets folder. Restore the secrets folder from a backup, or move the old postgres folder away to start fresh." >&2
+          exit 1
+        fi
+        if [ ! -s /secrets/database.env ]; then
+          umask 077
+          head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/password.tmp
+          printf 'export DATABASE_URL="postgresql://orderrestro:' > /secrets/database.env.tmp
+          cat /secrets/password.tmp >> /secrets/database.env.tmp
+          printf '@orderrestro-db:5432/orderrestro"\n' >> /secrets/database.env.tmp
+          mv /secrets/password.tmp /secrets/password
+          mv /secrets/database.env.tmp /secrets/database.env
+        fi
+        mkdir -p /db-secret
+        cp /secrets/password /db-secret/password
+        chown 70:70 /db-secret/password
+        chmod 400 /db-secret/password
+        chmod 755 /db-secret
+        chmod 700 /secrets
+    volumes:
+      - type: bind
+        source: /DATA/AppData/$AppID/secrets
+        target: /secrets
+      - type: bind
+        source: /DATA/AppData/$AppID/db-secret
+        target: /db-secret
+      - type: bind
+        source: /DATA/AppData/$AppID/postgres
+        target: /pgdata
+        read_only: true
+    networks:
+      - orderrestro
 
 networks:
-  nodedr-restaurant-pos:
-    driver: bridge
+  orderrestro:
+    name: orderrestro
 
 x-casaos:
   id: com.nodedr.orderrestro
+  main: orderrestro-web
+  index: /
+  port_map: "1995"
+  scheme: http
   architectures:
     - amd64
     - arm64
-  main: web
   author: Raktim Ranjit
-  developer: Raktim94
+  developer: Raktim Ranjit
   category: Finance
-  icon: https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/icon.png
-  thumbnail: https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/thumbnail.png
+  icon: https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/icon.png
+  thumbnail: https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/thumbnail.png
   screenshot_link:
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/screenshot-1.png
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/screenshot-2.png
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-restaurant-pos@master/casaos/screenshot-3.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/screenshot-1.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/screenshot-2.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/screenshot-3.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/orderrestro@master/casaos/screenshot-4.png
   title:
-    en_US: Nodedr OrderRestro
+    en_US: OrderRestro
   tagline:
-    en_US: Offline-first restaurant management — POS, kitchen display, tables, and reservations
+    en_US: Run your whole restaurant from your own server
+    es_ES: Gestiona todo tu restaurante desde tu propio servidor
   description:
     en_US: |
-      Nodedr OrderRestro is a free, open-source restaurant management system:
-      point-of-sale ordering, a live kitchen display (KDS) split by station,
-      table/floor management with QR-code table ordering, reservations and a
-      waitlist, inventory with automatic ingredient deduction, customer CRM
-      with loyalty points and gift cards, and full billing (splits, tips,
-      discounts, refunds). Runs entirely on your own hardware — no
-      subscription, no data leaving your server.
+      OrderRestro is a free, open-source restaurant system that runs on your own hardware, with no subscription and no data leaving your network.
 
-      Access it from any device on your home network at
-      `http://<your-server>:1995` — a till, a waiter's tablet, or the
-      kitchen's own display.
+      - Point of sale for dine-in, takeaway and delivery, with split bills, tips, discounts and refunds
+      - Kitchen display split by station, with course pacing
+      - Floor plan with table timers, QR-code ordering at the table, reservations and a waitlist
+      - Stock with automatic ingredient deduction, suppliers, purchase returns and cost reports
+      - Customer records with loyalty points, gift cards and referral rewards
+      - Reports, tax by country, and optional online payment gateways
+      - Works from any phone, tablet or PC browser on your network, and there is an Android app
+
+      Open it at http://YOUR-SERVER-IP:1995 from the till, a waiter's tablet or the kitchen screen.
+    es_ES: |
+      OrderRestro es un sistema gratuito y de código abierto para restaurantes que funciona en tu propio equipo, sin suscripción y sin que tus datos salgan de tu red.
+
+      - Punto de venta para mesa, para llevar y a domicilio, con cuentas divididas, propinas, descuentos y reembolsos
+      - Pantalla de cocina por estaciones, con control de tiempos por curso
+      - Plano de mesas con temporizadores, pedidos por código QR en la mesa, reservas y lista de espera
+      - Inventario con descuento automático de ingredientes, proveedores, devoluciones de compra e informes de costes
+      - Fichas de clientes con puntos de fidelidad, tarjetas regalo y recompensas por recomendación
+      - Informes, impuestos por país y pasarelas de pago en línea opcionales
+      - Funciona desde el navegador de cualquier móvil, tableta u ordenador de tu red, y hay una app para Android
+
+      Ábrelo en http://IP-DE-TU-SERVIDOR:1995 desde la caja, la tableta del camarero o la pantalla de cocina.
   tips:
     before_install:
       en_US: |
-        Login security is handled automatically — no setup needed there.
+        After installing, open the app and create your restaurant account. For safety, the first-run page asks for a setup token so that nobody else on your network can claim the server. Find the token in the logs of the orderrestro-backend container (look for the box titled FIRST-RUN SETUP TOKEN), or type your own if you filled in SETUP_TOKEN. Sign-up closes for good once the owner exists.
 
-        **Before anything beyond a quick local trial**, change the
-        placeholder Postgres password: it must be changed identically in
-        both the `postgres` service's `POSTGRES_PASSWORD` and the
-        `backend` service's `DATABASE_URL`. Leaving the default is not
-        safe for a real installation.
+        A random database password is created on first install and kept in the app's secrets folder. Keep that folder in your backups together with the database. All data lives under /DATA/AppData/orderrestro/.
 
-        Your data (Postgres database + uploaded images) persists at
-        `/DATA/AppData/nodedr-restaurant-pos/`, following CasaOS/ZimaOS's
-        standard backup/restore convention.
+        The app is served over plain http on your local network, which is what the defaults expect. If you publish it on an HTTPS domain, also set COOKIE_SECURE to true and CORS_ORIGIN to that address.
+      es_ES: |
+        Después de instalar, abre la app y crea la cuenta de tu restaurante. Por seguridad, la página inicial pide un token de configuración para que nadie más en tu red pueda reclamar el servidor. Encuentra el token en los registros del contenedor orderrestro-backend (busca el recuadro FIRST-RUN SETUP TOKEN), o escribe el tuyo si rellenaste SETUP_TOKEN. El registro se cierra definitivamente cuando existe el propietario.
 
-        After install, create the restaurant account on the app's `/signup`
-        page. It asks for a one-time setup token (backend container logs, or
-        the state/setup-token file in the app's data folder) so nobody else can
-        claim your server. Sign-up closes for good once you have an owner.
-  index: /
-  scheme: http
-  port_map: "1995"
+        En la primera instalación se crea una contraseña aleatoria de base de datos que se guarda en la carpeta secrets de la app. Incluye esa carpeta en tus copias de seguridad junto con la base de datos. Todos los datos están en /DATA/AppData/orderrestro/.
+
+        La app se sirve por http simple en tu red local, que es lo que esperan los valores por defecto. Si la publicas en un dominio HTTPS, pon también COOKIE_SECURE en true y CORS_ORIGIN con esa dirección.
+  website: https://orderrestro.nodedr.com/
+  repo: https://github.com/Raktim94/orderrestro
+  docs: https://github.com/Raktim94/orderrestro#readme
+  support: https://raktimranjit.com/contact
   version: "1.55.2"
   update_at: "2026-12-20"
   release_notes:
-    en_US: |-
-      1.55.2: Dashboard quick-action console warning fixed, and AI agents (MCP) get three read-only stock tools (stock items, low stock, suppliers). No database changes.
-      1.55.1: Add a branch from the branch switcher (optional menu copy), an Availability-by-branch switch on the Menu page, a kiosk Starting language box, optional iframe embedding of the table-ordering page for sites you list, and the split-payment hint no longer re-splits the remaining balance. No database changes.
-      1.54.1: Reports name the tax after the branch (Sales Tax, VAT, IVA); the POS cart subtotal on tax-exclusive menus now says it includes tax. No database changes.
-      1.54.0: AI agents (MCP) can run an order from creation to payment, Integration API for other platforms (orders list, cancel, webhooks, OpenAPI), M-Pesa guest payment. Three additive database migrations.
-      1.53.0: Edit and delete stock items (location, cost, unit), validated update bodies, dashboard currency, rate-limited public menu, 500-row list caps. No database changes.
-      1.52.0: Per-line kitchen notes, reorder a bill, table order history, more menu item fields, website-kit modifiers and combos, validated sync and AI payloads, more 500-row list caps. One additive migration (audit-log index).
-      1.51.0: Five more payment gateways (Midtrans, Xendit, Square, KOMOJU, YooKassa) and a list of providers not integrated yet. No database changes.
-      1.50.0: Payment gateways by country (Razorpay, Cashfree, Stripe, Mercado Pago, OpenPix, Mollie, Moyasar, iyzico), Pix, SEPA and QRIS payment QR codes, idempotent reservations and a refreshed interface. Two additive database migrations.
-      1.49.0: Phone-first customer lookup, duplicate customer merge, service charge, moving items between open bills, choice combos, and a simple counter mode. Five database migrations, one of which backfills customer phone keys.
-      1.48.1: The web container can take BACKEND_URL at runtime for platforms that do not name the backend service `backend`. No database changes.
-      1.48.0: Kitchen courses, reservation emails, reminders and deposits, weighed sales on POS and kiosk, actual-vs-theoretical stock report, USB thermal printing on Windows, delivery address on receipts. Eight additive database migrations.
-      1.47.8: Hold and fire for kitchen tickets (course pacing), sales-vs-actual and production variance reports, bounded public QR orders, report-only CSP nonces, and fixes to the allergen, setup and report totals. Three additive database migrations.
-      1.47.7: POS menu cards are uniform and fit their pane; payments and the offline queue work on plain-http local network servers; the app stays signed in when the server is briefly unreachable. No database changes.
-      1.47.5: The sidebar no longer opens by itself on hover or keyboard focus, and the compact icons are plain links; only the toggle in the top bar opens or closes it. No database changes.
-      1.47.4: UPI payment QR codes now open in UPI apps for personal and BharatPe-style ids; new tables no longer stack on existing ones; sidebar pin button reachable; screen-reader announcements in the kitchen display and POS; optional allergen declarations (off by default). Adds tables for allergen declarations; existing data is untouched.
-      1.47.3: Security. Restaurants sharing one server are now kept apart even when a request leaves out the branch; PIN sign-in locks per account after 8 wrong PINs; allergy notes survive merging and splitting orders and print on the browser kitchen ticket. No database changes.
-
-      1.47.2: Security. First-run setup now needs a setup token only the server owner can read (backend logs, or the state/setup-token file), so a stranger who finds your address cannot claim the server. Sign-up stays closed after the first owner; the sign-up page says so and the login page no longer offers it. Every page and file asks search engines not to index it. No database changes; existing accounts and data are untouched.
-
-      1.47.0: The staff dashboard now follows the language picker on every page (English, Spanish, French, Brazilian Portuguese). Menu has a Paused view listing dishes by return time. Paid bills, refunds, supplier payments and points entries are kept when an order, invoice or customer is deleted. Includes two database changes; update straight from 1.46.0. Android 1.47.0 keeps Nearby phone-to-phone copies.
-
-      1.46.0: Pause a dish until a return time. Server sync fixed: a large backlog could skip rows (update both ends). Disagreeing edits between devices are kept for a manager to review, and the sync page says plainly what is only saved on this PC. Restores check backup checksums. Three additive database migrations.
-
-      1.45.0: Split a bill by guest, purchase returns with supplier credit, a price-variance check and a smarter shopping list, expense approvals and a petty cash box, a balanced accounting journal export, a customer delivery tracking link, and reports that reach back five years with a read-only bill view. Two additive database migrations.
-
-      1.44.0: Reports rebuilt. Daily sales now has a totals line and opens every bill of a day; a new All bills (day book) report lists each invoice with time, payment, discount, tax, refunds and who billed it, and exports to Excel, PDF or CSV. Order history can be searched by any date range, and an admin can delete a finished bill from its detail window (password asked, a record stays in the Audit Log). The Audit Log can be exported and is now permanent: nobody, admins included, can edit or delete entries. One additive database migration.
-
-      1.42.2: fixes a rare failure in 1.42.1 where several payment attempts for the same bill at the same moment could all fail with an error (nothing was charged); stock journal actions are also safe under the same load. Update straight to this version. No database migration.
-
-      1.42.1: safety and reliability fixes. Two tills can no longer overpay one bill; gift-card refunds credit exactly what was refunded; unclear online-refund answers keep the hold for review and owners can close a reviewed entry; a DENY permission override also removes an implied permission; GST report matches the bills; customer dues stay fast on big lists; stock receipts, stock takes and recipes are safer; the phone app resumes an interrupted sale and keeps numbering after a restore; backup and sync credentials are encrypted at rest. No database migration.
-
-      1.42.0: customer dues, a ledger of unpaid and part-paid bills with filters, later payments and a WhatsApp reminder you review and send; a guest bill QR; reservations can no longer double-book a table; the phone backup now keeps unsent expenses, refunds and reservations; currency follows the restaurant setting; stock rows are locked during receipts and transfers; security, payment-recovery, backup and updater fixes from community pull requests. No database migration.
-
-      1.41.1: fixes a server that would not start in 1.41.0. No database migration.
-
-      1.41.0: the phone app asks whether to connect to a server or run on the phone alone, add several tables at once, a clearer credit-sale (part payment) screen with a dues ageing summary, and Android file downloads in server mode. No database migration.
-
-      1.40.1: a hardware barcode scanner works anywhere on the phone Sell screen, web POS scanning by barcode or SKU, archived menu items hidden, and an AI Operations Copilot that respects the signed-in user's permissions. No database migration.
-
-      1.40.0: Stock Journal recipes per product and reopenable drafts, optional customer PIN code and status, and the Stock Journal on the phone. Database migration applied automatically on update.
-
-      1.39.2: optional "Show cost today" switch on the POS, and new finished products from the Stock Journal go on the menu by default. No database migration.
-
-      1.39.1: Stock Journal Manager role, and producing menu items directly from the Stock Journal. Database migration applied automatically on update.
-
-      1.39.0: next-generation interface, faster startup and a new mobile release. Database migration applied automatically on update.
-
-      1.22.1: the Android app keeps the kitchen board working with no connection. Tickets stay on
-      screen, can be moved along, and are sent when the connection is back.
-
-      1.22.0: refunds and a fresh look. A refund on an order that was paid online can now go back
-      to the customer's original card or UPI (Razorpay and Stripe). The app has a new calmer
-      design with a violet accent, in light and dark. The Android app opens payment links in the
-      phone's browser. A database change is applied automatically on update; back up first.
-
-      1.21.0: online payments. Under Settings > Payments pick your country, choose a payment
-      gateway (Razorpay, Stripe and Cashfree work today) and enter its test keys. The cashier can
-      then show a payment link or QR code and the bill closes only after the gateway confirms the
-      money. Starts in Test mode and moves no real money until you switch to Live. A database
-      change is applied automatically on update; back up first.
-
-      1.20.0: departments and per-person access. Group staff into departments, and allow or
-      block single permissions for one person (with an optional end date) without making a new
-      role. Paste a supplier invoice's text to fill in the invoice form. The dashboard is
-      tidier on phones. A database change is applied automatically on update; back up first.
-
-      1.19.0: start with no server. The phone app can keep an account, menu and sales on its
-      own and connect to a restaurant server later.
-
-      1.18.0: the app can now work on its own. A standalone point of sale on the phone takes
-      orders and payments (cash, card, UPI) when the restaurant server is not reachable, and
-      sends them to the server when it is back. Switching tabs no longer shows "Can't reach
-      the server".
-
-      1.17.0: print from the phone. In the OrderRestro app, bills and kitchen tickets can
-      go to a Bluetooth thermal printer, or to Android's print dialog to save a PDF or use
-      any printer on the phone. A bill that is not paid yet now prints a UPI "scan to pay"
-      QR with the amount due when a UPI id is set in Settings. The pay button stays in view
-      on phones and Kitchen Display buttons fit small screens.
-
-      1.15.1: the app is simply called OrderRestro everywhere (sign-in page, install name,
-      page titles).
-
-      1.15.0: Android and iPhone app. Staff and riders connect by typing the server
-      address or scanning the QR code in Settings > Mobile app, then sign in as usual.
-      Phones get a notification for each new order and delivery (turn it on by adding a
-      Firebase key, see mobile/README.md), riders share live location through the app,
-      and rider updates made with no signal are sent when the connection returns. You can
-      delete your own account from the user menu. A database change is applied
-      automatically on update.
-
-      1.14.1: a cleaner dashboard. A greeting with the date, today's revenue as the main
-      number, smaller supporting figures, two across on phones, and cards that no
-      longer stretch into empty space.
-
-      1.14.0: Menu > Change all prices raises or lowers every dish by a percentage
-      (preview first; positive = costlier, negative = cheaper). Staff now see the
-      customer's delivery address, landmark and an Open in Google Maps button when
-      they accept or manage an order. The website lets customers create their
-      account while ordering and shows a Return to Home button after an order.
-
-      1.13.0: delivery riders. Add a staff member with the Delivery staff role and a
-      phone number; they sign in to the normal app with their phone number and
-      password and land on My deliveries: go online, share live location, get new
-      deliveries with a sound, navigate and call the customer, and mark picked up /
-      delivered / could not deliver. The Delivery page shows riders and the
-      customer's shared location. New Settings: make website food prices cheaper or
-      costlier by percentage or amount. Website checkout can send the customer's
-      current location and a landmark. A database change is applied automatically
-      on update.
-
-      1.12.2: referral rewards. Customers share a dish or their personal link; when
-      a new customer's first order is paid, the person who shared earns points and
-      so does the new customer (Settings > General > Referral rewards: on/off, points
-      for each side, and what a point is worth). Customers see their points,
-      rewards and referral history, and can redeem points as a discount. Zomato,
-      Swiggy and aggregator orders (UrbanPiper, Petpooja and similar) now arrive
-      through a signed webhook in Settings > Integrations. A database change is
-      applied automatically on update. Referral rewards need the new customer's first
-      order to reach a minimum food value (default 200), and a new setting lets you
-      refuse website orders below a minimum amount.
-
-      1.11.0: discount limits with a required reason, cash (rupee) discounts and
-      presets at the POS, several saved addresses per customer, a richer
-      dashboard (pending payments, low stock, team, payroll) with click-throughs,
-      payroll adjustments and salary slips, bulk CSV import of menu items and
-      ingredients, an integrations hub, and error messages shown app-wide.
-      Database changes are applied automatically on update.
-
-      1.10.0: connect your own website to OrderRestro. The Integration API now
-      returns the customer's mobile number and delivery address to the website's
-      backend (new "View order customer & delivery details" key permission), places
-      delivery orders with address and email, retries safely (Idempotency-Key), and
-      limits each key's requests. API keys can expire and be rotated from Settings >
-      API Keys. A Cloudflare Tunnel guide is in docs/website-integration.md. A
-      database change is applied automatically on update.
-
-      1.9.0: adds two-way server sync for the Windows app (Settings > Server
-      Sync): a PC keeps working offline and syncs with a central server, newest
-      edit wins. Set SYNC_API_KEY on the server to make it the sync hub; it is
-      optional and off by default. Update the server and every PC together.
-
-      1.8.2: security update: zod 4.6.6 (fixes a memory-exhaustion advisory). No behaviour changes.
-
-      1.8.1: VERI*FACTU now works only for branches in Spain: it is hidden and never records for any other country.
-
-      1.8.0: adds Spain VERI*FACTU (Settings > VERI*FACTU): every paid sale
-      becomes a simplified invoice in a tamper-evident chain, the 80 mm
-      receipt prints the AEAT QR code, and records can be reported to the tax
-      agency with your own certificate. Implemented, not certified: it has
-      not been run against the live AEAT portal and no Declaracion
-      Responsable has been issued, so test with AEAT's pre-production portal
-      and ask your gestor before relying on it. Off by default; nothing
-      changes for other countries. Also includes everything since 1.1.0
-      (kiosk, half portions, printer settings and more).
-
-      1.1.0: fixes a real fresh-install boot failure — CasaOS's own
-      placeholder JWT_SECRET tripped a later safety check that made the
-      backend refuse to start, so every out-of-the-box install crash-looped
-      with an opaque "Internal Server Error" and no way to diagnose it. The
-      backend now generates a real random secret itself on first boot and
-      persists it, so a fresh install just works with nothing to configure.
-
-      Also adds: one-click self-update (check for updates and apply them
-      from Settings), table occupancy timers with dashboard quick actions
-      and click-to-order POS, an MCP server plus integration API keys and a
-      public integrations REST API, and realtime push kept live across the
-      whole dashboard.
-
-      1.0.2: fixes an install that would silently fail to start ("Internal
-      Server Error" on login) — login security is now generated
-      automatically instead of requiring a manual config change.
-
-      Initial CasaOS/ZimaOS release: POS ordering, kitchen display, table
-      management with QR ordering, reservations, inventory, customer
-      loyalty/CRM, and billing.
-  website: "https://orderrestro.nodedr.com/"
-  repo: "https://github.com/Raktim94/nodedr-restaurant-pos"
-  support: "https://raktimranjit.com/contact"
-  docs: "https://github.com/Raktim94/nodedr-restaurant-pos#readme"
+    en_US: First version in the ZimaOS App Store.
+    es_ES: Primera versión en la tienda de aplicaciones de ZimaOS.

@@ -170,6 +170,8 @@ Every release is documented in [`docs/`](docs/) as `CHANGELOG-<version>.md`.
 
 ## Screenshots
 
+Taken from a fresh 1.55.2 install with a small sample restaurant.
+
 | | |
 |---|---|
 | ![Dashboard](docs/screenshots/dashboard-light.png) | ![Dashboard (dark)](docs/screenshots/dashboard-dark.png) |

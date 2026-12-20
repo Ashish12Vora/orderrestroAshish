@@ -21,47 +21,48 @@ don't need to wait for this to land in the official app store:
 2. Paste this URL (or the raw file contents):
 
    ```
-   https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/casaos/docker-compose.yml
+   https://raw.githubusercontent.com/Raktim94/orderrestro/master/casaos/docker-compose.yml
    ```
 
-3. **Before starting the app**, change the placeholder Postgres password in
-   the install form (it must match identically between the `postgres`
-   service's `POSTGRES_PASSWORD` and the `backend` service's `DATABASE_URL`).
-   Leaving the shipped placeholder is not safe beyond a quick local trial.
-   There is no `JWT_SECRET` field: the app generates one itself on first boot.
-4. Install. CasaOS pulls the pre-built
+3. Install. CasaOS pulls the pre-built
    `ghcr.io/raktim94/nodedr-restaurant-pos-backend` and `...-web` images —
    there is no build step, so it works even though CasaOS never touches
    this repo's source.
-5. Open it from the CasaOS dashboard, or go straight to
+4. Open it from the CasaOS dashboard, or go straight to
    `http://<your-casaos-box>:1995`. Open `/signup` to create the restaurant
    account. First-run setup asks for a **setup token** so a stranger who finds
    the address cannot claim your server: open the app's **Logs** in CasaOS
-   (backend container) and copy the token from the `FIRST-RUN SETUP TOKEN`
-   box, or read `/DATA/AppData/nodedr-restaurant-pos/state/setup-token`. It is
+   (the `orderrestro-backend` container) and copy the token from the `FIRST-RUN SETUP TOKEN`
+   box, or read `/DATA/AppData/orderrestro/state/setup-token`. It is
    deleted when the first owner is created, and sign-up then stays closed.
-   To choose your own token, add a `SETUP_TOKEN` environment variable
-   (16+ characters) to the backend before first start.
+   To choose your own token, fill in the `SETUP_TOKEN` field of the
+   `orderrestro-backend` container in the install form (16+ characters).
 
 Your data (Postgres database + uploaded images) persists at
-`/DATA/AppData/nodedr-restaurant-pos/` on the CasaOS box, following the same
+`/DATA/AppData/orderrestro/` on the CasaOS box, following the same
 convention CasaOS's own backup/restore UI expects for every other app.
 
-## Why three containers
+## Why four containers (one of them a one-shot setup step)
 
 Unlike sibling project [nodedr-pos](https://github.com/Raktim94/nodedr-pos)
 (SQLite, two containers), this app uses Postgres for concurrency across
 500+ tables/100+ staff — see the main [ARCHITECTURE.md](../ARCHITECTURE.md).
-The manifest declares `main: web` since that's the browsable service;
-`postgres` and `backend` are helper containers CasaOS never opens directly.
+The manifest declares `main: orderrestro-web` since that's the browsable service;
+`orderrestro-db`, `orderrestro-backend` and the one-shot `orderrestro-init` are helper containers CasaOS never opens directly.
 
 The backend **generates a random `JWT_SECRET` on first boot and persists it**
-to the `/data/state` volume, so the manifest does not expose one. The Postgres
-password is the only secret you set: the manifest ships an obvious placeholder
-(called out in `tips.before_install` and the env's `description`) because a
-static compose file has no equivalent of `install.sh`'s `openssl rand -hex`
-step. The repo-root `docker-compose.yml` still requires `JWT_SECRET` explicitly
-(hard `:?required` failure if unset).
+to the `/data/state` volume, so the manifest does not expose one. The database
+password is generated too: a small one-shot `orderrestro-init` container creates
+a random 192-bit password the first time, keeps it under
+`/DATA/AppData/orderrestro/secrets/`, and hands it to Postgres and the backend.
+Nothing to change and no placeholder to forget. Keep the `secrets` folder in your
+backups together with `postgres`: if the database exists but the password file is
+gone, the init container stops with a clear message instead of inventing a new
+password. The manifest uses no shell variables inside its scripts because ZimaOS
+interpolates compose files twice and would empty them.
+
+The in-app "Update now" button and its Docker-socket updater are **not** part of
+this manifest: CasaOS and ZimaOS manage updates themselves.
 
 ## Publishing new image versions
 
@@ -101,7 +102,7 @@ manifest, since it's a one-way action against someone else's public repo.
 When you're ready:
 
 1. Fork `IceWhaleTech/CasaOS-AppStore` and add a new
-   `Apps/Nodedr-OrderRestro/` directory containing this directory's
+   `Apps/OrderRestro/` directory containing this directory's
    `docker-compose.yml`, `icon.png`, `thumbnail.png`, and the
    `screenshot-*.png` files.
 2. Update the `icon:`, `thumbnail:`, and `screenshot_link:` URLs in the
@@ -109,7 +110,7 @@ When you're ready:
    of this one, following the same jsdelivr CDN pattern every other app in
    that store uses:
    ```
-   https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/Nodedr-OrderRestro/icon.png
+   https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/OrderRestro/icon.png
    ```
 3. Open the PR against `IceWhaleTech/CasaOS-AppStore`. Their own
    `CONTRIBUTING.md` documents the current review checklist — re-check it
