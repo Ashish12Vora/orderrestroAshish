@@ -4051,6 +4051,7 @@
   "the customer's phone": "el teléfono del cliente",
   "The bill closes only after {name} confirms the payment; this updates by itself.": "La cuenta se cierra solo cuando {name} confirma el pago; se actualiza automáticamente.",
   "{table} requested to pay with {method}.": "{table} ha pedido pagar con {method}.",
+  "Not updating": "Sin actualizar",
   "Table {name}: needs attention": "Mesa {name}: requiere atención",
   "Table {name}: payment pending": "Mesa {name}: pago pendiente",
   "Table {name}: attention cleared": "Mesa {name}: atención resuelta"

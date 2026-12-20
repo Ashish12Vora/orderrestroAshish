@@ -156,7 +156,7 @@ export default function DashboardPage() {
   const hour = now.getHours();
   const greeting = hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
   const firstName = (me?.user?.name ?? "").trim().split(/\s+/)[0];
-  const today = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const today = now.toLocaleDateString(fmt.localeTag, { weekday: "long", day: "numeric", month: "long" });
 
   // Layout only: where a widget sits and whether it shows. CSS `order` keeps
   // the existing markup in place, and a hidden widget is simply not displayed.
@@ -197,7 +197,7 @@ export default function DashboardPage() {
                   )}
                 />
               </span>
-              {realtime === "live" ? "Live" : realtime === "connecting" ? "Connecting…" : "Not updating"}
+              {realtime === "live" ? t("Live") : realtime === "connecting" ? t("Connecting…") : t("Not updating")}
             </span>
             <span className="text-xs text-muted-foreground hidden sm:inline">· {today}</span>
           </div>
