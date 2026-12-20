@@ -11,6 +11,8 @@ import {
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type {
+  IntegrationMenuAvailabilityDto,
+  IntegrationOrderListQuery,
   CreateIntegrationOrderDto,
   CreateIntegrationReservationDto,
   IntegrationRewardsLookupDto,
@@ -19,6 +21,7 @@ import { adjustOnlinePrice, onlinePriceAdjustOf } from '../common/online-price';
 import { normalisePhone, phoneKey } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { DeliveryService } from '../modules/delivery/delivery.service';
+import { MenuService } from '../modules/menu/menu.service';
 import { OrdersService } from '../modules/orders/orders.service';
 import { ReferralsService } from '../modules/referrals/referrals.service';
 import { ReservationsService } from '../modules/reservations/reservations.service';
@@ -65,6 +68,7 @@ export class IntegrationsService {
     private readonly reservations: ReservationsService,
     private readonly referrals: ReferralsService,
     private readonly allergens: AllergensService,
+    private readonly menu: MenuService,
   ) {}
 
   private async assertBranch(ctx: IntegrationKeyContext, branchId: string) {
@@ -80,6 +84,135 @@ export class IntegrationsService {
       throw new NotFoundException('Location not found');
     }
     return branch;
+  }
+
+  /** What this key is: lets a connector (Zapier, n8n, a GPT action…) check its credentials and scopes up front. */
+  async me(ctx: IntegrationKeyContext) {
+    const key = await this.prisma.integrationApiKey.findUniqueOrThrow({
+      where: { id: ctx.id },
+      select: { name: true, expiresAt: true, createdAt: true },
+    });
+    const locations = await this.listLocations(ctx);
+    return {
+      name: key.name,
+      scopes: ctx.scopes,
+      expiresAt: key.expiresAt,
+      createdAt: key.createdAt,
+      locationScope: ctx.branchId ? 'single' : 'all',
+      locations,
+    };
+  }
+
+  /**
+   * Orders this key placed, newest first, with keyset pagination so a platform
+   * can page through or sync incrementally with `since`. Same allow-listed
+   * shape as getOrder, and customer details only with orders:read_customer.
+   */
+  async listOrders(
+    ctx: IntegrationKeyContext,
+    branchId: string,
+    query: IntegrationOrderListQuery,
+  ) {
+    const includeCustomer = query.include === 'customer';
+    if (includeCustomer && !ctx.scopes.includes(PERSONAL_DATA_SCOPE)) {
+      throw new ForbiddenException(
+        `Reading customer details needs the ${PERSONAL_DATA_SCOPE} scope`,
+      );
+    }
+    await this.assertBranch(ctx, branchId);
+    let cursorWhere: Prisma.OrderWhereInput = {};
+    if (query.cursor) {
+      const [at, id] = Buffer.from(query.cursor, 'base64url')
+        .toString('utf8')
+        .split('|');
+      const when = new Date(at);
+      if (!id || Number.isNaN(when.getTime())) {
+        throw new BadRequestException('Invalid cursor');
+      }
+      cursorWhere = {
+        OR: [{ createdAt: { lt: when } }, { createdAt: when, id: { lt: id } }],
+      };
+    }
+    const rows = await this.prisma.order.findMany({
+      where: {
+        branchId,
+        integrationKeyId: ctx.id,
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.since ? { createdAt: { gte: new Date(query.since) } } : {}),
+        ...cursorWhere,
+      },
+      include: OWN_ORDER_INCLUDE,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+    const page = rows.slice(0, query.limit);
+    const last = page[page.length - 1];
+    return {
+      data: page.map((o) => this.present(ctx, o, includeCustomer)),
+      nextCursor:
+        rows.length > query.limit && last
+          ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`).toString(
+              'base64url',
+            )
+          : null,
+    };
+  }
+
+  /**
+   * Cancels an order this key placed. Treated exactly like the customer
+   * changing their mind: refused once the kitchen has started cooking, and a
+   * paid order is never touched (that is a refund, done by staff).
+   */
+  async cancelOrder(
+    ctx: IntegrationKeyContext,
+    branchId: string,
+    orderId: string,
+    reason: string,
+  ) {
+    await this.assertBranch(ctx, branchId);
+    const order = await this.findOwnOrder(ctx, branchId, { id: orderId });
+    if (!order) throw new NotFoundException('Order not found');
+    const userId = await this.attributionUser(branchId);
+    await this.orders.cancelOrder(branchId, orderId, userId, reason, {
+      source: 'CUSTOMER',
+    });
+    const fresh = await this.findOwnOrder(ctx, branchId, { id: orderId });
+    return this.present(ctx, fresh ?? order);
+  }
+
+  /** Sold out for a while, or back on the menu. Only items of the key's own location. */
+  async setMenuAvailability(
+    ctx: IntegrationKeyContext,
+    branchId: string,
+    itemId: string,
+    dto: IntegrationMenuAvailabilityDto,
+  ) {
+    await this.assertBranch(ctx, branchId);
+    const userId = await this.attributionUser(branchId);
+    const item = await this.menu.setItemPause(
+      branchId,
+      itemId,
+      userId,
+      dto.available ? { resume: true } : { minutes: dto.minutes },
+    );
+    return {
+      id: item.id,
+      available: dto.available,
+      pausedUntil: item.pausedUntil,
+    };
+  }
+
+  // A change with no staff member behind it still needs an actor for the
+  // audit trail; same fallback createOrder uses.
+  private async attributionUser(branchId: string): Promise<string> {
+    const link = await this.prisma.userBranch.findFirst({
+      where: { branchId },
+      orderBy: { userId: 'asc' },
+    });
+    if (!link) {
+      throw new NotFoundException('This location has no staff to act for it');
+    }
+    return link.userId;
   }
 
   async listLocations(ctx: IntegrationKeyContext) {

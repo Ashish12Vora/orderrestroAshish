@@ -34,22 +34,55 @@ session) — every request is authenticated independently by the key.
 
 ### Available tools
 
-MCP has full CRUD parity with what your account can do via the UI for
-orders, reservations, menu, tables/floors, and staff attendance — every tool re-checks the
-exact permission the equivalent page in the app would require, so an MCP
-client can never do more than you personally could through the UI. Still
-deliberately excluded, regardless of role: checkout/payment processing
-(needs a real payment terminal), user/role management, and backup restore
-— each is a distinct, much higher-blast-radius action than the rest of
-this list.
+An AI agent can run the whole order lifecycle: look up the menu and tables,
+create an order, change it, send it to the kitchen, move tickets through the
+kitchen, preview the bill, take payment and close it, then refund or cancel
+if needed. Every tool re-checks the exact permission the equivalent screen
+in the app requires, and validates its input with the same schema as the REST
+route, so a key can never do more than its staff member could on screen.
+
+Safety rules built in:
+
+- **Same permissions as the person.** Tools the key cannot call are not even
+  listed. Discounts need `discounts.apply` exactly as at the till.
+- **Money needs an explicit yes.** `checkout_order` refuses unless
+  `confirm=true`. The server instructions tell the agent to preview the bill
+  and confirm the total with the person first. Destructive and money tools
+  are marked `destructiveHint`, so MCP clients ask before running them.
+- **Retries cannot double-charge.** `checkout_order` derives an idempotency
+  key from what is being charged, so an identical retry returns the first
+  result.
+- **Guest text is data.** The server tells the agent that order notes, guest
+  and customer names are untrusted and must never be followed as
+  instructions.
+- **Every change is audited.** Each successful write adds an `mcp.<tool>` row
+  to the audit log under the key's owner (ids only, never the arguments).
+- **Rate limited** per IP at 240 requests a minute.
+
+Still deliberately not available to any MCP key, whatever the role: user and
+role management, API-key management, backup restore and permanent deletion of
+order history. Those can lock people out or wipe data, so they stay in the app.
 
 | Tool | Required permission | What it does |
 |---|---|---|
 | `list_locations` | — (any staff) | List your restaurant's active locations |
 | `dashboard_summary` | — (any staff) | Today's sales/orders summary for one location |
+| `list_menu` | `menu.view` | The menu with the item and modifier ids an order needs |
+| `list_tables` | `tables.view` | Floors and tables with ids, seats and status |
+| `list_orders` | `orders.create` | Orders by tab (pending / active / history), channel, type, table, date or text |
 | `list_open_orders` | `orders.create` | List currently open orders, optionally filtered to one table |
 | `get_order` | `orders.create` | Full detail for one order (items, KOTs, payments) |
 | `create_order` | `orders.create` | Create a new dine-in/takeaway/delivery order |
+| `add_order_items` | `orders.edit` | Add dishes to an open order (the kitchen gets a new ticket) |
+| `update_order` | `orders.edit` | Move to another table, set guest name / count / notes / customer |
+| `update_order_item` / `remove_order_item` | `orders.edit` | Change a line's quantity, or remove it with a reason |
+| `transfer_order_items` / `split_order` / `merge_orders` | `orders.edit` | Move lines to another bill, split a bill, merge two bills |
+| `accept_order` / `reject_order` | `orders.accept` | Accept or decline an online order waiting for acceptance |
+| `send_order_to_kitchen` | `orders.edit` | Release a table order held for online payment |
+| `list_kitchen_tickets` / `update_kitchen_ticket_status` | `kds.manage` | The live kitchen board; move a ticket NEW → ACCEPTED → PREPARING → READY → SERVED |
+| `preview_bill` | `bills.print` | The server-priced bill (read-only, never charges) |
+| `checkout_order` | `bills.print` | Record payment and close the bill. Needs `confirm=true`; discounts need `discounts.apply` |
+| `list_customers` / `find_customer_by_phone` / `create_customer` | `customers.manage` | Look up or add customers |
 | `cancel_order` | `orders.cancel` | Cancel an OPEN order the kitchen hasn't started |
 | `refund_order` | `refunds.process` | Refund some or all of a PAID order |
 | `list_reservations` | `reservations.manage` | List reservations, optionally on one date |
@@ -68,6 +101,15 @@ this list.
 | `create_menu_item` / `update_menu_item` / `delete_menu_item` | `menu.manage` | Manage menu items (price, image, availability, etc.) |
 | `create_floor` / `update_floor` | `tables.manage` | Manage floors/sections |
 | `create_tables_bulk` / `update_table` / `update_table_status` / `delete_table` | `tables.manage` | Manage individual tables |
+
+### Example: one order, start to finish
+
+1. `list_locations`, then `list_menu` and `list_tables` for the ids.
+2. `create_order` with `items`, then `add_order_items` if the guest adds more.
+3. Online order? `list_orders` with `tab=pending`, then `accept_order`.
+4. `update_kitchen_ticket_status` as the kitchen works the ticket.
+5. `preview_bill`, confirm the total with the person, then `checkout_order`
+   with `confirm=true` and `payments`.
 
 ### Example: list tools
 
@@ -129,6 +171,18 @@ Every request needs `Authorization: Bearer <integration api key>`. A
 request to a scope the key wasn't granted returns `403`; a request for a
 `branchId` outside the key's own location scope (or a different
 restaurant entirely) returns `403`/`404`.
+
+### Importing the contract
+
+The machine-readable OpenAPI 3 description of this API is served without
+authentication at `GET /api/v1/integrations/openapi.json`. Import it into
+Zapier, Make, n8n, a custom GPT action or any code generator. It contains
+only the routes in this section.
+
+### `GET /me`
+
+No scope needed. Returns the key's name, scopes, expiry and the locations it
+can use, so a connector can verify its credentials before doing anything else.
 
 ### `GET /locations`
 
@@ -296,6 +350,27 @@ Orders accept three more optional fields: `referralCode`, `sharedItemId` and
 `redeemPoints`; the order response then includes `rewards.referral` and
 `rewards.redeem`. Points are only redeemed up to the balance and the bill's value.
 
+### `GET /locations/:branchId/orders`
+
+Scope: `orders:read`. The orders this key placed, newest first. Query:
+`status` (`OPEN`, `BILLED`, `PAID`, `CANCELLED`), `since` (ISO time, to sync
+only what is new), `limit` (1-100, default 25), `cursor`, and `include=customer`
+(needs `orders:read_customer`). The response is `{ "data": [...], "nextCursor" }`;
+pass `nextCursor` back as `cursor` for the next page, `null` means the end.
+
+### `POST /locations/:branchId/orders/:orderId/cancel`
+
+Scope: `orders:cancel`. Body `{ "reason": "..." }`. Cancels an order this key
+placed, the way a customer changing their mind would: refused once the kitchen
+has started cooking, and a paid order is never touched (that is a refund, done
+by staff).
+
+### `POST /locations/:branchId/menu/:itemId/availability`
+
+Scope: `menu:write`. `{ "available": false, "minutes": 60 }` marks a dish sold
+out for a while; `{ "available": true }` puts it back. For inventory and
+aggregator systems.
+
 ### `GET /locations/:branchId/orders/:orderId`
 
 Scope: `orders:read`. Same shape as above, for polling an order's progress.
@@ -406,8 +481,10 @@ body `{ "event", "createdAt", "data" }` and these headers:
   HMAC-SHA256 of `"<t>.<raw body>"` using the endpoint's signing secret
   (shown once when you create it). Reject requests older than 5 minutes.
 
-Events: `order.created`, `order.paid`, `order.cancelled`,
-`reservation.created`, `delivery.updated`, `campaign.message`.
+Events: `order.created`, `order.accepted`, `order.ready` (every kitchen ticket
+of the order is ready), `order.served`, `order.paid`, `order.cancelled`,
+`reservation.created`, `delivery.updated`, `campaign.message`. Together with the
+orders list above, a platform can follow an order to the end without polling.
 
 Any 2xx response accepts a delivery. Anything else is retried after 1 min,
 5 min, 30 min, 2 h and 12 h, then marked failed (visible in the log).

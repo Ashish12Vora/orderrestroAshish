@@ -21,6 +21,9 @@ import { BACKOFF_MS, MAX_ATTEMPTS, signPayload } from './signing';
 
 export const WEBHOOK_EVENTS = [
   'order.created',
+  'order.accepted',
+  'order.ready',
+  'order.served',
   'order.paid',
   'order.cancelled',
   'reservation.created',

@@ -8,5 +8,6 @@ import { KdsService } from './kds.service';
   imports: [OrdersModule],
   controllers: [KdsController],
   providers: [KdsService, BranchAccessService],
+  exports: [KdsService],
 })
 export class KdsModule {}

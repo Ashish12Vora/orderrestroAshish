@@ -7,6 +7,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { StaffApiKeyGuard } from '../common/guards/staff-api-key.guard';
@@ -29,6 +30,8 @@ import { McpToolsBuilder } from './mcp-tools.builder';
 export class McpController {
   constructor(private readonly toolsBuilder: McpToolsBuilder) {}
 
+  // A runaway agent loop should hit a ceiling, not the database.
+  @Throttle({ default: { limit: 240, ttl: 60_000 } })
   @Post()
   async handlePost(@Req() req: Request, @Res() res: Response) {
     const user = (req as AuthenticatedRequest).user;

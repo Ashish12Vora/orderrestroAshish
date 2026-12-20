@@ -22,6 +22,9 @@ import { Throttle } from '@nestjs/throttler';
 import {
   createIntegrationOrderSchema,
   integrationRewardsLookupSchema,
+  integrationCancelOrderSchema,
+  integrationMenuAvailabilitySchema,
+  integrationOrderListQuerySchema,
   createIntegrationReservationSchema,
   integrationIdempotencyKeySchema,
 } from '@nodedr-restaurant/types';
@@ -47,6 +50,16 @@ import { IntegrationsService } from './integrations.service';
 @Controller('v1/integrations')
 export class IntegrationsController {
   constructor(private readonly integrations: IntegrationsService) {}
+
+  @ApiOperation({
+    summary: 'Check this API key',
+    description:
+      'Returns the key name, its scopes, expiry and the locations it can use. Needs no scope, so a connector can verify its credentials before doing anything else.',
+  })
+  @Get('me')
+  me(@CurrentIntegrationKey() key: IntegrationKeyContext) {
+    return this.integrations.me(key);
+  }
 
   @ApiOperation({ summary: 'List the locations this key can use' })
   @RequireScope('locations:read')
@@ -109,6 +122,83 @@ export class IntegrationsController {
       branchId,
       body as never,
       idempotencyKey,
+    );
+  }
+
+  @ApiOperation({
+    summary: 'List the orders this key placed',
+    description:
+      'Newest first. Page with nextCursor; pass since to sync only what is new. Customer details need include=customer and the orders:read_customer scope.',
+  })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['OPEN', 'BILLED', 'PAID', 'CANCELLED'],
+  })
+  @ApiQuery({ name: 'since', required: false, description: 'ISO 8601 time' })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    description: '1-100, default 25',
+  })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'include', required: false, enum: ['customer'] })
+  @RequireScope('orders:read')
+  @Get('locations/:branchId/orders')
+  listOrders(
+    @CurrentIntegrationKey() key: IntegrationKeyContext,
+    @Param('branchId') branchId: string,
+    @Query() query: Record<string, string>,
+  ) {
+    const parsed = integrationOrderListQuerySchema.safeParse(query);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0].message);
+    }
+    return this.integrations.listOrders(key, branchId, parsed.data);
+  }
+
+  @ApiOperation({
+    summary: 'Cancel an order this key placed',
+    description:
+      'Works while the kitchen has not started cooking. A paid order cannot be cancelled here. Needs the orders:cancel scope.',
+  })
+  @ApiBody({ schema: z.toJSONSchema(integrationCancelOrderSchema) as never })
+  @RequireScope('orders:cancel')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Post('locations/:branchId/orders/:orderId/cancel')
+  @UsePipes(new ZodValidationPipe(integrationCancelOrderSchema))
+  cancelOrder(
+    @CurrentIntegrationKey() key: IntegrationKeyContext,
+    @Param('branchId') branchId: string,
+    @Param('orderId') orderId: string,
+    @Body() body: { reason: string },
+  ) {
+    return this.integrations.cancelOrder(key, branchId, orderId, body.reason);
+  }
+
+  @ApiOperation({
+    summary: 'Mark a menu item sold out for a while, or available again',
+    description:
+      'Body {"available":false,"minutes":60} pauses it; {"available":true} resumes it. Needs the menu:write scope.',
+  })
+  @ApiBody({
+    schema: z.toJSONSchema(integrationMenuAvailabilitySchema) as never,
+  })
+  @RequireScope('menu:write')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Post('locations/:branchId/menu/:itemId/availability')
+  @UsePipes(new ZodValidationPipe(integrationMenuAvailabilitySchema))
+  setAvailability(
+    @CurrentIntegrationKey() key: IntegrationKeyContext,
+    @Param('branchId') branchId: string,
+    @Param('itemId') itemId: string,
+    @Body() body: unknown,
+  ) {
+    return this.integrations.setMenuAvailability(
+      key,
+      branchId,
+      itemId,
+      body as never,
     );
   }
 

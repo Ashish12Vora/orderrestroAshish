@@ -204,6 +204,7 @@ function build(
     {} as never,
     {} as never,
     { publicSummaries: jest.fn().mockResolvedValue({}) } as never,
+    {} as never,
   );
   return {
     service,

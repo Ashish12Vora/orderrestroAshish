@@ -1079,6 +1079,11 @@ export class OrdersService {
       entityId: orderId,
       metadata: { orderNumber: order.orderNumber, type: order.type },
     });
+    void this.webhooks.emitForBranch(branchId, 'order.accepted', {
+      orderId,
+      orderNumber: order.orderNumber,
+      type: order.type,
+    });
     try {
       await this.notifications.notifyByPermission(branchId, 'kds.manage', {
         type: 'order.new',
@@ -4367,6 +4372,32 @@ export class OrdersService {
         to: target,
       },
     });
+
+    // Tell subscribed systems once the WHOLE order reaches the stage, not on
+    // each round's ticket: a second round must not announce "ready" twice.
+    if (target === 'READY' || target === 'SERVED') {
+      const live = await this.prisma.kot.findMany({
+        where: {
+          orderId: kot.order.id,
+          status: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
+        select: { status: true },
+      });
+      const reached =
+        target === 'SERVED'
+          ? live.every((k) => k.status === 'SERVED')
+          : live.every((k) => k.status === 'READY' || k.status === 'SERVED');
+      if (live.length > 0 && reached) {
+        void this.webhooks.emitForBranch(
+          branchId,
+          target === 'SERVED' ? 'order.served' : 'order.ready',
+          {
+            orderId: kot.order.id,
+            orderNumber: kot.order.orderNumber,
+          },
+        );
+      }
+    }
 
     // Waiter assignment lives on Table (assignedWaiterId), not Order — a
     // KOT's order carries a table only for dine-in; takeaway/delivery orders

@@ -22,6 +22,17 @@ export const INTEGRATION_SCOPES = [
       "Also read the customer's name, mobile number, email and delivery address on orders this key placed. Grant only to a backend that needs it to fulfil orders.",
   },
   {
+    key: "orders:cancel",
+    label: "Cancel orders",
+    description:
+      "Cancel an order this key placed, while the kitchen has not started it. Paid orders are never touched.",
+  },
+  {
+    key: "menu:write",
+    label: "Pause / resume menu items",
+    description: "Mark a dish sold out for a while, or available again (for example from an inventory or aggregator system).",
+  },
+  {
     key: "reservations:write",
     label: "Book tables",
     description: "Create a new table reservation for a location.",
@@ -118,6 +129,32 @@ export const createIntegrationOrderSchema = z
     message: "delivery (address and pincode) is required for DELIVERY orders",
   });
 export type CreateIntegrationOrderDto = z.infer<typeof createIntegrationOrderSchema>;
+
+export const integrationOrderStatusSchema = z.enum(["OPEN", "BILLED", "PAID", "CANCELLED"]);
+
+// GET /locations/:branchId/orders — orders this key placed, newest first.
+export const integrationOrderListQuerySchema = z.object({
+  status: integrationOrderStatusSchema.optional(),
+  // Only orders created at or after this time (ISO 8601). Lets a platform sync incrementally.
+  since: z.string().datetime().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  // Opaque value from the previous page's nextCursor.
+  cursor: z.string().min(1).max(200).optional(),
+  include: z.enum(["customer"]).optional(),
+});
+export type IntegrationOrderListQuery = z.infer<typeof integrationOrderListQuerySchema>;
+
+export const integrationCancelOrderSchema = z.object({
+  reason: z.string().trim().min(1, "A reason is required").max(200),
+});
+export type IntegrationCancelOrderDto = z.infer<typeof integrationCancelOrderSchema>;
+
+// Sold out for N minutes, or back on the menu.
+export const integrationMenuAvailabilitySchema = z.union([
+  z.strictObject({ available: z.literal(false), minutes: z.number().int().min(1).max(1440) }),
+  z.strictObject({ available: z.literal(true) }),
+]);
+export type IntegrationMenuAvailabilityDto = z.infer<typeof integrationMenuAvailabilitySchema>;
 
 // Caller-chosen key that makes a retried POST return the original order.
 export const integrationIdempotencyKeySchema = z
