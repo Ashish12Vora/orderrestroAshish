@@ -95,6 +95,7 @@ order history. Those can lock people out or wipe data, so they stay in the app.
 | `run_report` | `reports.access` | Any catalog report (sales-daily, popular-items, food-cost, peak-hours, retention, …) as columns + rows |
 | `list_coupons` / `list_promotions` | `marketing.manage` | Coupon codes with usage; happy-hour discounts |
 | `list_equipment` | `operations.manage` | Equipment with next service date and overdue flags |
+| `list_stock_items` / `list_low_stock` / `list_suppliers` | `inventory.manage` | Read-only stock: items with on-hand and reorder level (max 200 rows, flagged if truncated), items at or below reorder level, suppliers |
 | `list_attendance` | `attendance.manage` | List staff clock-in/out records for a location, optionally one date or one staff member |
 | `clock_in` / `clock_out` | — (any staff) | Clock the calling staff member in at a location / out of their open shift |
 | `create_menu_category` / `update_menu_category` / `delete_menu_category` | `menu.manage` | Manage menu categories |

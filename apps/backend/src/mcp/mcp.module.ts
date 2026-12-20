@@ -16,6 +16,8 @@ import { AttendanceModule } from '../modules/attendance/attendance.module';
 import { AuditModule } from '../audit/audit.module';
 import { CustomersModule } from '../modules/customers/customers.module';
 import { KdsModule } from '../modules/kds/kds.module';
+import { InventoryModule } from '../modules/inventory/inventory.module';
+import { McpInventoryTools } from './mcp-inventory-tools';
 import { McpOrderTools } from './mcp-order-tools';
 import { McpController } from './mcp.controller';
 import { McpToolsBuilder } from './mcp-tools.builder';
@@ -37,11 +39,13 @@ import { McpToolsBuilder } from './mcp-tools.builder';
     AuditModule,
     CustomersModule,
     KdsModule,
+    InventoryModule,
   ],
   controllers: [McpController],
   providers: [
     McpToolsBuilder,
     McpOrderTools,
+    McpInventoryTools,
     StaffApiKeyGuard,
     BranchAccessService,
   ],

@@ -23,6 +23,7 @@ export function QuickActions() {
               ? "h-11 sm:h-9 min-h-[44px] sm:min-h-0 shrink-0 rounded-xl px-4 text-xs font-semibold shadow-xs transition active:scale-97 gap-1.5"
               : "h-11 sm:h-9 min-h-[44px] sm:min-h-0 shrink-0 rounded-xl border-border/80 bg-card px-3.5 text-xs text-foreground hover:bg-secondary transition active:scale-97 gap-1.5"
           }
+          nativeButton={false}
           render={<Link href={action.href} />}
         >
           <action.icon className="h-4 w-4" />

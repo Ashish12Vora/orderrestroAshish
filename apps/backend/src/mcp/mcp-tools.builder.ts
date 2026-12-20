@@ -14,6 +14,7 @@ import {
   type SessionUser,
 } from '@nodedr-restaurant/types';
 import { AuditService } from '../audit/audit.service';
+import { McpInventoryTools } from './mcp-inventory-tools';
 import { McpOrderTools } from './mcp-order-tools';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertMayManageRole } from '../common/privilege-ceiling';
@@ -148,6 +149,7 @@ export class McpToolsBuilder {
     private readonly operations: OperationsService,
     @Optional() private readonly orderTools?: McpOrderTools,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly inventoryTools?: McpInventoryTools,
   ) {}
 
   build(actor: SessionUser): McpServer {
@@ -259,6 +261,7 @@ export class McpToolsBuilder {
   toolDefs(actor: SessionUser): ToolDef[] {
     return [
       ...(this.orderTools?.defs(actor) ?? []),
+      ...(this.inventoryTools?.defs(actor) ?? []),
       {
         name: 'list_locations',
         title: 'List locations',
