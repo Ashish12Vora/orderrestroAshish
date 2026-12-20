@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument -- supertest bodies are untyped by design */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- supertest bodies are untyped by design */
 // Outbound webhooks reach a REAL local HTTP receiver and the HMAC verifies with an independent
 // implementation (not the app's own verifySignature), against a migrated + seeded Postgres.
 //   WEBHOOK_DELIVERY_E2E=1 WEBHOOKS_ALLOW_PRIVATE=true WEBHOOKS_ALLOW_INSECURE=true DATABASE_URL=... JWT_SECRET=x \
@@ -42,7 +42,21 @@ run('webhook delivery to a real receiver (e2e)', () => {
     return { ok: expected === v1, ageSeconds: Date.now() / 1000 - Number(t) };
   };
 
+  // The receiver is a loopback http:// server, which the SSRF guard refuses by default. Allow it for
+  // THIS file only and restore afterwards, so the other e2e suites (run in the same process in CI)
+  // still see the guard on.
+  const saved = {
+    priv: process.env.WEBHOOKS_ALLOW_PRIVATE,
+    insecure: process.env.WEBHOOKS_ALLOW_INSECURE,
+  };
+  const restore = (k: string, v: string | undefined) => {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  };
+
   beforeAll(async () => {
+    process.env.WEBHOOKS_ALLOW_PRIVATE = 'true';
+    process.env.WEBHOOKS_ALLOW_INSECURE = 'true';
     receiver = http.createServer((req, res) => {
       let body = '';
       req.on('data', (c) => (body += c));
@@ -80,6 +94,8 @@ run('webhook delivery to a real receiver (e2e)', () => {
     if (endpointId) await owner.delete(`/api/v1/webhooks/${endpointId}`);
     await app.close();
     await new Promise((r) => receiver.close(r));
+    restore('WEBHOOKS_ALLOW_PRIVATE', saved.priv);
+    restore('WEBHOOKS_ALLOW_INSECURE', saved.insecure);
   });
 
   it('delivers the test event with a valid signature', async () => {

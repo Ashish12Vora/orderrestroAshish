@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- supertest bodies are untyped by design */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- supertest bodies are untyped by design */
 // Add-branch API against a REAL, migrated + seeded Postgres. Opt-in:
 //   BRANCHES_E2E=1 DATABASE_URL=... JWT_SECRET=x npm run test:e2e -- branches-create
 // Uses the seeded demo restaurant (owner@demo.local / Password123!).
@@ -16,7 +16,9 @@ run('Add branch API (e2e)', () => {
   let owner: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const mod = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = mod.createNestApplication();
     app.use(cookieParser());
     app.setGlobalPrefix('api', { exclude: [] });
@@ -40,7 +42,9 @@ run('Add branch API (e2e)', () => {
     expect(res.body.branch.name).toBe(name);
     expect(res.body.copiedItems).toBeGreaterThan(0);
     const list = await owner.get('/api/v1/branches').expect(200);
-    expect(list.body.some((b: { id: string }) => b.id === res.body.branch.id)).toBe(true);
+    expect(
+      list.body.some((b: { id: string }) => b.id === res.body.branch.id),
+    ).toBe(true);
   });
 
   it('rejects a blank name and a source branch that does not exist', async () => {
@@ -52,6 +56,9 @@ run('Add branch API (e2e)', () => {
   });
 
   it('refuses an unauthenticated caller', async () => {
-    await request(app.getHttpServer()).post('/api/v1/branches').send({ name: 'x' }).expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/branches')
+      .send({ name: 'x' })
+      .expect(401);
   });
 });
