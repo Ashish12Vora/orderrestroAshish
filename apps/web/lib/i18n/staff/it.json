@@ -4050,5 +4050,8 @@
   "Payment request sent to {phone} — waiting for customer PIN...": "Richiesta di pagamento inviata a {phone} — in attesa del PIN del cliente…",
   "the customer's phone": "il telefono del cliente",
   "The bill closes only after {name} confirms the payment; this updates by itself.": "Il conto si chiude solo quando {name} conferma il pagamento; si aggiorna automaticamente.",
-  "{table} requested to pay with {method}.": "{table} ha chiesto di pagare con {method}."
+  "{table} requested to pay with {method}.": "{table} ha chiesto di pagare con {method}.",
+  "Table {name}: needs attention": "Tavolo {name}: richiede attenzione",
+  "Table {name}: payment pending": "Tavolo {name}: pagamento in attesa",
+  "Table {name}: attention cleared": "Tavolo {name}: attenzione risolta"
 }
