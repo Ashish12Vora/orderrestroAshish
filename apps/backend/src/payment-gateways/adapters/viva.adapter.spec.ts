@@ -76,7 +76,27 @@ describe('viva adapter skeleton', () => {
       ).toThrow(/noch nicht verarbeitet/);
     });
 
-    it('rejects createPayment until the POS bridge exists', async () => {
+    it('builds the deep link from merchantId and keeps checkoutUrl null', async () => {
+      const r = await vivaAdapter.createPayment(
+        { mode: 'TEST', credentials: { merchantId: '1234567890' } },
+        {
+          amountMinor: 1250,
+          currency: 'EUR',
+          reference: 'gp_1',
+          description: 'Taverna - order 42',
+          returnUrl: 'https://x/y',
+          notifyUrl: 'https://x/n',
+        },
+      );
+      expect(r.checkoutUrl).toBeNull();
+      expect(r.providerRef).toBe('gp_1');
+      expect(r.deepLink).toContain('vivapayclient://pay/v1');
+      expect(r.deepLink).toContain('merchantid=1234567890');
+      expect(r.deepLink).toContain('amount=1250');
+      expect(r.deepLink).toContain('clientTrxRef=gp_1');
+    });
+
+    it('rejects createPayment without a merchantId', async () => {
       await expect(
         vivaAdapter.createPayment(
           { mode: 'TEST', credentials: {} },
@@ -89,7 +109,7 @@ describe('viva adapter skeleton', () => {
             notifyUrl: 'https://x/n',
           },
         ),
-      ).rejects.toThrow(/noch nicht implementiert/);
+      ).rejects.toThrow(/Merchant ID/);
     });
 
     it('is registered for GR only in the catalog', () => {
@@ -170,6 +190,80 @@ describe('viva adapter skeleton', () => {
       await vivaAdapter.testConnection({ ...ctx, mode: 'LIVE' });
       expect(fetchSpy.mock.calls[0][0]).toBe(
         'https://accounts.vivapayments.com/connect/token',
+      );
+    });
+  });
+
+  // Outcome proof for terminal sales: what the app's callback URL claims is
+  // stored but never trusted — /refresh resolves the reference server-side
+  // against Viva's transaction API, so only a confirmed statusId F books a bill.
+  describe('fetchStatus (server-side verification)', () => {
+    const ctx = {
+      mode: 'TEST' as const,
+      credentials: {
+        clientId: 'id2',
+        clientSecret: 'secret2',
+        merchantId: '1234567890',
+      },
+    };
+    let fetchSpy: jest.SpyInstance<
+      Promise<Response>,
+      [RequestInfo | URL, RequestInit?]
+    >;
+
+    const reply = (body: unknown, status = 200) =>
+      Promise.resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        text: () => Promise.resolve(JSON.stringify(body)),
+      } as Response);
+
+    beforeEach(() => {
+      fetchSpy = jest.spyOn(global, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    it('resolves a finished transaction to PAID via the api host', async () => {
+      fetchSpy
+        .mockReturnValueOnce(reply({ access_token: 'tok' }))
+        .mockReturnValueOnce(
+          reply({
+            transactionId: 'TRX-9',
+            statusId: 'F',
+            amount: 1250,
+            currencyCode: 978,
+          }),
+        );
+      const out = await vivaAdapter.fetchStatus(ctx, 'TRX-9');
+      expect(out.state).toBe('PAID');
+      expect(out.paidMinor).toBe(1250);
+      expect(out.currency).toBe('EUR');
+      expect(out.providerPaymentId).toBe('TRX-9');
+      expect(fetchSpy.mock.calls[1][0]).toBe(
+        'https://demo-api.vivapayments.com/checkout/v2/transactions/TRX-9',
+      );
+      const init = fetchSpy.mock.calls[1][1] as RequestInit;
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        'Bearer tok',
+      );
+    });
+
+    it('rejects an unfinished transaction instead of reporting PAID', async () => {
+      fetchSpy
+        .mockReturnValueOnce(reply({ access_token: 'tok' }))
+        .mockReturnValueOnce(
+          reply({
+            transactionId: 'TRX-8',
+            statusId: 'E',
+            amount: 100,
+            currencyCode: 978,
+          }),
+        );
+      await expect(vivaAdapter.fetchStatus(ctx, 'TRX-8')).rejects.toThrow(
+        /nicht abgeschlossen/,
       );
     });
   });

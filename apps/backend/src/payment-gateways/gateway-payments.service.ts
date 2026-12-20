@@ -21,6 +21,7 @@ import {
   type VerifiedWebhook,
 } from './adapters/adapter';
 import { getAdapter } from './adapters/registry';
+import { parseSaleResult } from './adapters/viva.adapter';
 import { currencyExponent, fromMinor, toMinor } from './money';
 import type { RefundDto } from '@estiasipos-restaurant/types';
 import { PaymentGatewaysService } from './payment-gateways.service';
@@ -281,7 +282,7 @@ export class GatewayPaymentsService {
       });
       // Card-present only: the client secret rides along on the create
       // response and is never stored; a reloaded POS re-fetches it below.
-      return { ...this.present(saved), clientSecret: r.clientSecret };
+      return { ...this.present(saved), clientSecret: r.clientSecret, deepLink: r.deepLink };
     } catch (e) {
       const msg =
         e instanceof GatewayError
@@ -296,6 +297,46 @@ export class GatewayPaymentsService {
       );
       throw new BadRequestException(msg);
     }
+  }
+
+  /**
+   * Callback URL the provider terminal app returns to the POS device
+   * (instoreapp://…). Never trusted to book anything. The callback's
+   * transaction reference is stored verbatim, then /refresh resolves it
+   * server-to-server via the adapter's fetchStatus before the bill moves.
+   */
+  async reportTerminalResult(
+    restaurantId: string,
+    branchId: string,
+    paymentId: string,
+    callbackUrl: string,
+  ) {
+    const p = await this.prisma.gatewayPayment.findFirst({
+      where: { id: paymentId, restaurantId, branchId },
+    });
+    if (!p) throw new NotFoundException('Payment not found');
+    if (p.status === 'SUCCEEDED' || p.status === 'FAILED') {
+      return this.present(p);
+    }
+    const result = parseSaleResult(callbackUrl);
+    await this.prisma.gatewayPayment.update({
+      where: { id: p.id },
+      data: {
+        // Stored as reported, for audit. Only fetchStatus decides the outcome.
+        note: `Terminal-Callback: ${JSON.stringify(result).slice(0, 280)}`,
+        ...(result.providerRef ? { providerRef: result.providerRef } : {}),
+        ...(result.status === 'failed' ? { status: 'FAILED' as const } : {}),
+      },
+    });
+    if (result.status === 'failed') {
+      return this.present(
+        await this.prisma.gatewayPayment.findUniqueOrThrow({
+          where: { id: p.id },
+        }),
+      );
+    }
+    // Server decides: resolve the reference against Viva's API now.
+    return this.refresh(paymentId, { restaurantId, branchId });
   }
 
   // ----- confirm ---------------------------------------------------------------

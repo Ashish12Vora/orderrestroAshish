@@ -64,6 +64,13 @@ const refundSchema = z.object({
     .optional(),
 });
 
+const terminalResultSchema = z.object({
+  // The full callback URI the Viva Terminal app returned to the POS device,
+  // e.g. instoreapp://result?status=success&transactionId=…&aadeTransactionId=….
+  // Reported verbatim; the server verifies the outcome, never the browser.
+  callbackUrl: z.string().min(1).max(2048),
+});
+
 // Taking payment is what checkout already needs: bills.print. Refunds need refunds.process.
 @ApiTags('payment-gateways')
 @Controller('v1')
@@ -107,6 +114,24 @@ export class GatewayPaymentsController {
     @Param('id') id: string,
   ) {
     return this.svc.cardPresentClientSecret(u.restaurantId, branchId, id);
+  }
+
+  @Auth('bills.print')
+  @AuditAction('gateway_payment.terminal_result', 'GatewayPayment')
+  @Post('gateway-payments/:id/terminal-result')
+  @UsePipes(new ZodValidationPipe(terminalResultSchema))
+  terminalResult(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: z.infer<typeof terminalResultSchema>,
+  ) {
+    return this.svc.reportTerminalResult(
+      u.restaurantId,
+      branchId,
+      id,
+      body.callbackUrl,
+    );
   }
 
   @Auth('bills.print')

@@ -42,6 +42,58 @@ const basicAuth = (ctx: GatewayContext) =>
   ).toString('base64');
 
 /**
+ * App ID the Viva Terminal app echoes back and shows as the caller identity.
+ * Not a secret from Viva — it is OUR app identifier the merchant registers in
+ * the portal when enabling the terminal app integration. Overridable per
+ * deploy via env, with the conventional 'com.example.myapp' shape.
+ */
+const VIVA_APP_ID =
+  process.env.VIVA_TERMINAL_APP_ID || 'de.estiasipos.terminal';
+
+/** Cache of bearer tokens per mode+credentials to avoid a token call per sale. */
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+async function vivaToken(ctx: GatewayContext): Promise<string> {
+  const cacheKey = `${ctx.mode}:${ctx.credentials.clientId}:${ctx.credentials.clientSecret.length}`;
+  const hit = tokenCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now() + 30_000) return hit.token;
+  const t = (await gatewayFetch<{ access_token?: string; expires_in?: number }>(
+    `${accountsBase(ctx)}/connect/token`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth(ctx)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    },
+  )) as { access_token?: string; expires_in?: number } | null;
+  if (!t?.access_token) {
+    throw new GatewayError(
+      'Viva-Token-Endpunkt hat kein access_token zurückgegeben.',
+    );
+  }
+  tokenCache.set(cacheKey, {
+    token: t.access_token,
+    expiresAt: Date.now() + (t.expires_in ?? 3600) * 1000,
+  });
+  return t.access_token;
+}
+
+/** ISO 4217 numeric → alpha. Viva transaction payloads use numeric codes. */
+function iso4217NumericToAlpha(numeric: string): string {
+  const table: Record<string, string> = {
+    '978': 'EUR',
+    '826': 'GBP',
+    '840': 'USD',
+    '756': 'CHF',
+    '985': 'PLN',
+    '949': 'TRY',
+  };
+  return table[numeric] ?? numeric;
+}
+
+/**
  * App-to-app sale deep link. The POS opens this URL on the same device; the
  * Viva Terminal app takes over, prints/collects, and returns via callback
  * `instoreapp://result?...` carrying the AADE fiscal fields.
@@ -128,10 +180,11 @@ export const vivaAdapter: PaymentGatewayAdapter = {
     'https://developer.viva.com/apis-for-point-of-sale/card-terminal-apps/android-app/sale/',
   integration:
     'Viva.com Terminal App-to-App auf demselben Gerät (app-to-app sale). Basis für Viva Fiscalisation (myDATA Typ 7/8 über aadeProviderSignature/aadeTransactionId).',
+  hostedCheckout: false,
   limitations: [
-    'SKELETT-Stand: Webhooks von Viva werden noch nicht verifiziert (verifyWebhook wirft bewusst); die Zahlungsergebnis-Metadaten der App (aadeTransactionId/aadeProviderSignature) fließen noch NICHT automatisch in die myDATA-Kette — das ist der Adapter-Bauschritt nach der Sandbox-Freischaltung (fiscal flags).',
-    'Server-Statuslookup gegen /api/orders/{orderCode} ist nur für Smart-Checkout-Orders implementiert; Terminal-Zahlungen haben keine Order-Instanz, deren Status kommt aus dem App-Callback (parseSaleResult).',
-    'Refunds am Terminal werden in der Viva-App/DEM-Umgebung ausgelöst; der Adapter kann sie noch nicht senden.',
+    'App-to-App-Flow (createPayment/Deep-Link + serverseitige Verifikation via /checkout/v2/transactions) ist implementiert; der Ergebnis-Rücklauf läuft über den POS-Geräte-Callback, keine Webhook-Notifications (verifyWebhook wirft bewusst).',
+    'Die myDATA-Metadaten der App (aadeTransactionId/aadeProviderSignature) aus dem Callback-URL fließen noch NICHT automatisch in die myDATA-Kette — der Bauschritt nach der Viva-Fiscal-Freischaltung (fiscal flags).',
+    'Refunds am Terminal werden in der Viva-App/DEMO-Umgebung ausgelöst; der Adapter kann sie noch nicht senden.',
   ],
   fields: [
     {
@@ -147,6 +200,13 @@ export const vivaAdapter: PaymentGatewayAdapter = {
       secret: true,
       required: true,
       help: 'Wird nur einmal angezeigt. Wir nutzen es server-seitig für den OAuth2-Token-Abruf und Webhook-Signaturprüfung.',
+    },
+    {
+      key: 'merchantId',
+      label: 'Merchant ID (Für den Deep-Link)',
+      secret: false,
+      required: true,
+      help: 'Demo-Portal → Einstellungen → Händlerdaten ("Merchant ID", 10-stellig). Der Terminal-App-Deep-Link braucht sie als `merchantid`-Parameter; die Client-ID oben ist NICHT diese ID.',
     },
   ],
 
@@ -174,24 +234,81 @@ export const vivaAdapter: PaymentGatewayAdapter = {
     }
   },
 
-  createPayment(): Promise<CreatePaymentResult> {
-    // Der echte App-to-App-Flow erzeugt den Deep-Link am POS-Gerät (buildSaleDeepLink)
-    // und verarbeitet das Ergebnis im Rückruf (parseSaleResult). Diese Methode wird erst
-    // mit dem Adapter-Bauschritt nach der Sandbox-Freischaltung belegt.
-    return Promise.reject(
-      new GatewayError(
-        'Viva createPayment ist im Skeleton noch nicht implementiert. Fuer den App-to-App-Flow buildSaleDeepLink/parseSaleResult verwenden; Anbindung an den POS-Bau folgt nach der Sandbox-Freischaltung.',
-      ),
-    );
+  async createPayment(ctx, input): Promise<CreatePaymentResult> {
+    // App-to-app: the POS device opens this custom-scheme URL and the Viva
+    // Terminal app takes over on the same phone/tablet. There is no hosted
+    // page and no reader SDK — checkoutUrl stays null, the deep link rides
+    // the create response. Outcome verification is server-side: fetchStatus
+    // resolves the terminal app's transaction reference against Viva's
+    // transaction API with the merchant's own credentials, so whatever the
+    // callback URL claims never books a bill on its own.
+    const merchantId = ctx.credentials.merchantId;
+    if (!merchantId) {
+      throw new GatewayError(
+        'Viva: im Connection-Profil fehlt die Merchant ID für den Terminal-Deep-Link.',
+      );
+    }
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
+      throw new GatewayError(
+        'Viva: Betrag muss ein positiver Integer in Minor Units sein.',
+      );
+    }
+    return Promise.resolve({
+      providerRef: input.reference,
+      checkoutUrl: null,
+      deepLink: buildSaleDeepLink({
+        merchantId,
+        appId: VIVA_APP_ID,
+        amountMinor: input.amountMinor,
+        clientTitle: input.description.slice(0, 50),
+        customerTrns: input.description.slice(0, 200),
+        clientTrxRef: input.reference,
+      }),
+    });
   },
 
-  fetchStatus(): Promise<RemoteStatus> {
-    // Terminal-Zahlungen haben keine Server-Order; Status kommt aus dem App-Callback.
-    return Promise.reject(
-      new GatewayError(
-        'Viva fetchStatus ist im Skeleton noch nicht implementiert.',
-      ),
+  /**
+   * Server-side resolution of a terminal sale. `providerRef` is what the
+   * terminal app's callback reported (from parseSaleResult: the provider
+   * transaction id); we ask Viva's transaction API with our own token and
+   * only then decide PAID — the callback alone never books anything.
+   */
+  async fetchStatus(ctx, providerRef): Promise<RemoteStatus> {
+    if (!providerRef) {
+      throw new GatewayError(
+        'Viva: keine Transaktions-Referenz zum Nachschlagen.',
+      );
+    }
+    const token = await vivaToken(ctx);
+    const trx = await gatewayFetch<{
+      transactionId?: string;
+      statusId?: string;
+      amount?: number;
+      currencyCode?: number | string;
+      orderCode?: number | string;
+    }>(
+      `${apiBase(ctx)}/checkout/v2/transactions/${encodeURIComponent(providerRef)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
     );
+    const paid = trx?.statusId === 'F';
+    // ISO 4217 numeric (978 = EUR), as documented for transaction payloads.
+    const currency = iso4217NumericToAlpha(String(trx?.currencyCode ?? ''));
+    if (!paid) {
+      // Terminal sales fail synchronously (E or R) — no async PENDING limbo.
+      throw new GatewayError(
+        `Viva-Transaktion ${providerRef} ist nicht abgeschlossen (statusId=${trx?.statusId ?? 'unbekannt'}).`,
+      );
+    }
+    return {
+      state: 'PAID',
+      paidMinor: Number(trx?.amount ?? 0),
+      requestedMinor: Number(trx?.amount ?? 0),
+      currency,
+      reference: null,
+      providerPaymentId: trx?.transactionId ?? providerRef,
+    };
   },
 
   /**
