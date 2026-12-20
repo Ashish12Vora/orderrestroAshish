@@ -3178,6 +3178,12 @@ model GatewayPayment {
   // Provider's id for the hosted checkout (link / session).
   providerRef       String?
   providerPaymentId String?
+  // Greek interconnected-terminal fiscal fields reported by the provider's
+  // terminal app callback (Viva app-to-app). Stored only for payments whose
+  // callback carried them; the settle path forwards them to checkout, which
+  // persists them on the Payment row for the myDATA chain (typ 7/8).
+  aadeTransactionId     String?
+  aadeProviderSignature String?
   checkoutUrl       String?
   note              String?
   createdById       String
