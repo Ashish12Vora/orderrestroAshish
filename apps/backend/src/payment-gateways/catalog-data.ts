@@ -43,6 +43,12 @@ const S = {
     'https://support.wix.com/en/article/setting-up-braintree-as-a-payment-gateway',
   paycomet: 'https://paycomet.com/en/payment-methods/spain',
   redsys: 'https://docs.monei.com/onboarding/connect-redsys-tpv-virtual/',
+  vivaAppToApp:
+    'https://developer.viva.com/apis-for-point-of-sale/card-terminal-apps/android-app/sale/',
+  vivaFiscal:
+    'https://developer.viva.com/viva-fiscalisation/getting-started/demo-setup/',
+  vivaDemoSetup:
+    'https://developer.viva.com/getting-started/account-registration-sign-in/',
 };
 
 const NO_ADAPTER = 'No EstiasiPOS integration yet: listed for reference only.';
@@ -143,6 +149,18 @@ export const BUILTIN_CATALOG: CatalogSeed[] = [
       'https://docs.stripe.com/api/payment_intents/create',
       'https://docs.stripe.com/terminal/features/connect',
     ],
+  },
+  {
+    key: 'viva',
+    name: 'Viva.com Terminal (Griechenland)',
+    countries: ['GR'],
+    integration:
+      'Viva.com Terminal App-to-App (in-person on the same Android device)',
+    docsUrl: S.vivaAppToApp,
+    adapter: 'viva',
+    notes:
+      'NSP-Anbindung für myDATA Typ 7/8: die Terminal-App liefert aadeProviderSignature + aadeTransactionId. Demo-Umgebung: demo.vivapayments.com (2FA-Code 111111). Fiscal-Flags pro Merchant werden von Viva freigeschaltet (Merchant ID + AFM an support@viva.com). Refunds am Terminal sind in der Demo-Umgebung laut Viva-Doku nicht funktional.',
+    sources: [S.vivaAppToApp, S.vivaFiscal, S.vivaDemoSetup],
   },
   {
     key: 'paypal-braintree',
