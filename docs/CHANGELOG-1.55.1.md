@@ -1,6 +1,8 @@
-# OrderRestro 1.55.0
+# OrderRestro 1.55.1
 
 Image update + restart. **No database changes.** Update straight from 1.54.1.
+
+1.55.0 was tagged and published but superseded before any install used it (the embed header lacked the page's script nonce, which the CSP regression test caught). Use 1.55.1.
 
 From a partner's hands-on test:
 
