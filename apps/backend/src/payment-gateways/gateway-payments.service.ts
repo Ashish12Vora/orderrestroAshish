@@ -282,7 +282,11 @@ export class GatewayPaymentsService {
       });
       // Card-present only: the client secret rides along on the create
       // response and is never stored; a reloaded POS re-fetches it below.
-      return { ...this.present(saved), clientSecret: r.clientSecret, deepLink: r.deepLink };
+      return {
+        ...this.present(saved),
+        clientSecret: r.clientSecret,
+        deepLink: r.deepLink,
+      };
     } catch (e) {
       const msg =
         e instanceof GatewayError
