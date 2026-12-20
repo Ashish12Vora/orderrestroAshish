@@ -1,5 +1,9 @@
 // Report-only remains the deployment default. Keep this policy shared by the
 // proxy and its tests; promotion to enforcement requires the documented checks.
+export function scriptSrc(nonce: string, development = false): string {
+  return `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`;
+}
+
 export function buildCsp({ nonce, development = false, socketUrl = "" }: {
   nonce: string;
   development?: boolean;
@@ -18,7 +22,7 @@ export function buildCsp({ nonce, development = false, socketUrl = "" }: {
 
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`,
+    scriptSrc(nonce, development),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

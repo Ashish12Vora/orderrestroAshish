@@ -70,6 +70,7 @@ try {
     assert.ok(!nonces.has(nonce), 'fresh nonce on each response');
     nonces.add(nonce);
     assert.equal(response.headers.get('content-security-policy'), null, 'deployed policy stays report-only');
+    assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN', `${path}: unframeable unless EMBED_ALLOWED_ORIGINS opts in`);
     assert.match(response.headers.get('cache-control'), /no-store/, 'nonced HTML must not be shared-cached');
     assert.doesNotMatch(csp, /upgrade-insecure-requests|unsafe-eval|client-chosen/);
     assert.match(csp, /report-uri \/csp-report/);

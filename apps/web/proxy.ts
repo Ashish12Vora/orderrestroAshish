@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { buildCsp } from "./lib/csp";
+import { buildCsp, scriptSrc } from "./lib/csp";
 import { frameAncestors, parseEmbedOrigins } from "./lib/embed";
 
 // Generate a cryptographically secure random nonce per request. Next.js reads
@@ -33,13 +33,15 @@ export function proxy(request: NextRequest) {
   });
   // Report-Only on the response: violations are reported, not enforced.
   response.headers.set("Content-Security-Policy-Report-Only", csp);
-  // The public table-ordering page may be framed by the origins the operator listed in
-  // EMBED_ALLOWED_ORIGINS (default: none). Enforced here rather than report-only; next.config
-  // leaves X-Frame-Options off this one path so this header is the single rule for it.
-  if (request.nextUrl.pathname.startsWith("/order/")) {
+  // Opt-in embedding: only when the operator lists sites in EMBED_ALLOWED_ORIGINS does the public
+  // table-ordering page get an enforced policy, and then only frame-ancestors plus the same nonce'd
+  // script-src the app already runs under. (Next derives the page's script nonce from a response CSP
+  // header, so any enforced header must carry the nonce; none is sent by default.)
+  const embedOrigins = parseEmbedOrigins(process.env.EMBED_ALLOWED_ORIGINS);
+  if (embedOrigins.length > 0 && request.nextUrl.pathname.startsWith("/order/")) {
     response.headers.set(
       "Content-Security-Policy",
-      frameAncestors(parseEmbedOrigins(process.env.EMBED_ALLOWED_ORIGINS)),
+      `${frameAncestors(embedOrigins)}; ${scriptSrc(nonce, process.env.NODE_ENV !== "production")}`,
     );
   }
   // A cached HTML document would reuse a nonce or mismatch a fresh header.
