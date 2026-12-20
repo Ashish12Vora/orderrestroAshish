@@ -4051,5 +4051,8 @@
   "the customer's phone": "le téléphone du client",
   "The bill closes only after {name} confirms the payment; this updates by itself.": "L’addition ne se clôture qu’après confirmation du paiement par {name} ; l’état se met à jour automatiquement.",
   "{table} requested to pay with {method}.": "{table} souhaite payer par {method}.",
-  "Not updating": "Pas de mise à jour"
+  "Not updating": "Pas de mise à jour",
+  "Table {name}: needs attention": "Table {name} : attention requise",
+  "Table {name}: payment pending": "Table {name} : paiement en attente",
+  "Table {name}: attention cleared": "Table {name} : attention résolue"
 }

@@ -2340,20 +2340,36 @@ async function expensesSheet(message, draft = {}) {
       let method = draft.method === 'OTHER' ? 'OTHER' : 'CASH';
       const grab = () => ({ amount: $('ea').value, note: $('en').value, category: $('ec').value, method });
       p.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => ((method = b.dataset.m), p.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))))));
+      const guardKey = 'expense';
+      if (moneyGuards.get(guardKey)) {
+        p.querySelector('#add').disabled = true;
+        p.querySelector('#add').insertAdjacentHTML('afterend', '<p class="note" role="status">An expense is still being recorded.</p>');
+      }
       p.querySelector('#add').onclick = async () => {
+        if (!acquireMoneyGuard(guardKey)) return;
+        p.querySelector('#add').disabled = true;
+        // Keep the queued server event's id across a failed save: the event is
+        // already in the outbox, so a retry must reuse it (one server record)
+        // instead of queueing a second one with a fresh idempotency key.
+        const submitted = { ...grab(), eventId: draft.eventId };
         try {
-          const e = buildExpense({ id: newId(), ...grab() });
+          const e = buildExpense({ id: newId(), ...submitted });
           if (S.who) e.by = S.who.name;
-          if (!S.snap.local) {
+          if (!S.snap.local && !submitted.eventId) {
             const ev = await queueEvent('expense', { spentOn: dayOf(e.at, restaurantZone()), note: e.note, category: e.category || undefined, amount: e.amount, paidFromCash: e.method === 'CASH' }, { userId: S.snap.user.id, deviceId: await kv.get('deviceId') });
             e.eventId = ev.id;
+            submitted.eventId = ev.id;
+          } else if (submitted.eventId) {
+            e.eventId = submitted.eventId;
           }
           await expenses.put(e);
           booksDirty = true;
+          releaseMoneyGuard(guardKey); // before re-rendering: the fresh sheet must not open disabled
           toast('Expense added');
           expensesSheet();
         } catch (e) {
-          expensesSheet(e.message, grab());
+          releaseMoneyGuard(guardKey);
+          expensesSheet(e.message, submitted);
         }
       };
       p.querySelectorAll('[data-del]').forEach(
@@ -2682,7 +2698,9 @@ function bindSettings(redraw) {
 async function autoBackup(force = false) {
   const np = plugins().NativePrinter;
   if (!np || !np.saveBackup || !S.snap) return false;
-  const day = today();
+  // The restaurant's calendar day, like every other business stamp (stamp(), day close) --
+  // a phone in another time zone must not name the backup with the wrong day or skip one.
+  const day = today(undefined, restaurantZone());
   if (!force && (await kv.get('autoBackupDay')) === day) return false;
   try {
     const data = await readEverything();

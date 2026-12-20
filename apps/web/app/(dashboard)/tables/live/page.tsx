@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranch } from "@/hooks/use-branch";
+import { useTableAnnouncements } from "@/hooks/use-table-announcements";
 import { type TableBoardRow, type TableState, useTableBoard } from "@/hooks/use-nfc";
 
 // Status colours follow one rule everywhere: grey = nothing happening, green = served and open, blue = kitchen working,
@@ -35,7 +36,7 @@ function TableCard({ t }: { t: TableBoardRow }) {
   const { t: translate } = useI18n();
   const s = STATE[t.state];
   return (
-    <Card className={`flex flex-col gap-2 border-2 p-4 ${s.edge}`} aria-label={translate("Table {number}, {label}", { number: t.number, label: s.label })}>
+    <Card className={`flex flex-col gap-2 border-2 p-4 ${s.edge}`} aria-label={translate("Table {number}, {label}", { number: t.number, label: translate(s.label) })}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold text-foreground">{t.name ?? translate("Table {number}", { number: t.number })}</p>
@@ -64,6 +65,7 @@ export default function LiveTablesPage() {
   const [floor, setFloor] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"state" | "number" | "activity" | "bill">("state");
+  const announcement = useTableAnnouncements(data?.tables, translate);
 
   const floors = useMemo(() => [...new Set((data?.tables ?? []).map((t) => t.floor))], [data]);
   const rows = useMemo(() => {
@@ -80,6 +82,9 @@ export default function LiveTablesPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <div aria-live="polite" aria-atomic="true" className="sr-only" role="status">
+        {announcement}
+      </div>
       <div>
         <h1 className="text-[32px] font-semibold tracking-tight text-foreground">{translate("Live tables")}</h1>
         <p className="text-sm text-muted-foreground">{translate("What every table is doing right now. Worked out by the server from orders, the kitchen and payments; it refreshes by itself.")}</p>

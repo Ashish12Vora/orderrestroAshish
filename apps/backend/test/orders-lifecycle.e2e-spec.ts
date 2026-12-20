@@ -539,7 +539,7 @@ run('Orders: tables, cancel, bill edits, KOT printing (e2e)', () => {
       const first = await o().post(`/orders/${order.id}/print/kot${q}`);
       expect(first.status).toBe(201);
       expect(first.body.printed.length).toBeGreaterThan(0);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForJobs(1);
       const paper = text(Buffer.concat(printer.jobs));
       expect(paper).toContain(`#${order.orderNumber}`);
       expect(paper).toContain('Table');

@@ -149,6 +149,17 @@ function payload(sale) {
  * sent copy back would silently delete that money. Only sync-owned fields are
  * changed here, and any collection added after the snapshot is left untouched.
  */
+/**
+ * Sync-tab note for a bookings push: empty unless the server refused the
+ * account itself (403). A refusal must surface -- the bookings stay dirty on
+ * the phone, so silently reporting "synced" hides them forever.
+ */
+export function bookingsBlockedNote(result) {
+  return result && result.denied
+    ? 'This account may not manage bookings. They stay on this phone until an account with that permission signs in.'
+    : '';
+}
+
 export function applySyncResult(sent, fresh, res) {
   const out = { ...fresh };
   // A duplicate response means the server already has the ORIGINAL payload;
@@ -382,6 +393,7 @@ export function syncNow({ refreshMenu = true } = {}) {
         const b = await pushBookings(base);
         out.bookings = b.sent;
         out.bookingsNewer = b.newer;
+        partial = partial || bookingsBlockedNote(b);
       } catch (e) {
         if (e instanceof AuthExpired) throw e;
         partial = partial || e.message;

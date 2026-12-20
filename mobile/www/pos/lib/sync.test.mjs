@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.window = globalThis.window || {};
-const { applySyncResult } = await import('./sync.js');
+const { applySyncResult, bookingsBlockedNote } = await import('./sync.js');
 
 const sale = (over = {}) => ({
   id: 's1',
@@ -65,4 +65,12 @@ test('a refused sale keeps newer collections and records the reason', () => {
   assert.equal(merged.refusedCode, 'ITEM_UNAVAILABLE');
   assert.equal(merged.collections.length, 2);
   assert.equal(merged.collections[1].amount, 25);
+});
+
+test('a bookings push refused for the account surfaces a note instead of a silent sync', () => {
+  // pushBookings returns {denied:true} on 403: the bookings stay dirty on the
+  // phone, so syncNow must report a partial error rather than stamp lastSync.
+  assert.match(bookingsBlockedNote({ sent: 0, newer: 0, denied: true }), /may not manage bookings/);
+  assert.equal(bookingsBlockedNote({ sent: 3, newer: 1 }), '');
+  assert.equal(bookingsBlockedNote(undefined), '');
 });
