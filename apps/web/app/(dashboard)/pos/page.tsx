@@ -1124,7 +1124,6 @@ function PosPageInner() {
                 scheduledFor={scheduledFor}
                 onScheduledForChange={setScheduledFor}
                 branchId={branchId}
-                taxMode={taxMode}
                 ticketMode={ticketMode}
                 courses={activeCourses}
                 onCourseChange={updateLineCourse}

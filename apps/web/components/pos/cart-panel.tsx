@@ -70,7 +70,6 @@ export function CartPanel({
   scheduledFor,
   onScheduledForChange,
   branchId = null,
-  taxMode = "INCLUSIVE",
   ticketMode = "KDS",
   courses = [],
   onCourseChange,
@@ -126,8 +125,6 @@ export function CartPanel({
   onScheduledForChange: (v: string) => void;
   /** Used to look up a returning customer's saved addresses by phone. */
   branchId?: string | null;
-  /** EXCLUSIVE branches show a pre-tax-free subtotal: prices are grossed up in addLine. */
-  taxMode?: "INCLUSIVE" | "EXCLUSIVE";
   ticketMode?: "KDS" | "BILL_ONLY";
   /** Active branch courses for the per-line course picker (empty = feature off). */
   courses?: { id: string; name: string }[];
@@ -746,7 +743,7 @@ export function CartPanel({
         {lines.length > 0 && (
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">
-              {taxMode === "EXCLUSIVE" ? translate("Subtotal (tax added on bill)") : translate("Subtotal (incl. tax)")}
+              {translate("Subtotal (incl. tax)")}
             </span>
             <span className="font-semibold tabular-nums text-foreground">
               {fmt.currency(subtotal)}
