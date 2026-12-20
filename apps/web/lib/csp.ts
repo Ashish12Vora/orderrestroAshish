@@ -1,13 +1,15 @@
-// Report-only remains the deployment default. Keep this policy shared by the
-// proxy and its tests; promotion to enforcement requires the documented checks.
+// The policy is enforced by default (CSP_REPORT_ONLY=true switches the proxy back to
+// report-only). Keep it shared by the proxy and its tests.
 export function scriptSrc(nonce: string, development = false): string {
   return `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`;
 }
 
-export function buildCsp({ nonce, development = false, socketUrl = "" }: {
+export function buildCsp({ nonce, development = false, socketUrl = "", embedOrigins = [] }: {
   nonce: string;
   development?: boolean;
   socketUrl?: string;
+  /** Extra origins allowed to frame this page (already validated by parseEmbedOrigins). */
+  embedOrigins?: string[];
 }): string {
   let pollingOrigin = "";
   try {
@@ -33,7 +35,7 @@ export function buildCsp({ nonce, development = false, socketUrl = "" }: {
     // Next links preserve the original document's CSP during navigation to
     // /docs, so its existing walkthrough origin must be permitted at entry too.
     "frame-src 'self' https://www.youtube.com",
-    "frame-ancestors 'self'",
+    `frame-ancestors 'self'${embedOrigins.map((o) => ` ${o}`).join("")}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

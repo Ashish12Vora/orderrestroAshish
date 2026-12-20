@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright-core');
 const upstream = process.env.STAFF_URL ?? 'http://localhost:3055';
 const upgradedSockets = new Set();
 // Forward the public host/protocol as a reverse proxy does. Enforcement is
-// applied ONLY here; no application flag enables it in production.
+// simulated here when the server runs with CSP_REPORT_ONLY=true.
 const proxy = createServer((req, res) => {
   const headers = { ...req.headers, 'accept-encoding': 'identity', 'x-forwarded-host': req.headers.host, 'x-forwarded-proto': 'http' };
   delete headers['x-csp-test-enforce'];
@@ -56,6 +56,11 @@ await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${proxy.address().port}`;
 let browser;
 const paths = ['/login', '/pos', '/docs', '/order/csp-fixture', '/kiosk/csp-fixture', '/customer-display?t=csp-fixture'];
+// CSP_EXPECT=enforce: the server under test enforces natively (the default). Otherwise it runs with
+// CSP_REPORT_ONLY=true and enforcement is simulated by the test proxy below.
+const nativeEnforce = process.env.CSP_EXPECT === 'enforce';
+const policyHeader = nativeEnforce ? 'content-security-policy' : 'content-security-policy-report-only';
+const otherHeader = nativeEnforce ? 'content-security-policy-report-only' : 'content-security-policy';
 const getNonce = csp => csp.match(/'nonce-([^']+)'/)?.[1];
 
 try {
@@ -63,13 +68,13 @@ try {
   for (const path of paths) {
     const response = await fetch(base + path, { headers: { 'x-csp-nonce': 'client-chosen', 'content-security-policy': "script-src 'nonce-client-chosen'" } });
     assert.equal(response.status, 200, path);
-    const csp = response.headers.get('content-security-policy-report-only');
+    const csp = response.headers.get(policyHeader);
     assert.ok(csp, `${path}: report-only policy`);
     const nonce = getNonce(csp);
     assert.match(nonce, /^[A-Za-z0-9+/]{22}==$/);
     assert.ok(!nonces.has(nonce), 'fresh nonce on each response');
     nonces.add(nonce);
-    assert.equal(response.headers.get('content-security-policy'), null, 'deployed policy stays report-only');
+    assert.equal(response.headers.get(otherHeader), null, nativeEnforce ? 'enforced mode sends no report-only header' : 'CSP_REPORT_ONLY=true sends only the report-only header');
     assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN', `${path}: unframeable unless EMBED_ALLOWED_ORIGINS opts in`);
     assert.match(response.headers.get('cache-control'), /no-store/, 'nonced HTML must not be shared-cached');
     assert.doesNotMatch(csp, /upgrade-insecure-requests|unsafe-eval|client-chosen/);
@@ -82,15 +87,15 @@ try {
   }
   const first = await fetch(base + '/login');
   const second = await fetch(base + '/login');
-  assert.notEqual(getNonce(first.headers.get('content-security-policy-report-only')), getNonce(second.headers.get('content-security-policy-report-only')), 'repeat requests also renew the nonce');
+  assert.notEqual(getNonce(first.headers.get(policyHeader)), getNonce(second.headers.get(policyHeader)), 'repeat requests also renew the nonce');
   const asset = (await second.text()).match(/src="([^" ]*\/_next\/static\/[^" ]+\.js)"/)[1];
   const assetResponse = await fetch(new URL(asset, base));
   assert.match(assetResponse.headers.get('cache-control'), /immutable/);
-  assert.equal(assetResponse.headers.get('content-security-policy-report-only'), null);
+  assert.equal(assetResponse.headers.get(policyHeader), null);
 
   browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome' });
   if (process.env.SHOTS) await mkdir(process.env.SHOTS, { recursive: true });
-  for (const enforce of [false, true]) {
+  for (const enforce of nativeEnforce ? [true] : [false, true]) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', colorScheme: 'dark', extraHTTPHeaders: enforce ? { 'x-csp-test-enforce': '1' } : {} });
     context.setDefaultTimeout(15000);
     await installFixtures(context);

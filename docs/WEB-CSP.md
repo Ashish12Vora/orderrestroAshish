@@ -1,9 +1,13 @@
-# Web Content Security Policy rollout
+# Web Content Security Policy
 
-The web server sends `Content-Security-Policy-Report-Only`. **It observes violations;
-it does not block scripts or provide enforced CSP protection yet.** This is intentional
-for existing restaurant installs, including plain HTTP on a LAN. Do not change the
-header to enforcement solely because the build or login page passes.
+The web server **enforces** the policy below by default (`Content-Security-Policy`).
+The nonce and the `/csp-report` collection described here are unchanged.
+
+**Going back to report-only:** set `CSP_REPORT_ONLY=true` in the web process
+environment and restart it. The same policy is then sent as
+`Content-Security-Policy-Report-Only`, which observes violations and blocks nothing.
+Use it if an enforcement problem shows up on a LAN or reverse-proxy setup, then
+investigate the reported directive rather than adding broad allowances.
 
 This completes the nonce/reporting integration introduced in #223 and follows the
 acceptance criteria in #196. The backend's helmet policy remains separate.
@@ -106,9 +110,11 @@ No browser testing dependency is shipped with the application. To run the same s
 locally after a web build and production server startup:
 
 ```sh
-STAFF_URL=http://localhost:3055 CHROME=/path/to/chrome NODE_PATH=/path/to/node_modules \
+CSP_EXPECT=enforce STAFF_URL=http://localhost:3055 CHROME=/path/to/chrome NODE_PATH=/path/to/node_modules \
   node apps/web/e2e/csp-nonce.mjs
 ```
+
+Start the server with `CSP_REPORT_ONLY=true` and leave out `CSP_EXPECT` to run the report-only variant.
 
 The test checks nonce/header correspondence on staff, QR, kiosk, customer-display and
 documentation responses, nonce renewal and incoming-header replacement, non-cacheable
@@ -117,9 +123,10 @@ and checks interactions, theme initialization, client navigation, same-origin fr
 the documentation iframe, a real local websocket and browser-generated printing.
 It also checks actual browser report delivery to the receiver.
 
-Both report-only and **test-proxy-only enforcement** are exercised. A non-nonced inline
-probe must be reported in both modes and blocked only in enforcement. No production
-enforcement switch is introduced. API fixtures do not validate backend business rules,
+CI runs the whole script twice: against the default (enforcing) server, and against a
+server started with `CSP_REPORT_ONLY=true`, where enforcement is simulated by the test
+proxy. A non-nonced inline probe must be reported in both modes and blocked only in
+enforcement. API fixtures do not validate backend business rules,
 the Socket.IO protocol, payment settlement or physical printers. The YouTube frame is a
 network fixture; this checks the permitted origin, not the external video service.
 
@@ -145,21 +152,9 @@ email and a one-character password, and select **Sign in**. Confirm the validati
 message appears without CSP reports. Use a fresh page load when comparing builds;
 old reports in a preserved console are not evidence of a new violation.
 
-## Promotion and rollback
+## Rollback
 
-Before considering enforcement:
-
-1. Observe sanitized reports on representative installations and identify legitimate
-   violations locally. Keep a record of each necessary source and its purpose.
-2. Keep production browser tests green. Exercise actual staff/QR/kiosk/display flows,
-   kiosk offline/reconnect, receipt/KOT/holerite printing, configured gateways,
-   payment-provider redirects and media, and the deployed HTTPS/reverse-proxy stack.
-3. Measure the rendering impact on the smallest supported restaurant server. Confirm
-   that no proxy/CDN caches nonced HTML or rewrites only one half of the nonce pair.
-4. Review the style and websocket compatibility allowances and obtain maintainer
-   approval for a separate enforcement rollout. Test a small deployment first.
-
-If an enforcement trial blocks a legitimate flow, restore the **response** header to
-`Content-Security-Policy-Report-Only`, retaining the request nonce and collection.
-Do not solve the incident by adding broad unsafe script allowances. Investigate the
-specific violation, add a regression, then reassess the policy.
+If enforcement blocks a legitimate flow, set `CSP_REPORT_ONLY=true` and restart the web
+process. The request nonce and violation collection stay on. Do not solve the incident
+by adding broad unsafe script allowances. Investigate the specific violation, add a
+regression, then reassess the policy.
