@@ -13,7 +13,8 @@ const fake = {
   fields: [],
 };
 jest.mock('./adapters/registry', () => ({
-  getAdapter: (k: string | null) => (k === 'fake' ? fake : null),
+  getAdapter: (k: string | null) =>
+    k === 'fake' || k === 'viva' ? fake : null,
   listAdapters: () => [],
 }));
 
@@ -607,5 +608,74 @@ describe('stale pending refunds', () => {
         data: expect.objectContaining({ status: 'FAILED' }),
       }),
     );
+  });
+});
+
+describe('viva terminal intent: waiting for the terminal app callback', () => {
+  // The deep link's clientTrxRef is our own gatewayPayment id; Viva's
+  // transaction API only knows the transaction id the terminal app's
+  // callback swaps in. Polling before that must not touch the provider at
+  // all (it would only rain 404s) and must expire after the wait window.
+  const vivaRow = () => ({
+    provider: 'viva',
+    checkoutUrl: null,
+    // Before the callback, createPayment set our own id as the deep link's
+    // clientTrxRef and the row's providerRef.
+    providerRef: 'gp1',
+    aadeTransactionId: null,
+    aadeProviderSignature: null,
+  });
+
+  it('does not call the provider while no callback has arrived', async () => {
+    const { svc, pay, prisma } = setup({ ...vivaRow() });
+    prisma.paymentGatewayCatalogEntry.findFirst.mockResolvedValue({
+      adapter: 'viva',
+    });
+    await svc.refresh('gp1');
+    expect(fake.fetchStatus).not.toHaveBeenCalled();
+    expect(pay.status).toBe('CREATED');
+  });
+
+  it('expires the intent after the wait window without a callback', async () => {
+    const { svc, pay, prisma } = setup({
+      ...vivaRow(),
+      createdAt: new Date(Date.now() - 11 * 60_000),
+    });
+    prisma.paymentGatewayCatalogEntry.findFirst.mockResolvedValue({
+      adapter: 'viva',
+    });
+    await svc.refresh('gp1');
+    expect(fake.fetchStatus).not.toHaveBeenCalled();
+    expect(pay.status).toBe('EXPIRED');
+    expect(pay.note).toMatch(/No terminal result arrived/);
+  });
+
+  it('looks the real transaction id up once the callback swapped it in', async () => {
+    const { svc, orders, prisma } = setup({
+      ...vivaRow(),
+      currency: 'EUR',
+      providerRef: 'TRX-9',
+      aadeTransactionId: '1000123',
+      aadeProviderSignature: 'sig',
+      createdAt: new Date(Date.now() - 11 * 60_000),
+    });
+    prisma.paymentGatewayCatalogEntry.findFirst.mockResolvedValue({
+      adapter: 'viva',
+    });
+    fake.fetchStatus.mockResolvedValue(
+      paid({ paidMinor: 12345, currency: 'EUR' }),
+    );
+    await svc.refresh('gp1');
+    expect(fake.fetchStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'LIVE' }),
+      'TRX-9',
+    );
+    expect(orders.checkout).toHaveBeenCalledTimes(1);
+    // The callback's AADE fields ride into checkout for the myDATA chain.
+    const dto = orders.checkout.mock.calls[0][3];
+    expect(dto.payments[0].aadeSignatureData).toEqual({
+      aadeProviderSignature: 'sig',
+      aadeTransactionId: '1000123',
+    });
   });
 });

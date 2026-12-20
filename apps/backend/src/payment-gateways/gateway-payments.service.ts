@@ -33,6 +33,11 @@ const REUSE_WINDOW_MS = 30 * 60_000;
 const MIN_REFRESH_GAP_MS = 2_000;
 // A claim younger than this is assumed to still have a live checkout owner.
 const RECOVERY_ABANDONED_MS = 2 * 60_000;
+// How long a Viva terminal intent may wait for the terminal app's callback
+// (deep link opened, card tapped) before the intent counts as expired. The
+// panel polls during this window; no provider lookup happens before the
+// callback swaps in the real transaction id.
+const VIVA_WAIT_MS = 10 * 60_000;
 
 export class WebhookRejected extends Error {}
 
@@ -397,6 +402,31 @@ export class GatewayPaymentsService {
     });
     const adapter = getAdapter(entry?.adapter);
     if (!conn || !adapter) return this.present(p);
+
+    // Viva app-to-app: before the terminal app's callback arrives the row's
+    // providerRef is still OUR reference (the deep link's clientTrxRef), which
+    // Viva's transaction API does not know — polling it only rains 404s. The
+    // outcome is delivered by the callback (reportTerminalResult), which swaps
+    // in the real transaction id; until then there is nothing to look up. If
+    // no callback has arrived after the wait window, the intent expires.
+    if (
+      entry?.adapter === 'viva' &&
+      !p.aadeTransactionId &&
+      p.providerRef === p.id
+    ) {
+      if (Date.now() - p.createdAt.getTime() > VIVA_WAIT_MS) {
+        return this.present(
+          await this.prisma.gatewayPayment.update({
+            where: { id: p.id },
+            data: {
+              status: 'EXPIRED',
+              note: 'No terminal result arrived — the deep link was probably never opened on a device with the Viva Terminal app.',
+            },
+          }),
+        );
+      }
+      return this.present(p);
+    }
 
     let remote: RemoteStatus;
     try {
