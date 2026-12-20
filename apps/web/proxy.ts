@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { buildCsp } from "./lib/csp";
+import { frameAncestors, parseEmbedOrigins } from "./lib/embed";
 
 // Generate a cryptographically secure random nonce per request. Next.js reads
 // the nonce from the REQUEST's Content-Security-Policy header during rendering.
@@ -32,6 +33,15 @@ export function proxy(request: NextRequest) {
   });
   // Report-Only on the response: violations are reported, not enforced.
   response.headers.set("Content-Security-Policy-Report-Only", csp);
+  // The public table-ordering page may be framed by the origins the operator listed in
+  // EMBED_ALLOWED_ORIGINS (default: none). Enforced here rather than report-only; next.config
+  // leaves X-Frame-Options off this one path so this header is the single rule for it.
+  if (request.nextUrl.pathname.startsWith("/order/")) {
+    response.headers.set(
+      "Content-Security-Policy",
+      frameAncestors(parseEmbedOrigins(process.env.EMBED_ALLOWED_ORIGINS)),
+    );
+  }
   // A cached HTML document would reuse a nonce or mismatch a fresh header.
   // Build assets remain immutable/cacheable because the matcher excludes them.
   response.headers.set("Cache-Control", "private, no-store");

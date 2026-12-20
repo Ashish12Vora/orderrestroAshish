@@ -4056,5 +4056,10 @@
   "Table {name}: payment pending": "Mesa {name}: pago pendiente",
   "Table {name}: attention cleared": "Mesa {name}: atención resuelta",
   "Add branch": "Añadir sucursal",
-  "Last guest owes {formatCurrency}.": "El último invitado debe {formatCurrency}."
+  "Last guest owes {formatCurrency}.": "El último invitado debe {formatCurrency}.",
+  "Could not update the item": "No se pudo actualizar el artículo",
+  "Availability by branch": "Disponibilidad por sucursal",
+  "Switch an item on or off for each branch. Switching it off hides it from that branch's till, QR menu and kiosk; other branches are not touched.": "Activa o desactiva un artículo en cada sucursal. Al desactivarlo se oculta de la caja, el menú QR y el quiosco de esa sucursal; las demás no cambian.",
+  "{item} at {branch}": "{item} en {branch}",
+  "Not on this menu": "No está en este menú"
 }

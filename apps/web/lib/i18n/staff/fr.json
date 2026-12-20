@@ -4056,5 +4056,10 @@
   "Table {name}: payment pending": "Table {name} : paiement en attente",
   "Table {name}: attention cleared": "Table {name} : attention résolue",
   "Add branch": "Ajouter une succursale",
-  "Last guest owes {formatCurrency}.": "Le dernier convive doit {formatCurrency}."
+  "Last guest owes {formatCurrency}.": "Le dernier convive doit {formatCurrency}.",
+  "Could not update the item": "Impossible de mettre à jour l'article",
+  "Availability by branch": "Disponibilité par succursale",
+  "Switch an item on or off for each branch. Switching it off hides it from that branch's till, QR menu and kiosk; other branches are not touched.": "Activez ou désactivez un article pour chaque succursale. Désactivé, il disparaît de la caisse, du menu QR et de la borne de cette succursale ; les autres ne changent pas.",
+  "{item} at {branch}": "{item} à {branch}",
+  "Not on this menu": "Pas dans ce menu"
 }

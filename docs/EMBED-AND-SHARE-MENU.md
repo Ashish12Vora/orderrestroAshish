@@ -23,11 +23,23 @@ Use the Integration API: your site's *server* reads the menu and places orders, 
 them. Nothing in the browser holds a secret. Full walkthrough, scopes and a working Next.js example:
 [`website-integration.md`](website-integration.md) (API reference: [`integrations-api.md`](integrations-api.md)).
 
-## 3. An `<iframe>` — not supported yet
+## 3. An `<iframe>` — supported for the ordering page, for sites you list
 
-OrderRestro currently tells browsers **not** to let other sites frame its pages
-(`X-Frame-Options: SAMEORIGIN` and CSP `frame-ancestors 'self'`). This protects the staff screens from
-click-jacking, so an `<iframe src="https://…/order/…">` on another domain will show an empty box. Do not
-work around it by loosening the header for the whole app. Supporting an iframe safely needs an allow-list of
-the origins that may frame **only** the public ordering pages; that is planned, not shipped.
-Until then use option 1 or 2.
+By default nothing can frame OrderRestro (`X-Frame-Options: SAMEORIGIN`), which protects the staff screens from
+click-jacking. The table-ordering page (`/order/<token>`) can be allowed to appear on **your** website only:
+
+1. Set `EMBED_ALLOWED_ORIGINS` for the **web** container to a comma-separated list of exact origins, for example
+   `EMBED_ALLOWED_ORIGINS=https://www.example.com,https://example.com` (in `.env` next to `docker-compose.yml`), then
+   recreate the web container.
+2. Embed it:
+
+```html
+<iframe src="https://orders.example.com/order/TABLE_TOKEN" title="Order from your table"
+        style="width:100%;height:720px;border:0" allow="clipboard-write"></iframe>
+```
+
+Rules: only exact `http(s)` origins count. Wildcards, paths, credentials and other schemes are ignored, so a typo
+cannot open the page to every site. Only `/order/…` is affected; the dashboard, kiosk and billing pages stay unframeable.
+Payments that redirect away from the page (some gateways) may not complete inside a frame: test your gateway, or link
+out instead. Guest sessions use storage inside the frame; a browser that blocks third-party storage keeps them in memory
+only for that visit.

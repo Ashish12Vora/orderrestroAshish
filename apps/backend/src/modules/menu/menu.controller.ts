@@ -182,6 +182,12 @@ export class MenuController {
 
   // --- Menu items -----------------------------------------------------------
 
+  @Auth('menu.manage')
+  @Get('branch-availability')
+  branchAvailability(@CurrentUser() user: SessionUser) {
+    return this.menuService.branchAvailability(user.restaurantId);
+  }
+
   @Auth('menu.view')
   @Get('items')
   async listItems(

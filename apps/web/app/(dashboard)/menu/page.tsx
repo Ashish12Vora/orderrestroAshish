@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { AddCategoryDialog } from "@/components/menu/add-category-dialog";
+import { BranchAvailabilityDialog } from "@/components/menu/branch-availability-dialog";
 import { CoursesManagerDialog } from "@/components/menu/courses-manager";
 import { ImportCsvDialog } from "@/components/imports/import-csv-dialog";
 import { BulkPriceDialog } from "@/components/menu/bulk-price-dialog";
@@ -133,6 +134,7 @@ function BranchMenu({ branchId }: { branchId: string | null }) {
       <div className="flex flex-wrap items-center gap-4">
         {hasPermission(me?.user, "allergens.view") && <Link href="/allergens" className="text-sm font-medium text-primary underline underline-offset-4">{t("Allergen information")}</Link>}
         {canManage && <CoursesManagerDialog branchId={branchId} />}
+        {canManage && <BranchAvailabilityDialog />}
       </div>
       <div className="flex items-center justify-between">
         <div>

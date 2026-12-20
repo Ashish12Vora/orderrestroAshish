@@ -4056,5 +4056,10 @@
   "Table {name}: payment pending": "Mesa {name}: pagamento pendente",
   "Table {name}: attention cleared": "Mesa {name}: atenção resolvida",
   "Add branch": "Adicionar filial",
-  "Last guest owes {formatCurrency}.": "O último convidado deve {formatCurrency}."
+  "Last guest owes {formatCurrency}.": "O último convidado deve {formatCurrency}.",
+  "Could not update the item": "Não foi possível atualizar o item",
+  "Availability by branch": "Disponibilidade por filial",
+  "Switch an item on or off for each branch. Switching it off hides it from that branch's till, QR menu and kiosk; other branches are not touched.": "Ative ou desative um item em cada filial. Desativado, ele some do caixa, do menu QR e do quiosque dessa filial; as outras não mudam.",
+  "{item} at {branch}": "{item} em {branch}",
+  "Not on this menu": "Não está neste menu"
 }

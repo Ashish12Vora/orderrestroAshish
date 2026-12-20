@@ -137,6 +137,10 @@ services:
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-1995}:3000"
+    environment:
+      # Websites allowed to show the table-ordering page in an <iframe> (comma separated exact
+      # origins, e.g. https://www.example.com). Empty = nobody. See docs/EMBED-AND-SHARE-MENU.md.
+      EMBED_ALLOWED_ORIGINS: "${EMBED_ALLOWED_ORIGINS:-}"
     depends_on:
       - backend
 

@@ -47,7 +47,13 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    // The table-ordering page (/order/...) is the one page that may be framed, and only by the
+    // origins in EMBED_ALLOWED_ORIGINS (enforced by proxy.ts as frame-ancestors, 'self' by default),
+    // so it is the only path without X-Frame-Options. Everything else stays SAMEORIGIN.
+    return [
+      { source: "/((?!order/).*)", headers: SECURITY_HEADERS },
+      { source: "/order/:path*", headers: SECURITY_HEADERS.filter((h) => h.key !== "X-Frame-Options") },
+    ];
   },
   // socket.io's endpoint is literally "/socket.io/" — the backend 404s on the
   // slash-less form, so Next must not redirect it.

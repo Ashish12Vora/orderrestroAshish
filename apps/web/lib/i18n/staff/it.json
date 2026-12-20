@@ -4056,5 +4056,10 @@
   "Table {name}: payment pending": "Tavolo {name}: pagamento in attesa",
   "Table {name}: attention cleared": "Tavolo {name}: attenzione risolta",
   "Add branch": "Aggiungi filiale",
-  "Last guest owes {formatCurrency}.": "L'ultimo ospite deve {formatCurrency}."
+  "Last guest owes {formatCurrency}.": "L'ultimo ospite deve {formatCurrency}.",
+  "Could not update the item": "Impossibile aggiornare l'articolo",
+  "Availability by branch": "Disponibilità per filiale",
+  "Switch an item on or off for each branch. Switching it off hides it from that branch's till, QR menu and kiosk; other branches are not touched.": "Attiva o disattiva un articolo per ogni filiale. Disattivato, sparisce dalla cassa, dal menu QR e dal chiosco di quella filiale; le altre non cambiano.",
+  "{item} at {branch}": "{item} presso {branch}",
+  "Not on this menu": "Non presente in questo menu"
 }

@@ -1,3 +1,4 @@
+import { buildBranchAvailability } from './branch-availability';
 import {
   BadRequestException,
   ConflictException,
@@ -28,6 +29,29 @@ const ACTIVE_MODIFIERS = {
 
 @Injectable()
 export class MenuService {
+  /** Every branch of the restaurant and each item's on/off + price per branch (see branch-availability.ts). */
+  async branchAvailability(restaurantId: string) {
+    const branches = await this.prisma.branch.findMany({
+      where: { restaurantId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+    const items = await this.prisma.menuItem.findMany({
+      where: { branchId: { in: branches.map((b) => b.id) } },
+      select: {
+        id: true,
+        branchId: true,
+        name: true,
+        isActive: true,
+        price: true,
+        category: { select: { name: true } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      take: 5000,
+    });
+    return buildBranchAvailability(branches, items);
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,

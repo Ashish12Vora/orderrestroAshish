@@ -11,6 +11,9 @@
   out), modifiers, kitchen stations, courses, recipes and stock links, because those point at records that belong to
   the source branch. Set them up in the new branch.
 - **Menus are per branch.** Categories, items, prices, modifiers and tables belong to one branch, so two branches can
-  carry different items, prices and ingredients, and changing one never touches the other. A single list that switches
-  one item on or off for every location at once does not exist yet.
-- API: `POST /api/v1/branches` with `{ name, address?, phone?, copyFromBranchId?, copyMenu? }` (permission `settings.manage`).
+  carry different items, prices and ingredients, and changing one never touches the other.
+- **One list for every location:** on the Menu page, **Availability by branch** (shown once there are two or more branches,
+  for roles that can manage the menu) lists each item once with an on/off switch and its price per branch. Items are matched
+  across branches by category and name. Switching an item off hides it from that branch's till, QR menu and kiosk and
+  blocks new orders for it there; other branches are not touched. A branch without the item shows "Not on this menu".
+- API: `POST /api/v1/branches` with `{ name, address?, phone?, copyFromBranchId?, copyMenu? }` (permission `settings.manage`). `GET /api/v1/menu/branch-availability` (permission `menu.manage`) returns the list behind the availability screen.
