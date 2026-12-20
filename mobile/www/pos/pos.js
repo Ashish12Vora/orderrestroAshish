@@ -59,6 +59,15 @@ function allergenNotice(item, selectedIds = []) {
 const restaurantZone = () => storedZone(S.snap?.restaurant.timezone);
 const transactionTime = (value) => new Date(value).toLocaleString(undefined, { timeZone: restaurantZone() });
 const transactionDate = (value) => new Date(value).toLocaleDateString(undefined, { timeZone: restaurantZone() });
+// Quick "cash received" buttons: bills a customer in that currency would actually hand over.
+// Dollar-style currencies get 5/10/20/50/100 notes at or above the total; the rest keep the
+// original rupee-style 100/200/500/2000 shortcuts.
+const DOLLAR_NOTES = new Set(['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'SGD']);
+function cashQuickAmounts(total, currency) {
+  if (!DOLLAR_NOTES.has(currencyCode(currency))) return [total, 100, 200, 500, 2000];
+  const notes = [5, 10, 20, 50, 100].filter((n) => n >= total).slice(0, 3);
+  return [total, ...(notes.length ? notes : [100])];
+}
 const money = (value) => formatMoney(value, S.snap.restaurant.currency);
 const billMoney = (sale, value) => formatMoney(value, saleCurrency(sale, S.snap.restaurant));
 const matchLanguage = () => {
@@ -1588,7 +1597,7 @@ async function openPay() {
             (r, i) => `<div class="mt"><div class="seg" role="group" aria-label="${esc(matchText('paymentMethod'))}">${METHODS.map(([m, l]) => `<button data-m="${i}:${m}" aria-pressed="${r.method === m}">${l}</button>`).join('')}</div>
             <label for="am${i}">${esc(rows.length === 1 ? matchText('customerPaysNow') : r.method === 'CASH' ? matchText('cashReceived') : matchText('amount'))}${currencyLabel(paymentCurrency)}</label>
             <input id="am${i}" data-am="${i}" type="number" inputmode="decimal" value="${esc(r.amount)}">
-            ${r.method === 'CASH' ? `<div class="chips mt" style="padding-bottom:0">${[bill.total, 100, 200, 500, 2000].filter((q, k, a) => a.indexOf(q) === k).map((q) => `<button class="chip" data-q="${i}:${q}">${q === bill.total ? 'Exact' : payMoney(q)}</button>`).join('') + (can('offlineOptions') ? `<button class="chip" data-q="${i}:0">Nothing now</button>` : '')}</div>` : ''}
+            ${r.method === 'CASH' ? `<div class="chips mt" style="padding-bottom:0">${cashQuickAmounts(bill.total, paymentCurrency).filter((q, k, a) => a.indexOf(q) === k).map((q) => `<button class="chip" data-q="${i}:${q}">${q === bill.total ? 'Exact' : payMoney(q)}</button>`).join('') + (can('offlineOptions') ? `<button class="chip" data-q="${i}:0">Nothing now</button>` : '')}</div>` : ''}
             ${r.method !== 'CASH' ? `<label for="rf${i}">Reference (optional)</label><input id="rf${i}" data-rf="${i}" value="${esc(r.reference || '')}" placeholder="Transaction id">` : ''}</div>`,
           )
           .join('')}

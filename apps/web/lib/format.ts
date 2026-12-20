@@ -1,5 +1,19 @@
 import type { IngredientUnit, StaffRole } from "@nodedr-restaurant/types";
 
+// The app's English is British (en-GB), which writes dollars as "US$12.50". A restaurant
+// that trades in dollars expects "$12.50", so English follows the currency's own region.
+const ENGLISH_FOR_CURRENCY: Record<string, string> = {
+  USD: "en-US",
+  CAD: "en-CA",
+  AUD: "en-AU",
+  NZD: "en-NZ",
+};
+
+export function currencyLocale(locale: string | undefined, currency: string): string | undefined {
+  if (locale && !/^en(-GB)?$/i.test(locale)) return locale;
+  return ENGLISH_FOR_CURRENCY[currency.toUpperCase()] ?? locale;
+}
+
 export function formatCurrency(
   value: number | string,
   currency?: string,
@@ -8,7 +22,7 @@ export function formatCurrency(
   // While settings load, never label a payment with another restaurant's currency.
   if (!currency || !/^[a-z]{3}$/i.test(currency)) return "—";
   const amount = typeof value === "string" ? Number(value) : value;
-  return new Intl.NumberFormat(locale, {
+  return new Intl.NumberFormat(currencyLocale(locale, currency), {
     style: "currency",
     currency,
     maximumFractionDigits: 2,
