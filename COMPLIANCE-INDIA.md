@@ -1,5 +1,5 @@
 # EU/Germany/Greece compliance notes
-<!-- qms: id=QMS-17 version=1.0 stand=2026-12-20 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
+<!-- qms: id=QMS-16 version=1.1 stand=2026-12-20 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
 
 Last updated 20 December 2026. Replaces the former India-specific compliance notes, which are retained as `COMPLIANCE-INDIA-RETIRED.md` (same structure, different jurisdiction).
 

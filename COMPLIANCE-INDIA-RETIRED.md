@@ -1,5 +1,4 @@
-# India compliance notes
-<!-- qms: id=QMS-16 version=1.0 stand=2026-12-19 autor=chrisadm freigabe=chrisadm naechste-pruefung=2027-06-30 -->
+# India compliance notes (retired — superseded by COMPLIANCE-INDIA.md, now the EU/DSGVO doc)
 
 Last updated 15 August 2026. Also published as a live page at `/docs/compliance-india` on any running deployment.
 
