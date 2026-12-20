@@ -75,6 +75,7 @@ export const menuItemSchema = z.object({
 export type MenuItemDto = z.infer<typeof menuItemSchema>;
 export const updateMenuItemSchema = updateSchemaOf(menuItemSchema);
 export const updateMenuCategorySchema = updateSchemaOf(menuCategorySchema);
+export const updateModifierGroupSchema = updateSchemaOf(modifierGroupSchema);
 
 export const courseSchema = z.object({
   name: z.string().trim().min(1).max(80),
