@@ -192,4 +192,28 @@ export class GatewayPaymentsPublicController {
   status(@Param('id') id: string) {
     return this.svc.publicStatus(id);
   }
+
+  /**
+   * Provider URL verification (Viva): a plain GET that must echo the merchant's
+   * webhook key. Kept next to the POST webhook because it is the same URL —
+   * Viva verifies with GET, then delivers notifications with POST.
+   */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('webhook/:restaurantId/:provider/:mode')
+  async webhookHandshake(
+    @Param('restaurantId') restaurantId: string,
+    @Param('provider') provider: string,
+    @Param('mode') mode: string,
+  ) {
+    const m = mode.toUpperCase();
+    if (m !== 'TEST' && m !== 'LIVE') {
+      throw new BadRequestException('Bad request');
+    }
+    try {
+      return await this.svc.webhookHandshake(restaurantId, provider, m);
+    } catch (e) {
+      if (e instanceof WebhookRejected) throw new UnauthorizedException();
+      throw e;
+    }
+  }
 }

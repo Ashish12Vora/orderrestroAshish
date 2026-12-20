@@ -157,6 +157,15 @@ export interface PaymentGatewayAdapter {
   ): Promise<RefundRemoteStatus>;
 
   testConnection(ctx: GatewayContext): Promise<TestOutcome>;
+  /**
+   * Optional: answer the provider's URL-verification call. Some providers
+   * (Viva) verify a webhook URL by GETting it before they will accept it, and
+   * expect the endpoint to echo a per-merchant key. Returning that key only
+   * proves the URL belongs to this merchant; it is NOT a payment proof, and
+   * incoming notifications still go through `verifyWebhook`.
+   * Absent = this provider has no such handshake and the GET route stays closed.
+   */
+  webhookHandshake?(ctx: GatewayContext): Promise<Record<string, string>>;
   createPayment(
     ctx: GatewayContext,
     input: CreatePaymentInput,

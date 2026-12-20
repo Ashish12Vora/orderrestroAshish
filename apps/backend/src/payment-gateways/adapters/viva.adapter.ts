@@ -16,12 +16,25 @@ import { gatewayFetch } from './http';
 //   App-to-app:    https://developer.viva.com/apis-for-point-of-sale/card-terminal-apps/android-app/sale/
 //   Fiscalisation: https://developer.viva.com/viva-fiscalisation/
 //
-// The demo and live hosts differ; the mode picks the host. Demo accounts use
-// a fixed 2FA code ('111111') — that is a portal login fact, not a secret.
-const base = (c: GatewayContext) =>
+// Viva splits its services across three hosts per environment, and mixing
+// them up is a silent failure: the web portal accepts TCP but never answers
+// an API request, so the caller only sees a timeout.
+//   accounts → OAuth2 token endpoint (/connect/token)
+//   api      → payment + webhook APIs
+//   portal   → Self Care web UI, and where webhook notifications are POSTed
+// Demo accounts use a fixed 2FA code ('111111') — a portal login fact, not a
+// secret. Verified against the live endpoints: /connect/token answers
+// {"error":"invalid_client"} (HTTP 400) on the accounts host and times out on
+// the portal host.
+const accountsBase = (c: GatewayContext) =>
   c.mode === 'TEST'
-    ? 'https://demo.vivapayments.com'
-    : 'https://vivapayments.com';
+    ? 'https://demo-accounts.vivapayments.com'
+    : 'https://accounts.vivapayments.com';
+
+const apiBase = (c: GatewayContext) =>
+  c.mode === 'TEST'
+    ? 'https://demo-api.vivapayments.com'
+    : 'https://api.vivapayments.com';
 
 const basicAuth = (ctx: GatewayContext) =>
   Buffer.from(
@@ -126,7 +139,7 @@ export const vivaAdapter: PaymentGatewayAdapter = {
       label: 'Client ID (Merchant ID / OAuth ID)',
       secret: false,
       required: true,
-      help: 'Demo-Portal → Settings → API Access → „POS APIs Credentials" oder „Smart Checkout Credentials" → generiertes ID-Paar. Im Test-Modus die Demo-Credentials (demo.vivapayments.com) eintragen, im Live-Modus die Live-Credentials.',
+      help: 'Demo-Portal (demo.vivapayments.com) → Settings → API Access → „POS APIs Credentials" → generiertes ID-Paar. Diese Credentials gehören zum OAuth2-Token-Endpunkt der Accounts-Umgebung (demo-accounts.vivapayments.com/connect/token), nicht zum Portal-Host. Im Test-Modus die Demo-Credentials eintragen, im Live-Modus die Live-Credentials.',
     },
     {
       key: 'clientSecret',
@@ -140,7 +153,7 @@ export const vivaAdapter: PaymentGatewayAdapter = {
   async testConnection(ctx): Promise<TestOutcome> {
     try {
       const token = (await gatewayFetch<{ access_token?: string }>(
-        `${base(ctx)}/connect/token`,
+        `${accountsBase(ctx)}/connect/token`,
         {
           method: 'POST',
           headers: {
@@ -181,12 +194,38 @@ export const vivaAdapter: PaymentGatewayAdapter = {
     );
   },
 
+  /**
+   * Viva verifiziert eine Webhook-URL, indem es sie per GET aufruft und
+   * erwartet, dass die Antwort den Webhook-Key als JSON ausgibt
+   * (`{"Key":"..."}`). Den Key holt Viva selbst über
+   * `GET /acquiring/v1/webhooks/token` mit Basic Auth — wir fragen ihn mit den
+   * Merchant-Credentials ab und geben ihn unverändert zurück.
+   *
+   * Der Key belegt nur, dass die URL zu diesem Merchant gehört. Er ist kein
+   * Zahlungsnachweis; eingehende Notifications werden weiterhin von
+   * `verifyWebhook` geprüft (im Skeleton: abgelehnt).
+   */
+  async webhookHandshake(ctx): Promise<Record<string, string>> {
+    const body = await gatewayFetch<{ Key?: string }>(
+      `${apiBase(ctx)}/acquiring/v1/webhooks/token`,
+      { headers: { Authorization: `Basic ${basicAuth(ctx)}` } },
+    );
+    const key = body?.Key;
+    if (typeof key !== 'string' || key.length === 0) {
+      throw new GatewayError(
+        'Viva hat keinen Webhook-Verifikationsschlüssel zurückgegeben.',
+      );
+    }
+    return { Key: key };
+  },
+
   verifyWebhook(): VerifiedWebhook {
-    // Viva-Webhooks verlangen eine Validierungs-Handshake-Notifikation; wir haben das
-    // im Skeleton bewusst NICHT implementiert. Ein unbestätigter Webhook darf niemals
-    // als Zahlungsnachweis durchgehen — deswegen hier hart ablehnen.
+    // Die URL-Verifikation (GET-Handshake, siehe webhookHandshake) ist
+    // implementiert, die Signaturprüfung eingehender Notifications noch nicht.
+    // Ein unbestätigter Webhook darf niemals als Zahlungsnachweis durchgehen —
+    // deswegen hier weiterhin hart ablehnen.
     throw new GatewayError(
-      'Viva webhooks werden in diesem Skeleton-Bauschritt noch nicht verarbeitet (bewusst aus Sicherheitsgründen abgelehnt).',
+      'Viva-Webhook-Notifications werden in diesem Skeleton-Bauschritt noch nicht verarbeitet (bewusst aus Sicherheitsgründen abgelehnt). Die URL-Verifikation per GET ist dagegen möglich.',
     );
   },
 };

@@ -653,6 +653,37 @@ export class GatewayPaymentsService {
     return { duplicate: false };
   }
 
+  /**
+   * The provider's URL-verification call (Viva GETs the webhook URL and expects
+   * the merchant's webhook key echoed back). This proves only that the URL
+   * belongs to this merchant — it is not a payment proof, so it deliberately
+   * runs no refresh and writes nothing. A provider without a handshake, or an
+   * unknown connection, gets the same generic rejection as a bad webhook.
+   */
+  async webhookHandshake(
+    restaurantId: string,
+    provider: string,
+    mode: GatewayModeKey,
+  ): Promise<Record<string, string>> {
+    const conn = await this.prisma.paymentGatewayConnection.findUnique({
+      where: { restaurantId_provider: { restaurantId, provider } },
+    });
+    const entry = await this.prisma.paymentGatewayCatalogEntry.findFirst({
+      where: { key: provider, OR: [{ restaurantId }, { restaurantId: null }] },
+      orderBy: { restaurantId: 'desc' },
+    });
+    const adapter = getAdapter(entry?.adapter);
+    if (!conn || !adapter?.webhookHandshake) throw new WebhookRejected();
+    try {
+      return await adapter.webhookHandshake(
+        this.gateways.context(restaurantId, conn, mode),
+      );
+    } catch {
+      // Never surface why: a wrong restaurant id and expired keys look alike.
+      throw new WebhookRejected();
+    }
+  }
+
   // ----- refunds -------------------------------------------------------------
 
   /**
