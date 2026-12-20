@@ -157,7 +157,8 @@ async function run() {
     await item.click();
     await page.locator('#cartbtn').click();
     await page.locator('#charge').click();
-    await page.getByRole('heading', { name: 'Payment' }).waitFor();
+    // The page runs under pt-BR, so the payment sheet heading is localized.
+    await page.getByRole('heading', { name: 'Pagamento' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'UPI', exact: true }).count(), 0);
     restaurant.currency = 'BRL';
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
