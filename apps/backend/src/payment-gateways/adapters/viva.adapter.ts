@@ -1,6 +1,5 @@
 import {
   GatewayError,
-  type CreatePaymentInput,
   type CreatePaymentResult,
   type GatewayContext,
   type PaymentGatewayAdapter,
@@ -162,25 +161,23 @@ export const vivaAdapter: PaymentGatewayAdapter = {
     }
   },
 
-  async createPayment(
-    _ctx: GatewayContext,
-    _input: CreatePaymentInput,
-  ): Promise<CreatePaymentResult> {
+  createPayment(): Promise<CreatePaymentResult> {
     // Der echte App-to-App-Flow erzeugt den Deep-Link am POS-Gerät (buildSaleDeepLink)
     // und verarbeitet das Ergebnis im Rückruf (parseSaleResult). Diese Methode wird erst
     // mit dem Adapter-Bauschritt nach der Sandbox-Freischaltung belegt.
-    throw new GatewayError(
-      'Viva createPayment ist im Skeleton noch nicht implementiert. Für den App-to-App-Flow buildSaleDeepLink/parseSaleResult verwenden; Anbindung an den POS-Bau folgt nach der Sandbox-Freischaltung.',
+    return Promise.reject(
+      new GatewayError(
+        'Viva createPayment ist im Skeleton noch nicht implementiert. Fuer den App-to-App-Flow buildSaleDeepLink/parseSaleResult verwenden; Anbindung an den POS-Bau folgt nach der Sandbox-Freischaltung.',
+      ),
     );
   },
 
-  async fetchStatus(
-    _ctx: GatewayContext,
-    _providerRef: string,
-  ): Promise<RemoteStatus> {
+  fetchStatus(): Promise<RemoteStatus> {
     // Terminal-Zahlungen haben keine Server-Order; Status kommt aus dem App-Callback.
-    throw new GatewayError(
-      'Viva fetchStatus ist im Skeleton noch nicht implementiert.',
+    return Promise.reject(
+      new GatewayError(
+        'Viva fetchStatus ist im Skeleton noch nicht implementiert.',
+      ),
     );
   },
 
