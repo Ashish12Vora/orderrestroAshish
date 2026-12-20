@@ -23,7 +23,7 @@ services:
       - nodedr-restaurant-pos
 
   backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.54.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.54.1
     container_name: nodedr-restaurant-pos-backend
     hostname: nodedr-restaurant-pos-backend
     restart: unless-stopped
@@ -89,7 +89,7 @@ services:
             en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
 
   web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.54.0
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.54.1
     container_name: nodedr-restaurant-pos-web
     hostname: nodedr-restaurant-pos-web
     restart: unless-stopped
@@ -189,10 +189,11 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1995"
-  version: "1.54.0"
+  version: "1.54.1"
   update_at: "2026-12-20"
   release_notes:
     en_US: |-
+      1.54.1: Reports name the tax after the branch (Sales Tax, VAT, IVA); the POS cart subtotal on tax-exclusive menus now says it includes tax. No database changes.
       1.54.0: AI agents (MCP) can run an order from creation to payment, Integration API for other platforms (orders list, cancel, webhooks, OpenAPI), M-Pesa guest payment. Three additive database migrations.
       1.53.0: Edit and delete stock items (location, cost, unit), validated update bodies, dashboard currency, rate-limited public menu, 500-row list caps. No database changes.
       1.52.0: Per-line kitchen notes, reorder a bill, table order history, more menu item fields, website-kit modifiers and combos, validated sync and AI payloads, more 500-row list caps. One additive migration (audit-log index).
