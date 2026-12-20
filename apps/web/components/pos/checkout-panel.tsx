@@ -249,6 +249,7 @@ export function CheckoutPanel({
   const entered = parseMoney(amountText);
   const plan = planPayment({ remaining: remainingDue, entered, method });
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
+  const guestsLeft = Math.max(1, split - (live?.payments?.length ?? 0));
 
   const checkGiftCard = async () => {
     if (!giftCardCode) return;
@@ -877,7 +878,14 @@ export function CheckoutPanel({
             </div>
           </div>
           {split > 1 && bill && (
-            <p className="-mt-2 text-center text-xs text-muted-foreground">{t("{formatCurrency} each — enter each guest's share as a part payment, or collect separately and complete payment once for the whole table.", { formatCurrency: fmt.currency(round2(balance / split)) })}</p>
+            // Guests who already paid a part drop out of the split, so the balance
+            // is shared only among those still to pay (paying $5 of $10 between two
+            // leaves the second guest owing $5, not $2.50).
+            guestsLeft <= 1 ? (
+              <p className="-mt-2 text-center text-xs text-muted-foreground">{t("Last guest owes {formatCurrency}.", { formatCurrency: fmt.currency(balance) })}</p>
+            ) : (
+              <p className="-mt-2 text-center text-xs text-muted-foreground">{t("{formatCurrency} each — enter each guest's share as a part payment, or collect separately and complete payment once for the whole table.", { formatCurrency: fmt.currency(round2(balance / guestsLeft)) })}</p>
+            )
           )}
         </>
       )}

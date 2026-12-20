@@ -40,6 +40,8 @@ station chips, (b) realtime now always connects through the web origin (see §6)
    country, add `?lang=` to its address, e.g. `https://…/kiosk/<token>?lang=es` (any of the 20 codes in
    the language picker). A guest can switch language from the header; the choice lasts until the kiosk
    resets for the next customer, then returns to the device's default.
+   In **Settings → Customer kiosk**, the **Starting language** box does this for you: pick a language and the
+   kiosk address and QR code above add the `?lang=` for you. Leave it on *Branch country default* to follow the country.
 
 ### Tablet, Android and Windows kiosk machines
 The page adapts to any screen: text scales with the screen size, landscape and portrait both work, and

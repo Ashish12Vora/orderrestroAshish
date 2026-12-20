@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/context";
 import { Copy, ExternalLink, KeyRound } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
+import { LOCALES, LOCALE_LABELS, type Locale } from "@/lib/i18n/locales";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,9 +29,12 @@ export function KioskCard({
   const setKiosk = useSetKiosk(branchId);
   const update = useUpdateBranchSettings(branchId);
   const [confirmRotate, setConfirmRotate] = useState(false);
+  // "" = follow the branch's country. A chosen language is pinned into the
+  // address itself (?lang=), so it needs no extra setting on the server.
+  const [startLang, setStartLang] = useState<Locale | "">("");
   const url =
     branch.kioskToken && typeof window !== "undefined"
-      ? `${window.location.origin}/kiosk/${branch.kioskToken}`
+      ? `${window.location.origin}/kiosk/${branch.kioskToken}${startLang ? `?lang=${startLang}` : ""}`
       : null;
 
   const run = (action: "enable" | "rotate" | "disable", done: string) =>
@@ -107,6 +111,28 @@ export function KioskCard({
                 <QRCodeSVG value={url} size={112} marginSize={1} />
               </div>
             )}
+          </div>
+
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="kiosk-lang">Starting language</Label>
+              <p className="text-xs text-muted-foreground">
+                The kiosk address and QR above include it. Guests can still change language on screen.
+              </p>
+            </div>
+            <select
+              id="kiosk-lang"
+              value={startLang}
+              onChange={(e) => setStartLang(e.target.value as Locale | "")}
+              className="h-10 rounded-lg border border-input bg-card px-3 text-sm text-foreground"
+            >
+              <option value="">Branch country default</option>
+              {LOCALES.map((l) => (
+                <option key={l} value={l}>
+                  {LOCALE_LABELS[l]}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
