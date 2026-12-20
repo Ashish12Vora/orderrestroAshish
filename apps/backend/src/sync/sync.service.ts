@@ -224,8 +224,28 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     return m;
   }
 
-  private q(id: string) {
-    return `"${id.replace(/"/g, '""')}"`;
+  /**
+   * Quotes an SQL identifier, but only one that is in `allowed`. Anything else
+   * throws, so a name can never reach a query unless the schema lists it.
+   */
+  static quoteIdent(allowed: { has(name: string): boolean }, name: string) {
+    if (typeof name !== 'string' || !allowed.has(name))
+      throw new Error(`unknown identifier ${JSON.stringify(name)}`);
+    return `"${name.replace(/"/g, '""')}"`;
+  }
+
+  /** A synced table name taken from the schema allowlist (this.meta). */
+  private qTable(name: string) {
+    if (!this.meta) throw new Error('sync table metadata is not loaded');
+    return SyncService.quoteIdent(this.meta, name);
+  }
+
+  /** A column of the given synced table, checked against that table's columns. */
+  private qCol(t: TableMeta, name: string) {
+    return SyncService.quoteIdent(
+      { has: (n) => t.cols.includes(n) || t.pk.includes(n) },
+      name,
+    );
   }
 
   /** Newest change per row; keeps log order of the winners. */
@@ -390,8 +410,8 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
       opts.origin,
       c.ts,
     );
-    const tbl = this.q(c.tbl);
-    const pkCols = t.pk.map((p) => this.q(p)).join(', ');
+    const tbl = this.qTable(c.tbl);
+    const pkCols = t.pk.map((p) => this.qCol(t, p)).join(', ');
     if (c.op === 'D') {
       await tx.$executeRawUnsafe(
         `DELETE FROM ${tbl} WHERE (${pkCols}) = (SELECT ${pkCols} FROM jsonb_populate_record(NULL::${tbl}, $1::jsonb))`,
@@ -400,7 +420,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
     } else {
       const sets = t.cols
         .filter((x) => !t.pk.includes(x))
-        .map((x) => `${this.q(x)} = EXCLUDED.${this.q(x)}`);
+        .map((x) => `${this.qCol(t, x)} = EXCLUDED.${this.qCol(t, x)}`);
       const onConflict = sets.length
         ? `ON CONFLICT (${pkCols}) DO UPDATE SET ${sets.join(', ')}`
         : `ON CONFLICT (${pkCols}) DO NOTHING`;
@@ -457,8 +477,8 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async currentRow(tx: Tx, c: SyncChange, t: TableMeta) {
-    const tbl = this.q(c.tbl);
-    const pkCols = t.pk.map((p) => this.q(p)).join(', ');
+    const tbl = this.qTable(c.tbl);
+    const pkCols = t.pk.map((p) => this.qCol(t, p)).join(', ');
     const r = await tx.$queryRawUnsafe<
       { row: Record<string, unknown>; same: boolean }[]
     >(
@@ -854,7 +874,7 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
           await tx.$executeRawUnsafe(
             `ALTER TABLE verifactu_records DISABLE TRIGGER USER`,
           );
-          const tables = [...meta.keys()].map((t) => this.q(t)).join(', ');
+          const tables = [...meta.keys()].map((t) => this.qTable(t)).join(', ');
           await tx.$executeRawUnsafe(
             `TRUNCATE ${tables}, verifactu_records CASCADE`,
           );

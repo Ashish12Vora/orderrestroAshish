@@ -107,3 +107,32 @@ describe('SyncService.validate', () => {
     expect(() => SyncService.validate(input)).toThrow();
   });
 });
+
+describe('SyncService.quoteIdent (identifiers that reach raw SQL)', () => {
+  const allowed = new Set(['menu_items', 'orders', 'we"ird']);
+
+  it('quotes an identifier that the schema lists', () => {
+    expect(SyncService.quoteIdent(allowed, 'menu_items')).toBe('"menu_items"');
+  });
+  it('rejects a table that is not in the allowlist', () => {
+    expect(() => SyncService.quoteIdent(allowed, 'users')).toThrow(
+      /unknown identifier/,
+    );
+    expect(() =>
+      SyncService.quoteIdent(allowed, 'orders"; DROP TABLE orders; --'),
+    ).toThrow(/unknown identifier/);
+  });
+  it('rejects a name with a double quote unless the schema itself lists it', () => {
+    expect(() => SyncService.quoteIdent(allowed, 'a"b')).toThrow(
+      /unknown identifier/,
+    );
+  });
+  it('escapes an embedded double quote in an allowlisted name', () => {
+    expect(SyncService.quoteIdent(allowed, 'we"ird')).toBe('"we""ird"');
+  });
+  it('rejects a non-string name', () => {
+    expect(() =>
+      SyncService.quoteIdent(allowed, undefined as unknown as string),
+    ).toThrow(/unknown identifier/);
+  });
+});
