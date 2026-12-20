@@ -11,6 +11,7 @@ import {
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type {
+  IntegrationWebhookDto,
   IntegrationMenuAvailabilityDto,
   IntegrationOrderListQuery,
   CreateIntegrationOrderDto,
@@ -22,6 +23,10 @@ import { normalisePhone, phoneKey } from '../common/phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { DeliveryService } from '../modules/delivery/delivery.service';
 import { MenuService } from '../modules/menu/menu.service';
+import {
+  WebhooksService,
+  WEBHOOK_EVENTS,
+} from '../modules/webhooks/webhooks.service';
 import { OrdersService } from '../modules/orders/orders.service';
 import { ReferralsService } from '../modules/referrals/referrals.service';
 import { ReservationsService } from '../modules/reservations/reservations.service';
@@ -69,6 +74,7 @@ export class IntegrationsService {
     private readonly referrals: ReferralsService,
     private readonly allergens: AllergensService,
     private readonly menu: MenuService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   private async assertBranch(ctx: IntegrationKeyContext, branchId: string) {
@@ -84,6 +90,23 @@ export class IntegrationsService {
       throw new NotFoundException('Location not found');
     }
     return branch;
+  }
+
+  webhookEvents() {
+    return WEBHOOK_EVENTS;
+  }
+
+  listWebhooks(ctx: IntegrationKeyContext) {
+    return this.webhooks.listForKey(ctx.id);
+  }
+
+  /** The signing secret is in this response and nowhere else. */
+  createWebhook(ctx: IntegrationKeyContext, dto: IntegrationWebhookDto) {
+    return this.webhooks.createForKey(ctx, dto);
+  }
+
+  deleteWebhook(ctx: IntegrationKeyContext, id: string) {
+    return this.webhooks.removeForKey(ctx.id, id);
   }
 
   /** What this key is: lets a connector (Zapier, n8n, a GPT action…) check its credentials and scopes up front. */

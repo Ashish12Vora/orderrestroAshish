@@ -1,4 +1,5 @@
 import {
+  Delete,
   BadRequestException,
   Body,
   Controller,
@@ -23,6 +24,7 @@ import {
   createIntegrationOrderSchema,
   integrationRewardsLookupSchema,
   integrationCancelOrderSchema,
+  integrationWebhookSchema,
   integrationMenuAvailabilitySchema,
   integrationOrderListQuerySchema,
   createIntegrationReservationSchema,
@@ -59,6 +61,49 @@ export class IntegrationsController {
   @Get('me')
   me(@CurrentIntegrationKey() key: IntegrationKeyContext) {
     return this.integrations.me(key);
+  }
+
+  @ApiOperation({
+    summary: 'Event names a webhook can subscribe to',
+  })
+  @RequireScope('webhooks:manage')
+  @Get('webhooks/events')
+  webhookEvents() {
+    return this.integrations.webhookEvents();
+  }
+
+  @ApiOperation({ summary: 'Webhooks this key created' })
+  @RequireScope('webhooks:manage')
+  @Get('webhooks')
+  listWebhooks(@CurrentIntegrationKey() key: IntegrationKeyContext) {
+    return this.integrations.listWebhooks(key);
+  }
+
+  @ApiOperation({
+    summary: 'Subscribe a URL to order and booking events',
+    description:
+      'The URL must be https. Each delivery is signed (X-OrderRestro-Signature, HMAC-SHA256 of "<t>.<body>") with the secret returned here once. A location-scoped key only receives its own location. The subscription stops when the key is revoked.',
+  })
+  @ApiBody({ schema: z.toJSONSchema(integrationWebhookSchema) as never })
+  @RequireScope('webhooks:manage')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('webhooks')
+  @UsePipes(new ZodValidationPipe(integrationWebhookSchema))
+  createWebhook(
+    @CurrentIntegrationKey() key: IntegrationKeyContext,
+    @Body() body: unknown,
+  ) {
+    return this.integrations.createWebhook(key, body as never);
+  }
+
+  @ApiOperation({ summary: 'Delete a webhook this key created' })
+  @RequireScope('webhooks:manage')
+  @Delete('webhooks/:id')
+  deleteWebhook(
+    @CurrentIntegrationKey() key: IntegrationKeyContext,
+    @Param('id') id: string,
+  ) {
+    return this.integrations.deleteWebhook(key, id);
   }
 
   @ApiOperation({ summary: 'List the locations this key can use' })

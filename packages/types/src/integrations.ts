@@ -33,6 +33,12 @@ export const INTEGRATION_SCOPES = [
     description: "Mark a dish sold out for a while, or available again (for example from an inventory or aggregator system).",
   },
   {
+    key: "webhooks:manage",
+    label: "Subscribe to events",
+    description:
+      "Register, list and delete the webhooks this key created itself, so a platform can be told when orders are accepted, ready, paid or cancelled. It never sees other webhooks.",
+  },
+  {
     key: "reservations:write",
     label: "Book tables",
     description: "Create a new table reservation for a location.",
@@ -185,3 +191,11 @@ export const createIntegrationReservationSchema = z.object({
     .optional(),
 });
 export type CreateIntegrationReservationDto = z.infer<typeof createIntegrationReservationSchema>;
+
+// A platform subscribing itself to events. https only, checked server-side.
+export const integrationWebhookSchema = z.object({
+  url: z.string().trim().url().max(500),
+  events: z.array(z.string().trim().min(1).max(40)).min(1).max(20),
+  description: z.string().trim().max(120).optional(),
+});
+export type IntegrationWebhookDto = z.infer<typeof integrationWebhookSchema>;

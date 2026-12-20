@@ -24,6 +24,7 @@ function build(categories: unknown[] = []) {
     {} as never,
     allergens as never,
     {} as never,
+    {} as never,
   );
   return { svc, prisma };
 }

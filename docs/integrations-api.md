@@ -184,6 +184,17 @@ only the routes in this section.
 No scope needed. Returns the key's name, scopes, expiry and the locations it
 can use, so a connector can verify its credentials before doing anything else.
 
+### Webhook subscriptions: `/webhooks`
+
+Scope: `webhooks:manage`. A platform can subscribe itself instead of asking an
+admin to click through Settings. `POST /webhooks` with `{ "url", "events",
+"description"? }` (https only; `GET /webhooks/events` lists the names) returns the
+signing secret **once**. `GET /webhooks` lists, `DELETE /webhooks/:id` removes.
+A key sees and removes only the webhooks it created (at most 10), a
+location-scoped key only receives its own location's events, and the
+subscription stops the moment the key is revoked. Deliveries are signed as
+described under Webhooks below.
+
 ### `GET /locations`
 
 Scope: `locations:read`. Lists active locations. If the key is scoped to

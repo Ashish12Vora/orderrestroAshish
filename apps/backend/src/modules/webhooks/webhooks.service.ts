@@ -32,6 +32,7 @@ export const WEBHOOK_EVENTS = [
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
+const MAX_ENDPOINTS_PER_KEY = 10;
 const TIMEOUT_MS = 8000;
 const BATCH = 20;
 const CLAIM_MS = 2 * 60_000;
@@ -93,8 +94,32 @@ export class WebhooksService {
   }
 
   async emit(restaurantId: string, event: WebhookEvent, data: object) {
+    const eventBranch =
+      typeof (data as { branchId?: unknown }).branchId === 'string'
+        ? (data as { branchId: string }).branchId
+        : null;
     const endpoints = await this.prisma.webhookEndpoint.findMany({
-      where: { restaurantId, isActive: true, events: { has: event } },
+      where: {
+        restaurantId,
+        isActive: true,
+        events: { has: event },
+        AND: [
+          // A subscription pinned to one location only hears about it.
+          {
+            OR: [
+              { branchId: null },
+              ...(eventBranch ? [{ branchId: eventBranch }] : []),
+            ],
+          },
+          // One an API key made stops with the key.
+          {
+            OR: [
+              { integrationKeyId: null },
+              { integrationKey: { revokedAt: null } },
+            ],
+          },
+        ],
+      },
       select: { id: true },
     });
     if (endpoints.length === 0) return;
@@ -126,9 +151,56 @@ export class WebhooksService {
     });
   }
 
+  /** Subscriptions one integration key made; a key never sees anyone else's. */
+  listForKey(keyId: string) {
+    return this.prisma.webhookEndpoint.findMany({
+      where: { integrationKeyId: keyId },
+      take: 50,
+      select: {
+        id: true,
+        url: true,
+        events: true,
+        description: true,
+        isActive: true,
+        branchId: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createForKey(
+    key: { id: string; restaurantId: string; branchId: string | null },
+    dto: { url: string; events: string[]; description?: string },
+  ) {
+    const existing = await this.prisma.webhookEndpoint.count({
+      where: { integrationKeyId: key.id },
+    });
+    if (existing >= MAX_ENDPOINTS_PER_KEY) {
+      throw new BadRequestException(
+        `A key can have at most ${MAX_ENDPOINTS_PER_KEY} webhooks; delete one first`,
+      );
+    }
+    return this.create(key.restaurantId, dto, {
+      integrationKeyId: key.id,
+      branchId: key.branchId,
+    });
+  }
+
+  async removeForKey(keyId: string, id: string) {
+    const found = await this.prisma.webhookEndpoint.findFirst({
+      where: { id, integrationKeyId: keyId },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException('Webhook not found');
+    await this.prisma.webhookEndpoint.delete({ where: { id } });
+    return { ok: true };
+  }
+
   async create(
     restaurantId: string,
     dto: { url: string; events: string[]; description?: string },
+    owner?: { integrationKeyId: string; branchId: string | null },
   ) {
     const events = this.validateEvents(dto.events);
     await this.assertUrl(dto.url);
@@ -140,6 +212,7 @@ export class WebhooksService {
         events,
         description: dto.description,
         secret: sealSecret(secret, this.keyMaterial),
+        ...(owner ?? {}),
       },
       select: {
         id: true,

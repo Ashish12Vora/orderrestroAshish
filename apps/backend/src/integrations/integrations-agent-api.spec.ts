@@ -28,6 +28,7 @@ describe('Integration API for other platforms', () => {
     {} as never,
     {} as never,
     menu as never,
+    {} as never,
   );
   const row = (id: string, at: string) => ({
     id,
@@ -123,5 +124,36 @@ describe('Integration API for other platforms', () => {
     expect(menu.setItemPause).toHaveBeenLastCalledWith('b1', 'm1', 'staff1', {
       resume: true,
     });
+  });
+});
+
+describe('Webhook subscriptions made by an integration key', () => {
+  const webhooks = {
+    listForKey: jest.fn().mockResolvedValue([]),
+    createForKey: jest.fn().mockResolvedValue({ id: 'w1', secret: 'whsec_x' }),
+    removeForKey: jest.fn().mockResolvedValue({ ok: true }),
+  };
+  const ctx = { id: 'k1', restaurantId: 'r1', branchId: 'b1', scopes: [] };
+  const svc = new IntegrationsService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    webhooks as never,
+  );
+
+  it("always acts as the calling key, never on another key's webhooks", async () => {
+    await svc.createWebhook(ctx, {
+      url: 'https://x.test/h',
+      events: ['order.ready'],
+    });
+    expect(webhooks.createForKey).toHaveBeenCalledWith(ctx, expect.anything());
+    await svc.listWebhooks(ctx);
+    expect(webhooks.listForKey).toHaveBeenCalledWith('k1');
+    await svc.deleteWebhook(ctx, 'w9');
+    expect(webhooks.removeForKey).toHaveBeenCalledWith('k1', 'w9');
   });
 });

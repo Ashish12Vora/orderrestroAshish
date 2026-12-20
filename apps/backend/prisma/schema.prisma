@@ -486,6 +486,7 @@ model IntegrationApiKey {
   createdAt  DateTime  @default(now())
 
   orders Order[]
+  webhookEndpoints WebhookEndpoint[]
 
   @@index([restaurantId])
   @@index([branchId])
@@ -2832,9 +2833,18 @@ model WebhookEndpoint {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
+  // Set when an integration API key created this subscription (so a platform
+  // can subscribe itself). It may only see and remove its own, only receives
+  // events for its own location when the key is location-scoped, and stops
+  // receiving them the moment the key is revoked.
+  integrationKeyId String?
+  integrationKey   IntegrationApiKey? @relation(fields: [integrationKeyId], references: [id], onDelete: Cascade)
+  branchId         String?
+
   deliveries WebhookDelivery[]
 
   @@index([restaurantId, isActive])
+  @@index([integrationKeyId])
   @@map("webhook_endpoints")
 }
 
