@@ -26,6 +26,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  release-gate:
+    # ISO 9001 8.6: Freigabe erst nach Konformitaetsnachweis. Dieser Job prueft,
+    # dass der CI-Workflow (Tests/Lint/Audit) fuer denselben Commit gruen war,
+    # bevor ein Release-Artefakt veroeffentlicht wird. Ein v*-Tag-Push startet
+    # CI nicht selbst, deshalb wird der Status des Commits per API geprueft.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: CI-Ergebnis fuer diesen Commit pruefen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/commits/$SHA/check-runs?per_page=100" \
+            | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);const ci=j.check_runs.filter(r=>r.name==='CI');if(!ci.length){console.error('KEIN CI-Run fuer Commit '+process.env.SHA);process.exit(1)}const bad=ci.filter(r=>r.conclusion!=='success');if(bad.length){console.error('CI NICHT gruen auf '+process.env.SHA+': '+bad.map(r=>r.name+'='+r.conclusion).join(', '));process.exit(1)}console.log('Freigabekette OK: CI gruen auf '+process.env.SHA)})"
+
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -129,7 +149,7 @@ jobs:
   publish:
     name: Publish release assets
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
-    needs: [build, test, deps-debian12]
+    needs: [release-gate, build, test, deps-debian12]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
