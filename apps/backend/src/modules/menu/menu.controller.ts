@@ -25,6 +25,7 @@ import {
   stationSchema,
   updateMenuCategorySchema,
   updateMenuItemSchema,
+  updateModifierGroupSchema,
   updateCourseSchema,
   type SessionUser,
 } from '@nodedr-restaurant/types';
@@ -318,6 +319,7 @@ export class MenuController {
 
   @Auth('menu.manage')
   @Patch('modifier-groups/:id')
+  @UsePipes(new ZodValidationPipe(updateModifierGroupSchema))
   async updateModifierGroup(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,

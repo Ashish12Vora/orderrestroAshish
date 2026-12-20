@@ -3,6 +3,7 @@ import {
   stationSchema,
   updateMenuCategorySchema,
   updateMenuItemSchema,
+  updateModifierGroupSchema,
 } from '@nodedr-restaurant/types';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 
@@ -31,5 +32,16 @@ describe('menu body validation', () => {
       BadRequestException,
     );
     expect(pipe.transform({ name: 'Soup' }, meta)).toEqual({ name: 'Soup' });
+  });
+
+  it('modifier-group update rejects an empty name and strips foreign branch ids', () => {
+    const pipe = new ZodValidationPipe(updateModifierGroupSchema);
+    expect(() => pipe.transform({ name: '' }, meta)).toThrow(
+      BadRequestException,
+    );
+    // branchId is a scalar on ModifierGroup: an unvalidated body would mass-assign it.
+    expect(pipe.transform({ name: 'Crust', branchId: 'other' }, meta)).toEqual({
+      name: 'Crust',
+    });
   });
 });
