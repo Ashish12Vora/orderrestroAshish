@@ -1,5 +1,9 @@
 import { BUILTIN_CATALOG } from '../catalog-data';
-import { buildSaleDeepLink, parseSaleResult, vivaAdapter } from './viva.adapter';
+import {
+  buildSaleDeepLink,
+  parseSaleResult,
+  vivaAdapter,
+} from './viva.adapter';
 
 describe('viva adapter skeleton', () => {
   describe('buildSaleDeepLink', () => {
@@ -13,7 +17,9 @@ describe('viva adapter skeleton', () => {
         clientTrxRef: 'order-42',
       });
       expect(link.startsWith('vivapayclient://pay/v1?')).toBe(true);
-      const qs = new URLSearchParams(link.slice('vivapayclient://pay/v1?'.length));
+      const qs = new URLSearchParams(
+        link.slice('vivapayclient://pay/v1?'.length),
+      );
       expect(qs.get('merchantid')).toBe('m-1');
       expect(qs.get('appid')).toBe('app-1');
       expect(qs.get('amount')).toBe('1250'); // minor units, e.g. 12.50 EUR
@@ -66,24 +72,23 @@ describe('viva adapter skeleton', () => {
   describe('adapter declaration', () => {
     it('rejects webhooks until the handshake is implemented', () => {
       expect(() =>
-        vivaAdapter.verifyWebhook(
-          { mode: 'TEST', credentials: {} },
-          {},
-          '{}',
-        ),
+        vivaAdapter.verifyWebhook({ mode: 'TEST', credentials: {} }, {}, '{}'),
       ).toThrow(/noch nicht verarbeitet/);
     });
 
     it('rejects createPayment until the POS bridge exists', async () => {
       await expect(
-        vivaAdapter.createPayment({ mode: 'TEST', credentials: {} }, {
-          amountMinor: 100,
-          currency: 'EUR',
-          reference: 'gw_1',
-          description: 'x',
-          returnUrl: 'https://x/y',
-          notifyUrl: 'https://x/n',
-        }),
+        vivaAdapter.createPayment(
+          { mode: 'TEST', credentials: {} },
+          {
+            amountMinor: 100,
+            currency: 'EUR',
+            reference: 'gw_1',
+            description: 'x',
+            returnUrl: 'https://x/y',
+            notifyUrl: 'https://x/n',
+          },
+        ),
       ).rejects.toThrow(/noch nicht implementiert/);
     });
 
