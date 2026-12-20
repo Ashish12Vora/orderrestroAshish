@@ -98,4 +98,79 @@ describe('viva adapter skeleton', () => {
       expect(row?.adapter).toBe('viva');
     });
   });
+
+  // Viva splits services across hosts: the portal host accepts TCP but never
+  // answers an API call, so pointing the token/webhook calls at it looks like a
+  // network outage. These pin the hosts that actually answer.
+  describe('host routing', () => {
+    const ctx = {
+      mode: 'TEST' as const,
+      credentials: { clientId: 'id', clientSecret: 'secret' },
+    };
+    let fetchSpy: jest.SpyInstance<
+      Promise<Response>,
+      [RequestInfo | URL, RequestInit?]
+    >;
+
+    const reply = (body: unknown, status = 200) =>
+      Promise.resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        text: () => Promise.resolve(JSON.stringify(body)),
+      } as Response);
+
+    beforeEach(() => {
+      fetchSpy = jest.spyOn(global, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    it('asks the accounts host for the OAuth2 token', async () => {
+      fetchSpy.mockReturnValue(reply({ access_token: 'tok' }));
+      const out = await vivaAdapter.testConnection(ctx);
+      expect(out.ok).toBe(true);
+      expect(fetchSpy.mock.calls[0][0]).toBe(
+        'https://demo-accounts.vivapayments.com/connect/token',
+      );
+      const init = fetchSpy.mock.calls[0][1] as RequestInit;
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe('grant_type=client_credentials');
+      expect((init.headers as Record<string, string>).Authorization).toBe(
+        `Basic ${Buffer.from('id:secret').toString('base64')}`,
+      );
+    });
+
+    it('reports a wrong secret as the provider message, not as unreachable', async () => {
+      fetchSpy.mockReturnValue(reply({ error: 'invalid_client' }, 400));
+      const out = await vivaAdapter.testConnection(ctx);
+      expect(out.ok).toBe(false);
+      expect(out.message).not.toMatch(/could not be reached/);
+    });
+
+    it('fetches the webhook key from the api host and echoes it', async () => {
+      fetchSpy.mockReturnValue(reply({ Key: 'B3248222FDCD' }));
+      const out = await vivaAdapter.webhookHandshake!(ctx);
+      expect(out).toEqual({ Key: 'B3248222FDCD' });
+      expect(fetchSpy.mock.calls[0][0]).toBe(
+        'https://demo-api.vivapayments.com/acquiring/v1/webhooks/token',
+      );
+    });
+
+    it('rejects a handshake answer without a key', async () => {
+      fetchSpy.mockReturnValue(reply({}));
+      await expect(vivaAdapter.webhookHandshake!(ctx)).rejects.toThrow(
+        /keinen Webhook-Verifikationsschlüssel/,
+      );
+    });
+
+    it('uses the live hosts in LIVE mode', async () => {
+      fetchSpy.mockReturnValue(reply({ access_token: 'tok' }));
+      await vivaAdapter.testConnection({ ...ctx, mode: 'LIVE' });
+      expect(fetchSpy.mock.calls[0][0]).toBe(
+        'https://accounts.vivapayments.com/connect/token',
+      );
+    });
+  });
 });
