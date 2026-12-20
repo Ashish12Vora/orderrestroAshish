@@ -32,6 +32,9 @@ services:
       VERIFACTU_PRODUCER_NAME: "${VERIFACTU_PRODUCER_NAME:-}"
       VERIFACTU_PRODUCER_COUNTRY: "${VERIFACTU_PRODUCER_COUNTRY:-}"
       VERIFACTU_SYSTEM_ID: "${VERIFACTU_SYSTEM_ID:-}"
+      # AI assistant (Ask page): set in /etc/nodedr-orderrestro/nodedr-orderrestro.env.
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
     depends_on:
       postgres:
         condition: service_healthy

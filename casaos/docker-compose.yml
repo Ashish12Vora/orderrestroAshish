@@ -47,6 +47,10 @@ services:
       # Set to a long random key to make this server the sync hub for Windows
       # PCs (Settings > Server Sync). Empty = sync server off.
       SYNC_API_KEY: ""
+      # AI assistant (Ask page): paste your own Gemini or OpenAI key. Either
+      # one enables it; empty = the assistant explains it has no key.
+      GEMINI_API_KEY: ""
+      OPENAI_API_KEY: ""
       # In-app "Update now" button (Settings > Updates) -> the updater below.
       UPDATER_URL: "http://nodedr-restaurant-pos-updater:8080"
       UPDATER_TOKEN: "nodedr-restaurant-updater"
