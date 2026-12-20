@@ -329,6 +329,14 @@ export class GatewayPaymentsService {
         // Stored as reported, for audit. Only fetchStatus decides the outcome.
         note: `Terminal-Callback: ${JSON.stringify(result).slice(0, 280)}`,
         ...(result.providerRef ? { providerRef: result.providerRef } : {}),
+        // Greek interconnected-terminal fiscal fields for the myDATA chain:
+        // captured only from the callback, forwarded to checkout on settle.
+        ...(result.aadeTransactionId
+          ? { aadeTransactionId: result.aadeTransactionId }
+          : {}),
+        ...(result.aadeProviderSignature
+          ? { aadeProviderSignature: result.aadeProviderSignature }
+          : {}),
         ...(result.status === 'failed' ? { status: 'FAILED' as const } : {}),
       },
     });
@@ -579,6 +587,18 @@ export class GatewayPaymentsService {
                 0,
                 120,
               ),
+            // Greek interconnected-terminal fiscal fields captured from the
+            // terminal app's callback: checkout persists them on the Payment
+            // row so the myDATA submit can file types 7/8 with the provider
+            // signature. Absent unless the callback carried them.
+            ...(p.aadeProviderSignature && p.aadeTransactionId
+              ? {
+                  aadeSignatureData: {
+                    aadeProviderSignature: p.aadeProviderSignature,
+                    aadeTransactionId: p.aadeTransactionId,
+                  },
+                }
+              : {}),
           },
         ],
         allowPartial: true,
