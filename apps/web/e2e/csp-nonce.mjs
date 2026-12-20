@@ -143,7 +143,7 @@ try {
     await clean('QR menu interaction');
     await shot('qr-menu');
 
-    await page.goto(base + '/kiosk/csp-fixture');
+    await page.goto(base + '/kiosk/csp-fixture?lang=es');
     await page.getByRole('button', { name: /Toca la pantalla para empezar/i }).click();
     // The kiosk language control is now a grid picker (20 languages): open
     // it from the current-locale trigger, then pick English by its label.

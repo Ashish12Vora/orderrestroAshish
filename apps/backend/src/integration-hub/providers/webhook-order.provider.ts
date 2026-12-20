@@ -43,6 +43,7 @@ export class WebhookOrderProvider implements IntegrationProvider {
     /** Stored on each order as externalSource. */
     readonly source: string,
     readonly accountIdLabel?: string,
+    readonly countries?: readonly string[],
   ) {}
 
   testConnection(): Promise<TestResult> {

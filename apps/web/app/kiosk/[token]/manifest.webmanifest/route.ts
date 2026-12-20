@@ -1,5 +1,5 @@
 // Per-kiosk web app manifest so the browser's "Add to Home screen" / install
-// creates a shortcut that opens THIS kiosk URL full-screen in landscape. It
+// creates a shortcut that opens THIS kiosk URL full-screen in whatever orientation the tablet or panel is mounted. It
 // is a PWA/browser shortcut only: there is no APK and no Play Store listing.
 
 const TOKEN = /^[a-f0-9]{32}$/;
@@ -10,17 +10,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const base = `/kiosk/${token}`;
   const manifest = {
     id: base,
-    name: "Autopedido",
-    short_name: "Autopedido",
-    description: "Autopedido para clientes",
+    name: "Self-order kiosk",
+    short_name: "Self-order kiosk",
+    description: "Self-service ordering for guests",
     start_url: base,
     scope: `${base}`,
     display: "fullscreen",
-    display_override: ["fullscreen", "standalone"],
-    orientation: "landscape",
+    display_override: ["fullscreen", "standalone", "minimal-ui"],
+    orientation: "any",
     background_color: "#fbf9f8",
     theme_color: "#6D4AFF",
-    lang: "es",
+    lang: "en",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

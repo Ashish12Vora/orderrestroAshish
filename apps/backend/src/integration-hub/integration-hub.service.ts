@@ -54,9 +54,23 @@ export class IntegrationHubService {
       where: { restaurantId },
     });
     const byProvider = new Map(rows.map((r) => [r.provider, r]));
-    return listProviders().map((p) => ({
+    const branches = await this.prisma.branch.findMany({
+      where: { restaurantId },
+      select: { country: true },
+    });
+    const countries = new Set(branches.map((b) => b.country.toUpperCase()));
+    // A country-specific provider shows for restaurants with a branch there, and always
+    // for one that already set it up, so narrowing a list never hides a live connection.
+    const offered = listProviders().filter(
+      (p) =>
+        !p.countries ||
+        byProvider.has(p.key) ||
+        p.countries.some((c) => countries.has(c)),
+    );
+    return offered.map((p) => ({
       key: p.key,
       name: p.name,
+      countries: p.countries ?? null,
       category: p.category,
       description: p.description,
       capabilities: p.capabilities,

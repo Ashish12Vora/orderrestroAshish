@@ -11,12 +11,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { token } = await params;
   return {
-    title: "Autopedido",
-    description: "Pide aquí",
+    title: "Self-order kiosk",
+    description: "Order here",
     // Per-token manifest so "Add to Home screen" opens THIS kiosk, not "/".
     manifest: `/kiosk/${encodeURIComponent(token)}/manifest.webmanifest`,
     robots: { index: false, follow: false },
-    appleWebApp: { capable: true, title: "Autopedido", statusBarStyle: "black-translucent" },
+    appleWebApp: { capable: true, title: "Self-order kiosk", statusBarStyle: "black-translucent" },
     formatDetection: { telephone: false },
   };
 }
@@ -45,6 +45,11 @@ export default function KioskLayout({ children }: { children: React.ReactNode })
       <style>{`
         html { font-size: clamp(14px, min(1.15vw, 2vh), 24px); }
         html, body { overscroll-behavior: none; }
+        /* Touch kiosks (Android tablets, Windows all-in-ones): no double-tap zoom delay,
+           no text-selection or image-drag handles, no grey tap flash. */
+        .kiosk-root { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+        .kiosk-root :not(input, textarea) { user-select: none; -webkit-user-select: none; }
+        .kiosk-root img { -webkit-user-drag: none; }
       `}</style>
       <div className="kiosk-root fixed inset-0 overflow-hidden bg-background text-foreground">
         {children}

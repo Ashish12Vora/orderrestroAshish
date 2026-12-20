@@ -31,12 +31,29 @@ station chips, (b) realtime now always connects through the web origin (see §6)
    invalidates the old one immediately; **Turn kiosk off** removes it.
 2. On the kiosk (Android 14, Chrome): open that address → ⋮ menu → **Add to Home screen / Install app**.
    The generated manifest (`/kiosk/<token>/manifest.webmanifest`) opens that exact kiosk
-   full-screen, landscape, in Spanish.
+   full-screen in whatever orientation the device is mounted (landscape or portrait).
 3. Use the **HTTPS** address. Service worker, install, and screen wake lock only exist in a
    secure context; over plain `http://192.168.x.x` the kiosk still works but without those.
-4. Each customer starts in Spanish. Tap the welcome screen, then select **EN** for English, **PT** for
-   Brazilian Portuguese or **IT** for Italian in the header. The choice applies only to the current kiosk session.
-   [View the order review screen in Brazilian Portuguese](./assets/kiosk-pt-br.png).
+4. **Language.** The kiosk opens in the language of the branch's country (Settings → branch country):
+   United States, India, UK and anything not listed open in **English**; Brazil in Portuguese, Spain and
+   Latin America in Spanish, Italy in Italian, and so on. To pin one device to a language whatever the
+   country, add `?lang=` to its address, e.g. `https://…/kiosk/<token>?lang=es` (any of the 20 codes in
+   the language picker). A guest can switch language from the header; the choice lasts until the kiosk
+   resets for the next customer, then returns to the device's default.
+
+### Tablet, Android and Windows kiosk machines
+The page adapts to any screen: text scales with the screen size, landscape and portrait both work, and
+every target is at least 48 px. Tested at 1280×800 and 800×1280 (tablet), 1920×1080 (Windows panel)
+and 390×844 (phone).
+
+| Device | Setup |
+|---|---|
+| Android tablet or panel | Chrome → open the address → ⋮ → **Add to Home screen / Install app** (opens full-screen). For lock-down use screen pinning, Fully Kiosk Browser or MDM. |
+| Windows all-in-one / kiosk PC | Microsoft Edge: `msedge --kiosk "https://…/kiosk/<token>" --edge-kiosk-type=fullscreen --no-first-run`. Chrome: `chrome --kiosk "https://…/kiosk/<token>"`. For a dedicated machine, use Windows **Assigned Access** (single-app kiosk) with Edge. Touch, mouse and keyboard all work. |
+| iPad | Safari → Share → Add to Home Screen; turn on Guided Access to lock it to the page. |
+
+Long-press, right-click and text selection are disabled on the kiosk so a stray touch never opens a
+browser menu (search and other text fields keep normal editing).
 
 ### Keeping the kiosk locked down and awake (separate from this code)
 This app deliberately does **not** try to bypass Android's security. To stop customers leaving
@@ -44,14 +61,14 @@ the page, use the device's own tools: Android **screen pinning**, a kiosk browse
 Kiosk Browser) or an MDM / device-owner policy pointing at the kiosk address, and disable the
 status/navigation bars there. To keep the screen on permanently use the device's display
 timeout / MDM "stay awake while plugged in" setting. As a courtesy the page requests a standard
-Screen Wake Lock after the first touch of "Toca la pantalla para empezar" and also asks the
+Screen Wake Lock after the first touch of "Touch the screen to start" and also asks the
 browser for full-screen on that tap; both are best-effort and silently skipped if refused.
 
 ## 3. Customer flow and rules
 
 Welcome → eat here / take away (if both configured) → categories + search → options (required
 groups enforced) → basket → review → **submit once** → big order number, shown for 25 s (or until
-"Nuevo pedido"), then a clean start screen.
+"New order"), then a clean start screen.
 
 - **Money is server-side.** The browser sends only item ids, quantities and option ids. Prices,
   options, tax (Spain **IVA**, inclusive/exclusive per branch) and totals are recomputed by the same
@@ -59,8 +76,8 @@ groups enforced) → basket → review → **submit once** → big order number,
   server's figures. Currency/locale use the restaurant's currency with the existing `formatCurrency`.
 - **Exactly one order per basket.** Each basket carries a UUID idempotency key
   (`orders.clientRequestId`, unique per branch). A retry or a double-tap returns the original order.
-  After a network/5xx failure the basket is locked and the only options are **Reintentar** (same key)
-  or **Empezar de nuevo**, because the server may already have the order.
+  After a network/5xx failure the basket is locked and the only options are **Retry** (same key)
+  or **Start over**, because the server may already have the order.
 - **Unavailable product** → the server answers `409 ITEM_UNAVAILABLE`; those lines are removed, the
   customer is told, and the menu is re-fetched. **Empty menu**, **server unreachable**, **kiosk
   switched off**, **browser offline**, **rate limit** and **validation** each have their own screen/message.

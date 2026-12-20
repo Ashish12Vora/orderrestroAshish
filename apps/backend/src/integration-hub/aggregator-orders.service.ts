@@ -73,6 +73,13 @@ export function signAggregatorBody(
   return `sha256=${createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')}`;
 }
 
+const SOURCE_LABELS: Record<string, string> = {
+  doordash: 'DoorDash',
+  ubereats: 'Uber Eats',
+  grubhub: 'Grubhub',
+  orderhub: 'Order hub',
+};
+
 @Injectable()
 export class AggregatorOrdersService {
   private readonly logger = new Logger(AggregatorOrdersService.name);
@@ -345,7 +352,8 @@ export class AggregatorOrdersService {
         },
       }));
     const createdById = await this.staffFor(branchId);
-    const label = source.charAt(0).toUpperCase() + source.slice(1);
+    const label =
+      SOURCE_LABELS[source] ?? source.charAt(0).toUpperCase() + source.slice(1);
     const pay =
       ev.paymentMode === 'PREPAID'
         ? ' - PAID online'

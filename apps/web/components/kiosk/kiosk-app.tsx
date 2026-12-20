@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useMenuPauseLabels } from "@/hooks/use-menu-pauses";
 import { useI18n } from "@/lib/i18n/context";
-import { LOCALE_TAGS } from "@/lib/i18n/locales";
+import { isLocale, localeForCountry, localeTagFor, type Locale } from "@/lib/i18n/locales";
 import { formatCurrency } from "@/lib/format";
 import { KioskApiError, kioskApi, type KioskMenu } from "@/lib/kiosk-api";
 import { withReportedMenuPauses } from "@/lib/menu-pauses";
@@ -61,11 +61,43 @@ export function KioskApp({ token }: { token: string }) {
         : { status: "unreachable" }
       : { status: "loading" };
 
-  const localeTag = LOCALE_TAGS[locale];
+  // The language this branch's guests expect, from its country. A guest's own pick
+  // (the language button) wins until the kiosk resets for the next customer.
+  // A device can be pinned to a language with ?lang=pt on its kiosk address, which wins
+  // over the country (a Spanish-speaking branch with an English-only tablet, say).
+  const [urlLang, setUrlLang] = useState<Locale | null>(null);
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("lang");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isLocale(wanted)) setUrlLang(wanted);
+  }, []);
+  const homeLocale = urlLang ?? localeForCountry(menu?.country);
+  const guestPicked = useRef(false);
+  const chooseLocale = useCallback((next: Locale) => {
+    guestPicked.current = true;
+    setLocale(next);
+  }, [setLocale]);
+  useEffect(() => {
+    if (guestPicked.current) return;
+    setLocale(homeLocale);
+  }, [homeLocale, setLocale]);
+
+  const localeTag = localeTagFor(locale, menu?.country);
   const fmt = useCallback(
     (n: number | string) => formatCurrency(n, menu?.currency, localeTag),
     [menu?.currency, localeTag],
   );
+
+  // A long-press (Android) or right-click / touch-hold (Windows) must not open a browser
+  // menu on a shared screen. Text fields keep theirs so a guest can still paste.
+  useEffect(() => {
+    const block = (e: Event) => {
+      const el = e.target as HTMLElement | null;
+      if (!el?.closest("input, textarea")) e.preventDefault();
+    };
+    document.addEventListener("contextmenu", block);
+    return () => document.removeEventListener("contextmenu", block);
+  }, []);
 
   // ---- submit ------------------------------------------------------------
   const inFlight = useRef(false);
@@ -104,10 +136,11 @@ export function KioskApp({ token }: { token: string }) {
     dispatch({ type: "RESET" });
     setIdleWarn(null);
     setConfirmCancel(false);
-    setLocale("es");
+    guestPicked.current = false;
+    setLocale(homeLocale);
     void menuQuery.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setLocale]);
+  }, [setLocale, homeLocale]);
 
   const interacting =
     state.step === "service" || state.step === "menu" || state.step === "review";
@@ -150,7 +183,7 @@ export function KioskApp({ token }: { token: string }) {
     <KioskHeader
       name={menu?.restaurantName ?? ""}
       locale={locale}
-      onLocale={setLocale}
+      onLocale={chooseLocale}
       locales={LOCALES_SHOWN}
       onCancel={askCancel}
       cancelLabel={t("kiosk.cancel")}

@@ -14,6 +14,20 @@ on its own installation, encrypted.
 | Outgoing webhooks (HMAC-signed, retries, delivery history) | Working (Settings → Webhooks) |
 | Incoming orders / API access (scoped, expiring, rotatable keys) | Working (Settings → API Keys; `/api/v1/integrations/*`) |
 | **Zomato, Swiggy, other aggregators** | **Working: signed inbound webhook** (see below) |
+| **United States: DoorDash, Uber Eats, Grubhub, order hubs** | Same signed inbound webhook; shown only to restaurants with a US branch (see below). Not yet exercised against a live partner account. |
+
+## United States delivery (DoorDash, Uber Eats, Grubhub)
+
+The three marketplaces deliver orders to a restaurant's POS through their own
+partner programs, not through an API a restaurant can call directly. Most US
+restaurants therefore receive them through an order-management hub (Otter,
+Deliverect, ItsaCheckmate, Olo and similar) or the marketplace's approved POS
+integration. OrderRestro offers `doordash`, `ubereats`, `grubhub` and
+`us-order-hub` on the same signed webhook as below. They appear in
+Settings -> Integrations only when a branch's country is United States (or once
+the connection exists). Zomato and Swiggy are likewise shown for India. Payments
+for the US are Stripe and Square (both have working adapters), listed first for
+a US branch under Settings -> Payment gateways.
 
 ## Zomato, Swiggy and aggregators
 

@@ -4,6 +4,9 @@ import type { IntegrationProvider } from './provider';
 const NOTE =
   'Zomato and Swiggy do not offer a public order API. They deliver orders through the merchant webhook / an aggregator (UrbanPiper, Petpooja, Dotpe and similar) that your restaurant has an account with. Point it at the webhook URL below and sign requests with the secret.';
 
+const US_NOTE =
+  'DoorDash, Uber Eats and Grubhub send marketplace orders to your POS through their own partner programs, not to a restaurant-owned API. Use an order-management partner you already have an account with (Otter, Deliverect, ItsaCheckmate, Olo and similar), or the marketplace tablet-to-POS integration approved for your account, and point its order webhook at the URL below. Sign requests with the secret.';
+
 const PROVIDERS: IntegrationProvider[] = [
   new WebhookOrderProvider(
     'zomato',
@@ -12,6 +15,7 @@ const PROVIDERS: IntegrationProvider[] = [
     NOTE,
     'zomato',
     'Zomato restaurant ID (optional)',
+    ['IN'],
   ),
   new WebhookOrderProvider(
     'swiggy',
@@ -20,6 +24,43 @@ const PROVIDERS: IntegrationProvider[] = [
     NOTE,
     'swiggy',
     'Swiggy outlet ID (optional)',
+    ['IN'],
+  ),
+  new WebhookOrderProvider(
+    'doordash',
+    'DoorDash',
+    'Receive DoorDash marketplace orders as online orders needing acceptance - through your order-management partner or the DoorDash POS integration.',
+    US_NOTE,
+    'doordash',
+    'DoorDash store ID (optional)',
+    ['US'],
+  ),
+  new WebhookOrderProvider(
+    'ubereats',
+    'Uber Eats',
+    'Receive Uber Eats orders as online orders needing acceptance - through your order-management partner or the Uber Eats POS integration.',
+    US_NOTE,
+    'ubereats',
+    'Uber Eats store ID (optional)',
+    ['US'],
+  ),
+  new WebhookOrderProvider(
+    'grubhub',
+    'Grubhub',
+    'Receive Grubhub orders as online orders needing acceptance - through your order-management partner or the Grubhub POS integration.',
+    US_NOTE,
+    'grubhub',
+    'Grubhub restaurant ID (optional)',
+    ['US'],
+  ),
+  new WebhookOrderProvider(
+    'us-order-hub',
+    'Order hub (Otter, Deliverect, ItsaCheckmate, Olo)',
+    'One webhook for any US order-management hub that forwards DoorDash, Uber Eats, Grubhub and other delivery orders.',
+    US_NOTE,
+    'orderhub',
+    undefined,
+    ['US'],
   ),
   new WebhookOrderProvider(
     'aggregator',

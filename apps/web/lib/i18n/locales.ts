@@ -71,3 +71,26 @@ export const DEFAULT_LOCALE: Locale = "en";
 export function isLocale(value: string | null | undefined): value is Locale {
   return !!value && (LOCALES as readonly string[]).includes(value);
 }
+
+// The language a guest-facing screen (the kiosk) opens in for a branch in this country,
+// before anyone has chosen one. Countries not listed open in English, which every guest
+// can switch away from with the language button.
+const COUNTRY_LOCALE: Record<string, Locale> = {
+  CN: "zh", TW: "zh", HK: "zh", SG: "en",
+  IN: "en", PK: "ur", BD: "bn",
+  ES: "es", MX: "es", AR: "es", CO: "es", CL: "es", PE: "es",
+  FR: "fr", BE: "fr",
+  BR: "pt", PT: "pt",
+  RU: "ru", ID: "id", DE: "de", AT: "de", JP: "ja", TR: "tr", VN: "vi", KR: "ko", IT: "it",
+  AE: "en", SA: "ar", EG: "ar",
+};
+
+export function localeForCountry(country: string | null | undefined): Locale {
+  return COUNTRY_LOCALE[(country ?? "").toUpperCase()] ?? DEFAULT_LOCALE;
+}
+
+/** The date/number/currency tag for a branch: English in the US reads $13.61, not US$13.61. */
+export function localeTagFor(locale: Locale, country: string | null | undefined): string {
+  if (locale === "en" && (country ?? "").toUpperCase() === "US") return "en-US";
+  return LOCALE_TAGS[locale];
+}

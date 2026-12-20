@@ -18,7 +18,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-KIOSK = os.environ["KIOSK_URL"]
+# These checks read the Spanish copy; ?lang=es pins the device to it regardless of branch country.
+KIOSK = os.environ["KIOSK_URL"] + "?lang=es"
 STAFF = os.environ.get("STAFF_URL", KIOSK.split("/kiosk/")[0])
 SHOTS = Path(os.environ.get("SHOTS", "./kiosk-shots"))
 EMAIL = os.environ.get("STAFF_EMAIL", "owner@demo.local")
