@@ -4054,5 +4054,7 @@
   "Not updating": "Sin actualizar",
   "Table {name}: needs attention": "Mesa {name}: requiere atención",
   "Table {name}: payment pending": "Mesa {name}: pago pendiente",
-  "Table {name}: attention cleared": "Mesa {name}: atención resuelta"
+  "Table {name}: attention cleared": "Mesa {name}: atención resuelta",
+  "Add branch": "Añadir sucursal",
+  "Last guest owes {formatCurrency}.": "El último invitado debe {formatCurrency}."
 }

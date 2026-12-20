@@ -4054,5 +4054,7 @@
   "Not updating": "Nessun aggiornamento",
   "Table {name}: needs attention": "Tavolo {name}: richiede attenzione",
   "Table {name}: payment pending": "Tavolo {name}: pagamento in attesa",
-  "Table {name}: attention cleared": "Tavolo {name}: attenzione risolta"
+  "Table {name}: attention cleared": "Tavolo {name}: attenzione risolta",
+  "Add branch": "Aggiungi filiale",
+  "Last guest owes {formatCurrency}.": "L'ultimo ospite deve {formatCurrency}."
 }

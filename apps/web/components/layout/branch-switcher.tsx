@@ -1,7 +1,10 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/context";
-import { Check, ChevronsUpDown, Store } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Store } from "lucide-react";
+import { useState } from "react";
+import { AddBranchDialog } from "@/components/layout/add-branch-dialog";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,10 +17,14 @@ export function BranchSwitcher() {
   const { t } = useI18n();
   const { branchId, branches, setBranchId } = useBranch();
   const current = branches.find((b) => b.id === branchId);
+  const { data: user } = useCurrentUser();
+  const canAdd = hasPermission(user?.user, "settings.manage");
+  const [adding, setAdding] = useState(false);
 
   if (branches.length === 0) return null;
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar px-3 py-2 text-left text-sm hover:bg-sidebar-accent/50">
         <Store className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -33,7 +40,15 @@ export function BranchSwitcher() {
             {branch.id === branchId && <Check className="h-4 w-4" />}
           </DropdownMenuItem>
         ))}
+        {canAdd && (
+          <DropdownMenuItem onClick={() => setAdding(true)}>
+            <Plus className="h-4 w-4" />
+            <span className="flex-1">{t("Add branch")}</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
+    {canAdd && <AddBranchDialog open={adding} onOpenChange={setAdding} />}
+    </>
   );
 }

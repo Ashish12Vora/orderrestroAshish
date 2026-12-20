@@ -2,6 +2,7 @@
 
 import { uuid } from "@/lib/uuid";
 import { useStaffFormat } from "@/hooks/use-staff-format";
+import { splitShare } from "@/lib/split-share";
 import { useI18n } from "@/lib/i18n/context";
 import { QR_SCHEMES, buildQrPayload, kitchenProgress, qrConfigOf, type PaymentMethodDto } from "@nodedr-restaurant/types";
 import { CheckCircle2, ChefHat, Pencil, Printer, QrCode } from "lucide-react";
@@ -249,7 +250,7 @@ export function CheckoutPanel({
   const entered = parseMoney(amountText);
   const plan = planPayment({ remaining: remainingDue, entered, method });
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
-  const guestsLeft = Math.max(1, split - (live?.payments?.length ?? 0));
+  const { guestsLeft, share: sharePerGuest } = splitShare(balance, split, live?.payments?.length ?? 0);
 
   const checkGiftCard = async () => {
     if (!giftCardCode) return;
@@ -884,7 +885,7 @@ export function CheckoutPanel({
             guestsLeft <= 1 ? (
               <p className="-mt-2 text-center text-xs text-muted-foreground">{t("Last guest owes {formatCurrency}.", { formatCurrency: fmt.currency(balance) })}</p>
             ) : (
-              <p className="-mt-2 text-center text-xs text-muted-foreground">{t("{formatCurrency} each — enter each guest's share as a part payment, or collect separately and complete payment once for the whole table.", { formatCurrency: fmt.currency(round2(balance / guestsLeft)) })}</p>
+              <p className="-mt-2 text-center text-xs text-muted-foreground">{t("{formatCurrency} each — enter each guest's share as a part payment, or collect separately and complete payment once for the whole table.", { formatCurrency: fmt.currency(sharePerGuest) })}</p>
             )
           )}
         </>
