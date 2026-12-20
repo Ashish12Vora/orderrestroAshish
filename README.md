@@ -79,7 +79,7 @@ The server (back office, tills and kitchen display) runs on a PC, mini PC, NAS o
 | **Android phone or tablet** | [Google Play](https://play.google.com/store/apps/details?id=com.nodedr.orderrestro&pcampaignid=web_share) (`com.nodedr.orderrestro`) |
 | **Ubuntu / Debian server** (amd64, arm64) | `curl -fsSL https://orderrestro.nodedr.com/install-linux.sh \| sudo bash`, then open `http://<server>:1995` |
 | **Linux, macOS or WSL2 with Docker** | `git clone https://github.com/Raktim94/orderrestro.git && cd orderrestro && ./install.sh` |
-| **Docker, no clone** | `curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh \| bash`, or pull `ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.53.0` and `ghcr.io/raktim94/nodedr-restaurant-pos-web:1.53.0` (amd64, arm64) |
+| **Docker, no clone** | `curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh \| bash`, or pull `ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.54.0` and `ghcr.io/raktim94/nodedr-restaurant-pos-web:1.54.0` (amd64, arm64) |
 | **CasaOS / ZimaOS** | App Store, **Install a customized app**, then paste `https://raw.githubusercontent.com/Raktim94/orderrestro/master/casaos/docker-compose.yml` ([steps](casaos/README.md)) |
 | **TrueNAS** | Apps, Discover Apps, search `OrderRestro` (community train) |
 | **Runtipi, Umbrel, Portainer** | Community store or template from [orderrestro-app-stores](https://github.com/Raktim94/orderrestro-app-stores) |
@@ -146,7 +146,9 @@ The staff dashboard and the guest QR ordering page are available in English, Spa
 
 ### Recent releases
 
-**1.53.0.** Edit and delete stock items (location, cost, unit and more), validated update bodies, restaurant currency on the dashboard, rate-limited public menu endpoints and 500-row list caps. No migrations; update straight from 1.52.0. [Changelog](docs/CHANGELOG-1.53.0.md).
+**1.54.0.** AI agents can run an order from creation to payment over MCP; the Integration API gains an orders list, cancel, webhook subscriptions and a public OpenAPI file; M-Pesa guest payment. Three additive migrations; update straight from 1.53.0. [Changelog](docs/CHANGELOG-1.54.0.md).
+
+**1.53.0.** Edit and delete stock items, validated update bodies, restaurant currency on the dashboard, rate-limited public menu endpoints and 500-row list caps. [Changelog](docs/CHANGELOG-1.53.0.md).
 
 **1.52.0.** Per-line kitchen notes, reorder a previous bill, per-table order history, dietary, preparation, spice, cost and SKU fields on menu items, modifiers and combos in the website kit, and accessible icon buttons. One additive migration; update straight from 1.51.0. [Changelog](docs/CHANGELOG-1.52.0.md).
 
@@ -283,7 +285,7 @@ Coding conventions and the pull request process are in [`CONTRIBUTING.md`](./CON
 ### Update
 
 - **Ubuntu / Debian package:** run the one-line installer again.
-- **Pre-built images (CasaOS, Portainer, your own compose file):** set both image tags to the new version (currently `1.53.0`) and recreate the containers.
+- **Pre-built images (CasaOS, Portainer, your own compose file):** set both image tags to the new version (currently `1.54.0`) and recreate the containers.
 - **Docker install:** `git pull && ./install.sh`. This never overwrites your `.env` or data. The backend runs `prisma migrate deploy` on start, so new migrations apply before it accepts traffic. For a manual install, run `git pull && docker compose up -d --build`.
 - **Local development:** `git pull && pnpm install && pnpm --filter @nodedr-restaurant/types build`, then `cd apps/backend && npx prisma migrate dev`, then `pnpm dev`.
 
