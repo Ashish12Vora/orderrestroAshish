@@ -210,7 +210,6 @@ export class AiService {
             isVision: true,
             questionCard,
             actionProposal,
-            reasoning: `Extracted visual elements and ingredient specifications from photo using Gemini Flash Vision. Analyzed recipes against OrderRestro inventory and menu models.`,
           };
         }
       } catch (err) {
@@ -351,9 +350,9 @@ export class AiService {
         text: cleanText,
         questionCard,
         actionProposal,
-        reasoning:
-          modelThoughts ||
-          `Analyzed operational request, inspected inventory stockroom ingredients, and verified menu Bill of Materials linkage.`,
+        // Only what the model actually produced; never a canned claim of
+        // work it may not have done.
+        reasoning: modelThoughts || undefined,
       };
     } catch (error: any) {
       this.logger.error('Gemini call failed', error);

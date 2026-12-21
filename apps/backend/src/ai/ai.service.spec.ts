@@ -126,3 +126,53 @@ describe('AiService.executeAction tool matching', () => {
     expect(passed).not.toContain('a@b.co');
   });
 });
+
+describe('AiService reasoning is never invented', () => {
+  const svc = () =>
+    new AiService(
+      {
+        get: jest.fn((k: string) =>
+          k === 'GEMINI_API_KEY' ? 'test-key' : undefined,
+        ),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const ask = (s: AiService) =>
+    s.processChat({
+      user,
+      messages: [{ role: 'user', content: 'hi' }],
+    } as never);
+
+  it('omits reasoning when the model returned none', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [{ content: { parts: [{ text: 'hi there' }] } }],
+      }),
+    } as never);
+    const res = (await ask(svc())) as { reasoning?: string };
+    expect(res.reasoning).toBeUndefined();
+    spy.mockRestore();
+  });
+
+  it('keeps the reasoning the model actually produced', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: 'checking stock', thought: true },
+                { text: 'answer' },
+              ],
+            },
+          },
+        ],
+      }),
+    } as never);
+    const res = (await ask(svc())) as { reasoning?: string };
+    expect(res.reasoning).toBe('checking stock');
+    spy.mockRestore();
+  });
+});
