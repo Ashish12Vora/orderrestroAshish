@@ -11,14 +11,14 @@ Get from zero to your first UPI-paid order in about ten minutes, then set up sta
 You need a machine that stays on in the restaurant (a mini PC, an old laptop, a NAS or a VPS) with Docker. The database is created for you on first start.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/scripts/quickstart.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh | bash
 ```
 
 Or from a clone:
 
 ```bash
-git clone https://github.com/Raktim94/nodedr-restaurant-pos.git
-cd nodedr-restaurant-pos
+git clone https://github.com/Raktim94/orderrestro.git
+cd orderrestro
 ./install.sh
 ```
 
@@ -327,7 +327,7 @@ Restoring a verified backup from an earlier version also restores that version�
 
 If your backup predates the offline sync conflict tables, restore it into an empty database, then start the current version to run its migrations. An in-place restore can leave the newer `sync_conflicts` table behind and stop the next startup with “relation already exists.” Keep the original database until you have verified the restored installation.
 
-Questions or bugs: [open an issue](https://github.com/Raktim94/nodedr-restaurant-pos/issues).
+Questions or bugs: [open an issue](https://github.com/Raktim94/orderrestro/issues).
 
 ---
 

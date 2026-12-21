@@ -1,6 +1,6 @@
 # Allergen declarations and review history — implementation proposal
 
-Status: technical design for the implementation of issue [#209](https://github.com/Raktim94/nodedr-restaurant-pos/issues/209), implemented on the feature branch; see [the operational guide](ALLERGENS.md) for the delivered behavior. The technical design and the food-safety workflow require review. Publication is intended as a pull request ready for review, with professional/local validation explicitly outstanding.
+Status: technical design for the implementation of issue [#209](https://github.com/Raktim94/orderrestro/issues/209), implemented on the feature branch; see [the operational guide](ALLERGENS.md) for the delivered behavior. The technical design and the food-safety workflow require review. Publication is intended as a pull request ready for review, with professional/local validation explicitly outstanding.
 
 ## Purpose and boundaries
 
