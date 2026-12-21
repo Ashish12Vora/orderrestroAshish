@@ -391,12 +391,21 @@ export class AiService {
       });
 
       const json = await res.json();
+      if (json?.error) {
+        this.logger.error(`OpenAI API error: ${JSON.stringify(json.error)}`);
+        return {
+          role: 'assistant',
+          text: `⚠️ **AI Service Error (${json.error.code || 'API Error'})**: ${json.error.message || 'Unknown error from OpenAI API.'}`,
+        };
+      }
       const reply = json?.choices?.[0]?.message?.content;
       return {
         role: 'assistant',
         text: reply || 'Could not generate a response.',
       };
     } catch (error) {
+      // A transport failure (offline, DNS, reset): the offline answer is still
+      // useful, so keep it rather than a raw exception.
       this.logger.error('OpenAI call failed', error);
       return this.generateSmartFallback(
         messages[messages.length - 1]?.content || '',

@@ -126,3 +126,46 @@ describe('AiService.executeAction tool matching', () => {
     expect(passed).not.toContain('a@b.co');
   });
 });
+
+describe('AiService OpenAI errors', () => {
+  const svc = () =>
+    new AiService(
+      {
+        get: jest.fn((k: string) =>
+          k === 'OPENAI_API_KEY' ? 'test-key' : undefined,
+        ),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const ask = (s: AiService) =>
+    s.processChat({
+      user,
+      messages: [{ role: 'user', content: 'hi' }],
+    } as never) as Promise<{ text: string }>;
+
+  it('reports an API error instead of an empty reply', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        error: {
+          code: 'invalid_api_key',
+          message: 'Incorrect API key provided',
+        },
+      }),
+    } as never);
+    const res = await ask(svc());
+    expect(res.text).toContain('invalid_api_key');
+    expect(res.text).toContain('Incorrect API key');
+    spy.mockRestore();
+  });
+
+  it('keeps the offline answer for a transport failure', async () => {
+    const spy = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('offline'));
+    const res = await ask(svc());
+    expect(res.text).toContain('received your request');
+    spy.mockRestore();
+  });
+});
