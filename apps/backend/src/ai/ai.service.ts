@@ -218,15 +218,14 @@ export class AiService {
       }
     }
 
-    // Default structured parse format for demo
+    // No Gemini key (vision runs only on Gemini) or the call failed: say so,
+    // and never offer an import for an image nobody read.
     return {
       role: 'assistant',
-      text: `I've analyzed the uploaded image. I detected an itemized document.\n\nTo import these directly into your inventory or menu, approve below or specify your preferred category.`,
+      text: geminiKey
+        ? 'The image could not be analyzed. Try again with a clearer photo, or type what it contains.'
+        : 'Reading images needs a Gemini key (GEMINI_API_KEY). Add one in the server .env and restart the backend.',
       isVision: true,
-      suggestedAction: {
-        type: 'import_preview',
-        summary: 'Detected items ready for import',
-      },
     };
   }
 
