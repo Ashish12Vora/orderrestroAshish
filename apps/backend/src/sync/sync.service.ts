@@ -1,3 +1,4 @@
+import { assertSyncUrl, SyncUrlError } from './sync-url';
 import {
   BadRequestException,
   ConflictException,
@@ -122,6 +123,16 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+  }
+
+  /**
+   * Peer sync replicates whole tables with no tenant filter, so it is only
+   * safe on a single-restaurant install. A host that opens public sign-up, or
+   * already holds a second restaurant, must not expose it.
+   */
+  async isMultiTenant(): Promise<boolean> {
+    if (process.env.ALLOW_PUBLIC_SIGNUP === 'true') return true;
+    return (await this.prisma.restaurant.count({ take: 2 })) > 1;
   }
 
   async state() {
@@ -797,18 +808,24 @@ export class SyncService implements OnModuleInit, OnModuleDestroy {
   ): Promise<T> {
     if (!s.serverUrl || !s.apiKey)
       throw new Error('Server address and sync key are required');
-    const res = await fetch(
-      `${s.serverUrl.replace(/\/+$/, '')}/api/v1/sync-peer/${path}`,
-      {
-        ...init,
-        headers: {
-          'content-type': 'application/json',
-          'x-sync-key': s.apiKey,
-          ...init.headers,
-        },
-        signal: AbortSignal.timeout(60_000),
+    let base: string;
+    try {
+      base = await assertSyncUrl(s.serverUrl);
+    } catch (e) {
+      if (e instanceof SyncUrlError) throw new Error(e.message);
+      throw e;
+    }
+    const res = await fetch(`${base}/api/v1/sync-peer/${path}`, {
+      // A redirect could bounce us to an address the check above refused.
+      redirect: 'error',
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        'x-sync-key': s.apiKey,
+        ...init.headers,
       },
-    );
+      signal: AbortSignal.timeout(60_000),
+    });
     if (res.status === 403) {
       const body = (await res.json().catch(() => null)) as {
         code?: string;
