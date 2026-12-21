@@ -38,6 +38,15 @@ import {
 const PIN_MAX_FAILURES = 8;
 const PIN_WINDOW_MS = 15 * 60_000;
 
+/**
+ * A valid bcrypt hash (cost 12, the cost stored passwords use) of a value
+ * nobody knows. The login path compares against it when the ID matches no
+ * account, so an unknown ID costs the same as a wrong password. A malformed
+ * hash would return immediately and undo the equalisation.
+ */
+export const LOGIN_DUMMY_HASH =
+  '$2b$12$sYxyERBwbeWkayI4cjYPOODt0XMxiO/YM1k4ImrfNmC3Qj85n7Eia';
+
 @Injectable()
 export class AuthService {
   private readonly pinAttempts = new AttemptLimiter(
@@ -158,10 +167,7 @@ export class AuthService {
     }
     if (!user) {
       // Spend comparable time when the ID is unknown, so timing does not reveal it.
-      await bcrypt.compare(
-        dto.password,
-        '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidi',
-      );
+      await bcrypt.compare(dto.password, LOGIN_DUMMY_HASH);
       throw new UnauthorizedException('Invalid login ID or password');
     }
 
