@@ -109,6 +109,7 @@
   "settings.tab.security": "Sécurité",
   "settings.tab.webhooks": "Webhooks",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Gérez les sauvegardes de tous les restaurants de ce serveur.",
   "backup.scheduleTitle": "Sauvegardes automatiques",
   "backup.scheduleDescription": "Choisissez quand lancer la sauvegarde et combien de copies conserver.",

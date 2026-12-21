@@ -180,6 +180,7 @@
   "settings.tab.security": "భద్రత",
   "settings.tab.webhooks": "వెబ్‌హుక్స్",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "ఈ సర్వర్‌లోని అన్ని రెస్టారెంట్ల బ్యాకప్‌లను నిర్వహించండి.",
   "backup.scheduleTitle": "ఆటోమేటిక్ బ్యాకప్‌లు",
   "backup.scheduleDescription": "బ్యాకప్‌లు ఎప్పుడు నడవాలో, ఎన్ని కాపీలు ఉంచాలో ఎంచుకోండి.",

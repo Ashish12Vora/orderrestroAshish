@@ -180,6 +180,7 @@
   "settings.tab.security": "Segurança",
   "settings.tab.webhooks": "Webhooks",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Gerencie os backups de todos os restaurantes deste servidor.",
   "backup.scheduleTitle": "Backups automáticos",
   "backup.scheduleDescription": "Escolha quando fazer o backup e quantas cópias guardar.",

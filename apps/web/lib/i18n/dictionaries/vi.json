@@ -180,6 +180,7 @@
   "settings.tab.security": "Bảo mật",
   "settings.tab.webhooks": "Webhook",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Quản lý bản sao lưu của tất cả nhà hàng trên máy chủ này.",
   "backup.scheduleTitle": "Sao lưu tự động",
   "backup.scheduleDescription": "Chọn thời điểm chạy sao lưu và số bản cần giữ lại.",

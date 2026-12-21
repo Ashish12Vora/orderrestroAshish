@@ -180,6 +180,7 @@
   "settings.tab.security": "Keamanan",
   "settings.tab.webhooks": "Webhook",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Kelola cadangan untuk semua restoran di server ini.",
   "backup.scheduleTitle": "Pencadangan otomatis",
   "backup.scheduleDescription": "Pilih kapan pencadangan berjalan dan berapa salinan yang disimpan.",

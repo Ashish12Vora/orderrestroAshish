@@ -60,6 +60,7 @@ import {
 } from '../../common/online-price';
 import { ReferralsService } from '../referrals/referrals.service';
 import { VerifactuService } from '../verifactu/verifactu.service';
+import { MydataService } from '../mydata/mydata.service';
 import { fromMinor } from '../../payment-gateways/money';
 
 const KOT_FORWARD_STATUSES = [
@@ -149,6 +150,7 @@ export class OrdersService {
     private readonly marketing: MarketingService,
     private readonly webhooks: WebhooksService,
     private readonly verifactu: VerifactuService,
+    private readonly mydata: MydataService,
     private readonly referrals: ReferralsService,
     private readonly customers: CustomersService,
   ) {}
@@ -1188,7 +1190,10 @@ export class OrdersService {
         throw error;
       }
 
-      const invoiced = await this.verifactu.ordersWithRecords(ids, tx);
+      const invoiced = [
+        ...(await this.verifactu.ordersWithRecords(ids, tx)),
+        ...(await this.mydata.ordersWithRecords(ids, tx)),
+      ];
       if (invoiced.length > 0) {
         throw new BadRequestException(
           'Sales with a VERI*FACTU invoice cannot be deleted - the fiscal log must keep them. Refund the sale instead.',
@@ -2687,6 +2692,7 @@ export class OrdersService {
         // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a sale
         // is never paid without it (and a failure to produce it rolls the payment back).
         await this.verifactu.recordPaidOrder(tx, orderId);
+        await this.mydata.recordPaidOrder(tx, orderId);
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
@@ -3213,6 +3219,7 @@ export class OrdersService {
         });
       }
       await this.verifactu.recordRefund(tx, orderId, created.id, dto.amount);
+      await this.mydata.recordRefund(tx, orderId, created.id, dto.amount);
       await this.reverseRefundPoints(tx, {
         branchId,
         orderId,

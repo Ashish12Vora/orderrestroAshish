@@ -180,6 +180,7 @@
   "settings.tab.security": "セキュリティ",
   "settings.tab.webhooks": "Webhook",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "このサーバー上のすべてのレストランのバックアップを管理します。",
   "backup.scheduleTitle": "自動バックアップ",
   "backup.scheduleDescription": "バックアップを実行するタイミングと、保持するコピーの数を選択します。",

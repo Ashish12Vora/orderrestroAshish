@@ -180,6 +180,7 @@
   "settings.tab.security": "பாதுகாப்பு",
   "settings.tab.webhooks": "வெப்ஹூக்குகள்",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "இந்த சர்வரில் உள்ள அனைத்து உணவகங்களின் காப்புப் பிரதிகளையும் நிர்வகிக்கவும்.",
   "backup.scheduleTitle": "தானியங்கி காப்புப் பிரதிகள்",
   "backup.scheduleDescription": "காப்புப் பிரதிகள் எப்போது இயங்க வேண்டும், எத்தனை நகல்களை வைத்திருக்க வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்.",

@@ -180,6 +180,7 @@
   "settings.tab.security": "الأمان",
   "settings.tab.webhooks": "Webhooks",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "إدارة النسخ الاحتياطية لجميع المطاعم على هذا الخادم.",
   "backup.scheduleTitle": "النسخ الاحتياطي التلقائي",
   "backup.scheduleDescription": "اختر موعد تشغيل النسخ الاحتياطية وعدد النسخ التي يجب الاحتفاظ بها.",

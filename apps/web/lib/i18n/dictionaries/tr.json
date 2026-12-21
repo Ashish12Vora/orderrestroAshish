@@ -180,6 +180,7 @@
   "settings.tab.security": "Güvenlik",
   "settings.tab.webhooks": "Webhook'lar",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Bu sunucudaki tüm restoranların yedeklerini yönetin.",
   "backup.scheduleTitle": "Otomatik yedekleme",
   "backup.scheduleDescription": "Yedeklerin ne zaman çalışacağını ve kaç kopya saklanacağını seçin.",

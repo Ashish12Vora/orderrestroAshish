@@ -180,6 +180,7 @@
   "settings.tab.security": "নিরাপত্তা",
   "settings.tab.webhooks": "ওয়েবহুক",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "এই সার্ভারের সব রেস্তোরাঁর ব্যাকআপ পরিচালনা করুন।",
   "backup.scheduleTitle": "স্বয়ংক্রিয় ব্যাকআপ",
   "backup.scheduleDescription": "ব্যাকআপ কখন চলবে এবং কয়টি কপি রাখা হবে তা ঠিক করুন।",

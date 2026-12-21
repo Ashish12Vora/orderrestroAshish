@@ -180,6 +180,7 @@
   "settings.tab.security": "Ασφάλεια",
   "settings.tab.webhooks": "Webhooks",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "Διαχειριστείτε τα αντίγραφα ασφαλείας όλων των εστιατορίων σε αυτόν τον διακομιστή.",
   "backup.scheduleTitle": "Αυτόματα αντίγραφα ασφαλείας",
   "backup.scheduleDescription": "Επιλέξτε πότε εκτελούνται τα αντίγραφα και πόσα να διατηρούνται.",

@@ -46,6 +46,7 @@ function setup(
   svc.prisma = prisma;
   svc.giftCards = giftCards;
   svc.verifactu = verifactu;
+  svc.mydata = { recordRefund: jest.fn(async () => null) };
   svc.realtime = { emitToBranch: jest.fn() };
   svc.audit = { record: jest.fn(async () => ({})) };
   return { svc, tx, credits };

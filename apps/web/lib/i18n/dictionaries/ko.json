@@ -180,6 +180,7 @@
   "settings.tab.security": "보안",
   "settings.tab.webhooks": "웹훅",
   "settings.tab.verifactu": "VERI*FACTU",
+  "settings.tab.mydata": "myDATA",
   "backup.pageDescription": "이 서버에 있는 모든 레스토랑의 백업을 관리해요.",
   "backup.scheduleTitle": "자동 백업",
   "backup.scheduleDescription": "백업을 실행할 시점과 보관할 사본 수를 선택하세요.",

@@ -9,6 +9,7 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { MarketingModule } from '../marketing/marketing.module';
 import { ReferralsModule } from '../referrals/referrals.module';
 import { VerifactuModule } from '../verifactu/verifactu.module';
+import { MydataModule } from '../mydata/mydata.module';
 import { KotPrintService } from './kot-print.service';
 import { OrdersController } from './orders.controller';
 import { OrdersDuesService } from './orders-dues.service';
@@ -23,6 +24,7 @@ import { ScheduledOrdersService } from './scheduled-orders.service';
     NotificationsModule,
     MarketingModule,
     VerifactuModule,
+    MydataModule,
     ReferralsModule,
     BillShareModule,
     CustomersModule,
