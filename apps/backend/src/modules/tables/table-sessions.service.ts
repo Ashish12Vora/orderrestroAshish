@@ -1,3 +1,4 @@
+import { trimSourceFails } from './source-fails';
 import {
   createHash,
   createHmac,
@@ -226,7 +227,7 @@ export class TableSessionsService {
       nowWindow - window <= 1 &&
       same(mac, macOf(s.joinSecret, s.id, window));
     if (!fresh) {
-      if (sourceFails.size > 5000) sourceFails.clear();
+      trimSourceFails(sourceFails, 5000);
       const fails = (mine && mine.until === 0 ? mine.fails : 0) + 1;
       sourceFails.set(
         key,
@@ -309,7 +310,7 @@ export class TableSessionsService {
     });
     if (holders.length > 0 && !already) {
       // Another phone already holds this table's pass for this visit.
-      if (sourceFails.size > 5000) sourceFails.clear();
+      trimSourceFails(sourceFails, 5000);
       const fails = (mine && mine.until === 0 ? mine.fails : 0) + 1;
       sourceFails.set(
         key,
@@ -551,7 +552,7 @@ export class TableSessionsService {
       );
     const code = normalise(rawCode ?? '');
     if (code.length !== CODE_LENGTH || !same(sha(code), s.codeHash)) {
-      if (sourceFails.size > 5000) sourceFails.clear();
+      trimSourceFails(sourceFails, 5000);
       const fails = (mine && mine.until === 0 ? mine.fails : 0) + 1;
       sourceFails.set(
         key,
