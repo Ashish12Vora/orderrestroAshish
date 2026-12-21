@@ -57,6 +57,10 @@ export function expectedCash(
   cashSales: number,
   cashRefunds: number,
   cashExpenses: number,
+  /** Net no-sale cash in minus out (float top-ups, safe drops, deposits, tip payouts). */
+  cashMovementsNet = 0,
 ): number {
-  return round2(openingFloat + cashSales - cashRefunds - cashExpenses);
+  return round2(
+    openingFloat + cashSales - cashRefunds - cashExpenses + cashMovementsNet,
+  );
 }

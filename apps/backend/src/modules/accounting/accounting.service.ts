@@ -10,6 +10,8 @@ import { localDate, zonedRange } from '../../common/time';
 import { BranchTimeService } from '../../common/services/branch-time.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { expectedCash, gstSummary, round2 } from './accounting.calc';
+import { cashMovementsNet } from './cash-movements.service';
+import { assertDateOpen } from './period-lock';
 import {
   imbalances,
   JOURNAL_COLUMNS,
@@ -57,6 +59,7 @@ export class AccountingService {
       });
       if (prior) return prior.branchId === branchId ? prior : this.clash();
     }
+    await assertDateOpen(this.prisma, branchId, dto.spentOn);
     if (dto.paidFromCash) await this.assertDayOpen(branchId, dto.spentOn);
     try {
       return await this.prisma.expense.create({
@@ -145,6 +148,7 @@ export class AccountingService {
       where: { id, branchId },
     });
     if (!expense) throw new NotFoundException('Expense not found');
+    if (approve) await assertDateOpen(this.prisma, branchId, expense.spentOn);
     if (approve && expense.paidFromCash)
       await this.assertDayOpen(
         branchId,
@@ -187,6 +191,7 @@ export class AccountingService {
       where: { id, branchId },
     });
     if (!expense) throw new NotFoundException('Expense not found');
+    await assertDateOpen(this.prisma, branchId, expense.spentOn);
     const closed = await this.prisma.cashClosing.findUnique({
       where: {
         branchId_businessDate: { branchId, businessDate: expense.spentOn },
@@ -402,21 +407,25 @@ export class AccountingService {
     const cashSales = Number(sales._sum.amount ?? 0);
     const cashRefunds = Number(refunds._sum.amount ?? 0);
     const cashExpenses = Number(expenses._sum.amount ?? 0);
+    const movementsNet = await cashMovementsNet(this.prisma, branchId, date);
     return {
       businessDate: date,
       openingFloat,
       cashSales: round2(cashSales - cashRefunds),
       cashExpenses: round2(cashExpenses),
+      cashMovementsNet: movementsNet,
       expectedCash: expectedCash(
         openingFloat,
         cashSales,
         cashRefunds,
         cashExpenses,
+        movementsNet,
       ),
     };
   }
 
   async closeDay(branchId: string, userId: string, dto: CashClosingDto) {
+    await assertDateOpen(this.prisma, branchId, dto.businessDate);
     const existing = await this.prisma.cashClosing.findUnique({
       where: {
         branchId_businessDate: {
@@ -438,6 +447,7 @@ export class AccountingService {
         openingFloat: dto.openingFloat,
         cashSales: p.cashSales,
         cashExpenses: p.cashExpenses,
+        cashMovementsNet: p.cashMovementsNet,
         expectedCash: p.expectedCash,
         countedCash: dto.countedCash,
         variance: round2(dto.countedCash - p.expectedCash),

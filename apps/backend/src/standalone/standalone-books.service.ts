@@ -1,3 +1,4 @@
+import { assertDateOpen } from '../modules/accounting/period-lock';
 import { round2 } from '../common/money';
 import {
   BadRequestException,
@@ -84,6 +85,7 @@ export class StandaloneBooksService {
       select: { id: true },
     });
     if (done) return { status: 'duplicate', expenseId: done.id };
+    await assertDateOpen(this.prisma, branchId, dto.spentOn);
     if (dto.paidFromCash) {
       const closed = await this.prisma.cashClosing.findUnique({
         where: {

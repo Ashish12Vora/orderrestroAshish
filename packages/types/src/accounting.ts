@@ -53,3 +53,41 @@ export const pettyCashCountSchema = z.object({
   clientRequestId: z.string().min(8).max(64).optional(),
 });
 export type PettyCashCountDto = z.infer<typeof pettyCashCountSchema>;
+
+// --- No-sale cash in/out ---------------------------------------------------
+export const CASH_MOVEMENT_REASONS = [
+  "FLOAT_TOPUP",
+  "SAFE_DROP",
+  "BANK_DEPOSIT",
+  "TIP_PAYOUT",
+  "OTHER",
+] as const;
+export type CashMovementReason = (typeof CASH_MOVEMENT_REASONS)[number];
+
+export const cashMovementSchema = z.object({
+  businessDate: isoDate,
+  direction: z.enum(["IN", "OUT"]),
+  amount: z.coerce.number().positive().max(10_000_000).refine(twoDecimals, "At most 2 decimals"),
+  reason: z.enum(CASH_MOVEMENT_REASONS),
+  note: z.string().trim().max(300).optional(),
+});
+export type CashMovementDto = z.infer<typeof cashMovementSchema>;
+
+export const cashMovementVoidSchema = z.object({
+  reason: z.string().trim().min(3, "Say why this entry is cancelled").max(300),
+});
+export type CashMovementVoidDto = z.infer<typeof cashMovementVoidSchema>;
+
+// --- Month and year closing ------------------------------------------------
+export const periodCloseSchema = z.object({
+  kind: z.enum(["MONTH", "YEAR"]),
+  // First day of the month, or 1 January for a year (YYYY-MM-DD).
+  periodStart: isoDate,
+  note: z.string().trim().max(300).optional(),
+});
+export type PeriodCloseDto = z.infer<typeof periodCloseSchema>;
+
+export const periodReopenSchema = z.object({
+  reason: z.string().trim().min(3, "Say why this period is reopened").max(300),
+});
+export type PeriodReopenDto = z.infer<typeof periodReopenSchema>;

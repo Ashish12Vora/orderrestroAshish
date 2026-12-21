@@ -37,6 +37,8 @@ export interface ClosingPreview {
   openingFloat: number;
   cashSales: number;
   cashExpenses: number;
+  /** Net no-sale cash in minus out for the day. */
+  cashMovementsNet?: number;
   expectedCash: number;
 }
 export interface ClosingRow {
@@ -214,6 +216,106 @@ export function useAccountingActions(branchId: string | null) {
     closeDay: useMutation({
       mutationFn: (dto: { businessDate: string; openingFloat: number; countedCash: number; note?: string }) =>
         api.post(`/accounting/closing?${q(branchId)}`, dto),
+      onSuccess: done,
+    }),
+  };
+}
+
+export type CashMovementReason = "FLOAT_TOPUP" | "SAFE_DROP" | "BANK_DEPOSIT" | "TIP_PAYOUT" | "OTHER";
+export interface CashMovementRow {
+  id: string;
+  businessDate: string;
+  direction: "IN" | "OUT";
+  amount: string;
+  reason: CashMovementReason;
+  note: string | null;
+  createdAt: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+}
+export function useCashMovements(branchId: string | null, from: string, to: string) {
+  return useQuery({
+    queryKey: ["acct", "cash-movements", branchId, from, to],
+    queryFn: () => api.get<CashMovementRow[]>(`/accounting/cash-movements?${q(branchId)}&from=${from}&to=${to}`),
+    enabled: !!branchId,
+  });
+}
+export function useCashMovementActions(branchId: string | null) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["acct"] });
+  return {
+    record: useMutation({
+      mutationFn: (dto: {
+        businessDate: string;
+        direction: "IN" | "OUT";
+        amount: number;
+        reason: CashMovementReason;
+        note?: string;
+      }) => api.post(`/accounting/cash-movements?${q(branchId)}`, dto),
+      onSuccess: done,
+    }),
+    cancel: useMutation({
+      mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+        api.post(`/accounting/cash-movements/${id}/void?${q(branchId)}`, { reason }),
+      onSuccess: done,
+    }),
+  };
+}
+
+export interface PeriodSnapshot {
+  profitAndLoss: ProfitLoss;
+  cashClosings: { days: number; totalVariance: number };
+  cashMovements: { in: number; out: number };
+  capturedAt: string;
+}
+export interface PeriodClosingRow {
+  id: string;
+  kind: "MONTH" | "YEAR";
+  periodStart: string;
+  periodEnd: string;
+  status: "LOCKED" | "REOPENED";
+  snapshot: PeriodSnapshot;
+  note: string | null;
+  closedAt: string;
+  reopenedAt: string | null;
+  reopenReason: string | null;
+  reopenCount: number;
+}
+export interface PeriodPreview {
+  kind: "MONTH" | "YEAR";
+  start: string;
+  end: string;
+  pendingExpenses: number;
+  snapshot: PeriodSnapshot;
+}
+export function usePeriodClosings(branchId: string | null) {
+  return useQuery({
+    queryKey: ["acct", "periods", branchId],
+    queryFn: () => api.get<PeriodClosingRow[]>(`/accounting/periods?${q(branchId)}`),
+    enabled: !!branchId,
+  });
+}
+export function usePeriodPreview(branchId: string | null, kind: "MONTH" | "YEAR", periodStart: string) {
+  return useQuery({
+    queryKey: ["acct", "period-preview", branchId, kind, periodStart],
+    queryFn: () =>
+      api.get<PeriodPreview>(`/accounting/periods/preview?${q(branchId)}&kind=${kind}&periodStart=${periodStart}`),
+    enabled: !!branchId && /^\d{4}-\d{2}-\d{2}$/.test(periodStart),
+    retry: false,
+  });
+}
+export function usePeriodActions(branchId: string | null) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["acct"] });
+  return {
+    close: useMutation({
+      mutationFn: (dto: { kind: "MONTH" | "YEAR"; periodStart: string; note?: string }) =>
+        api.post(`/accounting/periods?${q(branchId)}`, dto),
+      onSuccess: done,
+    }),
+    reopen: useMutation({
+      mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+        api.post(`/accounting/periods/${id}/reopen?${q(branchId)}`, { reason }),
       onSuccess: done,
     }),
   };

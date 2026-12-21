@@ -7,6 +7,8 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { ReasonDialog } from "@/components/orders/reason-dialog";
+import { CashMovementsTab } from "@/components/accounting/cash-movements-tab";
+import { PeriodClosingTab } from "@/components/accounting/period-closing-tab";
 import { PettyCashTab } from "@/components/accounting/petty-cash-tab";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -33,7 +35,7 @@ import { BalanceSheetTab, BankTab, BudgetsTab } from "@/components/accounting/fi
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const errMsg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
-const TABS = ["expenses", "petty cash", "cash close", "profit & loss", "balance sheet", "budgets", "bank", "gst", "branches"] as const;
+const TABS = ["expenses", "petty cash", "cash close", "cash movements", "period closing", "profit & loss", "balance sheet", "budgets", "bank", "gst", "branches"] as const;
 type Tab = (typeof TABS)[number];
 
 function monthRange() {
@@ -228,6 +230,7 @@ function CashClose({ branchId }: { branchId: string | null }) {
             <Row label={translate("Opening float")} value={fmt.currency(preview.openingFloat)} />
             <Row label={translate("Cash sales (net of cash refunds)")} value={fmt.currency(preview.cashSales)} />
             <Row label={translate("Cash expenses")} value={`− ${fmt.currency(preview.cashExpenses)}`} />
+            {!!preview.cashMovementsNet && <Row label={translate("Cash put in / taken out")} value={fmt.currency(preview.cashMovementsNet)} />}
             <Row strong label={translate("Expected in till")} value={fmt.currency(preview.expectedCash)} />
           </div>
         )}
@@ -440,6 +443,8 @@ export default function AccountingPage() {
       {tab === "expenses" && <Expenses branchId={branchId} />}
       {tab === "petty cash" && <PettyCashTab branchId={branchId} />}
       {tab === "cash close" && <CashClose branchId={branchId} />}
+      {tab === "cash movements" && <CashMovementsTab branchId={branchId} />}
+      {tab === "period closing" && <PeriodClosingTab branchId={branchId} />}
       {tab === "profit & loss" && <ProfitLossTab branchId={branchId} />}
       {tab === "balance sheet" && <BalanceSheetTab branchId={branchId} />}
       {tab === "budgets" && <BudgetsTab branchId={branchId} />}

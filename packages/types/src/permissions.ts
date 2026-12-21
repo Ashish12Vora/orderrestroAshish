@@ -41,6 +41,7 @@ export const PERMISSIONS = [
   { key: "staff.manage", label: "Manage Staff Schedules & Leave", category: "Staff" },
   { key: "payroll.manage", label: "View & Manage Staff Pay and Payroll", category: "Staff" },
   { key: "accounting.manage", label: "Manage Accounting", category: "Accounting" },
+  { key: "accounting.close", label: "Close & Reopen Months and Years", category: "Accounting" },
   { key: "expenses.submit", label: "Submit Expenses for Approval", category: "Accounting" },
   { key: "expenses.approve", label: "Approve or Reject Expenses", category: "Accounting" },
   { key: "pettycash.manage", label: "Keep the Petty Cash Box", category: "Accounting" },
@@ -136,7 +137,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
   CHEF: ["kds.manage", "orders.accept", "menu.manage", "menu.view", "production.record", "production.post", "production.quality"],
   BARTENDER: ["orders.create", "orders.accept", "kds.manage", "menu.view", "tables.view"],
   DELIVERY_STAFF: ["orders.edit", "delivery.manage", "delivery.rider"],
-  ACCOUNTANT: ["sales.view", "dashboard.sales.view", "reports.access", "reports.financial.view", "data.export", "accounting.manage"],
+  ACCOUNTANT: ["sales.view", "dashboard.sales.view", "reports.access", "reports.financial.view", "data.export", "accounting.manage", "accounting.close"],
   INVENTORY_MANAGER: ["inventory.manage", "reports.access"],
   // Runs the Stock Journal (production, transfers, waste, corrections, quality, reversals) and can see the menu,
   // but not suppliers, purchasing, recipes or other inventory settings.

@@ -16,6 +16,7 @@ describe('AccountingService day windows', () => {
       expense: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
       },
+      cashMovement: { groupBy: jest.fn().mockResolvedValue([]) },
     };
     const time = { tzForBranch: jest.fn().mockResolvedValue('Asia/Kolkata') };
     return {
@@ -66,6 +67,7 @@ describe('AccountingService reports', () => {
         create: jest.fn(async (a: any) => a.data),
       },
       cashClosing: { findUnique: jest.fn().mockResolvedValue(null) },
+      periodClosing: { findFirst: jest.fn().mockResolvedValue(null) },
       payrollRun: {
         findMany: jest.fn().mockResolvedValue([
           {

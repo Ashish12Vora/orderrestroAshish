@@ -141,6 +141,8 @@ model Branch {
   bankTransactions  BankTransaction[]
   reportSchedules   ReportSchedule[]
   cashClosings      CashClosing[]
+  cashMovements     CashMovement[]
+  periodClosings    PeriodClosing[]
   coupons           Coupon[]
   promotions        Promotion[]
   campaigns         Campaign[]
@@ -2656,12 +2658,82 @@ model CashClosing {
   countedCash  Decimal  @db.Decimal(12, 2)
   variance     Decimal  @db.Decimal(12, 2)
   note         String?
+  // Net of the day's no-sale cash in/out entries (see CashMovement) at the moment of closing.
+  cashMovementsNet Decimal @default(0) @db.Decimal(12, 2)
 
   closedById String
   createdAt  DateTime @default(now())
 
   @@unique([branchId, businessDate])
   @@map("cash_closings")
+}
+
+enum CashMovementDirection {
+  IN
+  OUT
+}
+
+// Cash put into or taken out of the till that is not a sale or an expense: adding change, a safe drop, a bank
+// deposit, a tip payout. It moves the day's expected cash. Never deleted: a mistake is voided with a reason.
+model CashMovement {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  businessDate DateTime              @db.Date
+  direction    CashMovementDirection
+  amount       Decimal               @db.Decimal(12, 2)
+  // Free text from a short pick-list in the app (float top-up, safe drop, bank deposit, tip payout, other).
+  reason       String
+  note         String?
+
+  createdById String
+  createdAt   DateTime @default(now())
+
+  voidedAt   DateTime?
+  voidedById String?
+  voidReason String?
+
+  @@index([branchId, businessDate])
+  @@map("cash_movements")
+}
+
+enum PeriodKind {
+  MONTH
+  YEAR
+}
+
+enum PeriodStatus {
+  LOCKED
+  REOPENED
+}
+
+// A month or a year of a branch's books that someone responsible has signed off. While LOCKED, expenses, cash
+// closings and cash movements dated inside it cannot be added, changed or removed. The snapshot freezes the
+// profit-and-loss figures as they were at closing. Reopening keeps the row (who, when, why) and unlocks the dates.
+model PeriodClosing {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  kind        PeriodKind
+  periodStart DateTime     @db.Date
+  periodEnd   DateTime     @db.Date
+  status      PeriodStatus @default(LOCKED)
+  snapshot    Json
+  note        String?
+
+  closedById String
+  closedAt   DateTime @default(now())
+
+  reopenedById String?
+  reopenedAt   DateTime?
+  reopenReason String?
+  reopenCount  Int       @default(0)
+
+  @@unique([branchId, kind, periodStart])
+  @@index([branchId, status])
+  @@map("period_closings")
 }
 
 // ---------------------------------------------------------------------------
