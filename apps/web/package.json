@@ -13,7 +13,7 @@
     "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
-    "@ai-sdk/react": "^4.0.206",
+    "@ai-sdk/react": "^4.0.210",
     "@base-ui/react": "^1.9.0",
     "@hookform/resolvers": "^3.10.0",
     "@nodedr-restaurant/types": "workspace:*",
