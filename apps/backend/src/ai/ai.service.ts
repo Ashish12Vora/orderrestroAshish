@@ -65,6 +65,7 @@ export class AiService {
       this.logger.warn('No AI API key found in config or process.env');
       return {
         role: 'assistant',
+        code: 'NO_AI_KEY',
         text: '⚠️ **No AI Key Detected**: Please ensure `GEMINI_API_KEY` is present in your root `.env` and restart the backend container (`docker compose up -d backend`).',
       };
     }
@@ -276,6 +277,7 @@ export class AiService {
         this.logger.error(`Gemini API error: ${JSON.stringify(json.error)}`);
         return {
           role: 'assistant',
+          code: 'PROVIDER_ERROR',
           text: `⚠️ **AI Service Error (${json.error.code || 'API Error'})**: ${json.error.message || 'Unknown error from Gemini API.'}`,
         };
       }
@@ -359,6 +361,7 @@ export class AiService {
       this.logger.error('Gemini call failed', error);
       return {
         role: 'assistant',
+        code: error?.name === 'AbortError' ? 'TIMEOUT' : 'CONNECTION',
         text: `⚠️ **Connection Error**: ${error?.message || 'Failed to reach Gemini API endpoint.'}`,
       };
     }

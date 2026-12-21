@@ -147,6 +147,26 @@ const efforts = [
 export default function AskAssistantPage() {
   const fmt = useStaffFormat();
   const { t: translate } = useI18n();
+
+  // Stable codes from the backend map to translated copy; the model's own
+  // answer text is shown unchanged.
+  const aiErrorText = (code?: string, detail?: string): string | null => {
+    switch (code) {
+      case "NO_AI_KEY":
+        return translate("The AI assistant is not set up on this server. Ask the owner to add an AI key in Settings.");
+      case "CONNECTION":
+        return translate("The AI provider could not be reached. Check the server's internet connection and try again.");
+      case "TIMEOUT":
+        return translate("The AI provider took too long to answer. Try again.");
+      case "EMPTY":
+        return translate("The AI provider returned an empty answer. Try again.");
+      case "PROVIDER_ERROR":
+        return translate("The AI provider refused the request: {detail}", { detail: detail ?? "" });
+      default:
+        return null;
+    }
+  };
+
   const [model, setModel] = React.useState<string>(allModels[0].id);
   const [effort, setEffort] = React.useState<string>(efforts[1].id);
   const [threads, setThreads] = React.useState<ChatThread[]>([]);
@@ -615,7 +635,7 @@ export default function AskAssistantPage() {
           },
           {
             type: "text",
-            text: data.text || translate("Processed successfully."),
+            text: aiErrorText(data.code, data.text) ?? data.text ?? translate("Processed successfully."),
           },
         ];
 

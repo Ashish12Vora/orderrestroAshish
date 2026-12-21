@@ -126,3 +126,43 @@ describe('AiService.executeAction tool matching', () => {
     expect(passed).not.toContain('a@b.co');
   });
 });
+
+describe('AiService error codes', () => {
+  const svc = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const ask = (s: AiService) =>
+    s.processChat({
+      user,
+      messages: [{ role: 'user', content: 'hi' }],
+    } as never) as Promise<{ code?: string; text: string }>;
+
+  it('flags a missing key with NO_AI_KEY', async () => {
+    expect((await ask(svc('NONE'))).code).toBe('NO_AI_KEY');
+  });
+
+  it('flags a provider error with PROVIDER_ERROR', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({ error: { code: 429, message: 'quota' } }),
+    } as never);
+    const res = await ask(svc('GEMINI_API_KEY'));
+    expect(res.code).toBe('PROVIDER_ERROR');
+    spy.mockRestore();
+  });
+
+  it('separates a timeout from a connection failure', async () => {
+    const abort = Object.assign(new Error('timeout'), { name: 'AbortError' });
+    let spy = jest.spyOn(global, 'fetch').mockRejectedValue(abort);
+    expect((await ask(svc('GEMINI_API_KEY'))).code).toBe('TIMEOUT');
+    spy.mockRestore();
+    spy = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('down'));
+    expect((await ask(svc('GEMINI_API_KEY'))).code).toBe('CONNECTION');
+    spy.mockRestore();
+  });
+});
