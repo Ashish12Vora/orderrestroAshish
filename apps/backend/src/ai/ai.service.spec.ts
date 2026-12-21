@@ -126,3 +126,54 @@ describe('AiService.executeAction tool matching', () => {
     expect(passed).not.toContain('a@b.co');
   });
 });
+
+describe('AiService provider requests are bounded', () => {
+  const fetchMock = () =>
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [{ content: { parts: [{ text: 'hello' }] } }],
+        choices: [{ message: { content: 'hello' } }],
+      }),
+    } as never);
+
+  const service = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+
+  const expectBounded = async (svc: AiService, messages: unknown[]) => {
+    const spy = fetchMock();
+    await svc.processChat({ user, messages } as never);
+    expect(spy).toHaveBeenCalled();
+    const init = spy.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    spy.mockRestore();
+  };
+
+  it('bounds the Gemini chat request', async () => {
+    await expectBounded(service('GEMINI_API_KEY'), [
+      { role: 'user', content: 'hi' },
+    ]);
+  });
+
+  it('bounds the OpenAI chat request', async () => {
+    await expectBounded(service('OPENAI_API_KEY'), [
+      { role: 'user', content: 'hi' },
+    ]);
+  });
+
+  it('bounds the vision request', async () => {
+    await expectBounded(service('GEMINI_API_KEY'), [
+      {
+        role: 'user',
+        content: 'read this',
+        image: { mimeType: 'image/png', data: 'AAAA' },
+      },
+    ]);
+  });
+});
