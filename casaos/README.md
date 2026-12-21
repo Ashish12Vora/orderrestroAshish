@@ -21,7 +21,7 @@ don't need to wait for this to land in the official app store:
 2. Paste this URL (or the raw file contents):
 
    ```
-   https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/casaos/docker-compose.yml
+   https://raw.githubusercontent.com/Raktim94/orderrestro/master/casaos/docker-compose.yml
    ```
 
 3. **Before starting the app**, change the placeholder Postgres password in
