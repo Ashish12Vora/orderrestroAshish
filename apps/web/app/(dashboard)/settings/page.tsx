@@ -766,11 +766,11 @@ function GeneralSettingsForm({
 
       <p className="text-xs text-muted-foreground">{t("OrderRestro is free software under the GNU AGPL-3.0. The source code of the version you are using is available to every user of this service at")} <a
           className="underline"
-          href="https://github.com/Raktim94/nodedr-restaurant-pos"
+          href="https://github.com/Raktim94/orderrestro"
           target="_blank"
           rel="noopener noreferrer"
         >
-          github.com/Raktim94/nodedr-restaurant-pos
+          github.com/Raktim94/orderrestro
         </a>
         .
       </p>
