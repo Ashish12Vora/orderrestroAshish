@@ -24,10 +24,12 @@
 The root Next.js layout reads a per-request CSP nonce, so HTML pages are rendered
 dynamically instead of being statically prerendered or shared-cached. This is required
 to keep each document's script nonces aligned with its response policy. Immutable
-build assets remain cacheable. The policy stays **report-only** during rollout;
-bounded, sanitized reports go to a same-origin web route without a database dependency.
+build assets remain cacheable. The policy is **enforced** by default; setting
+`CSP_REPORT_ONLY=true` on the web process returns to observing while a
+compatibility problem is investigated. Bounded, sanitized reports go to a
+same-origin web route without a database dependency.
 See [WEB-CSP.md](docs/WEB-CSP.md) for compatibility exceptions, the rendering cost,
-reverse-proxy/cache requirements and the checks needed before enforcement.
+reverse-proxy/cache requirements and rollback guidance.
 
 ## Why NestJS over the Express pattern `nodedr-pos` uses
 
