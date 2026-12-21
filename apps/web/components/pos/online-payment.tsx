@@ -105,7 +105,9 @@ export function OnlinePayment({ orderId, branchId, disabled }: { orderId: string
         <div className="flex flex-col items-center gap-2 rounded-lg bg-secondary/60 p-4 text-center">
           <Smartphone className="h-8 w-8 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium text-foreground">
-            {translate("Payment request sent to {phone} — waiting for customer PIN...", { phone: phone || translate("the customer's phone") })}
+            {active.pushTarget === "reader"
+              ? translate("Payment sent to the card reader — waiting for the customer to tap or insert their card...")
+              : translate("Payment request sent to {phone} — waiting for customer PIN...", { phone: phone || translate("the customer's phone") })}
           </p>
           <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
             {translate("The bill closes only after {name} confirms the payment; this updates by itself.", { name: active.name })}

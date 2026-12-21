@@ -21,14 +21,57 @@ import { hmacHex, safeEqual } from './signature';
 const API = 'https://api.stripe.com';
 const TOLERANCE_SECONDS = 300;
 
-const form = (pairs: [string, string][]) =>
+export const form = (pairs: [string, string][]) =>
   pairs
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join('&');
 
-const auth = (c: GatewayContext) => ({
+export const stripeAuth = (c: GatewayContext) => ({
   Authorization: `Bearer ${c.credentials.secretKey}`,
 });
+const auth = stripeAuth;
+
+export interface StripeEvent {
+  id?: string;
+  type?: string;
+  data?: { object?: { id?: string; object?: string } };
+}
+
+/**
+ * Checks the Stripe-Signature header (HMAC over "<t>.<body>", recent, any v1
+ * match) and returns the parsed event. Shared by every Stripe-based adapter.
+ * Throws GatewayError when the signature is missing, malformed, stale or wrong.
+ */
+export function verifyStripeEvent(
+  ctx: GatewayContext,
+  headers: Record<string, string | undefined>,
+  rawBody: string,
+): StripeEvent {
+  const secret = ctx.credentials.webhookSecret;
+  const header = headers['stripe-signature'];
+  if (!secret || !header) throw new GatewayError('Missing webhook signature');
+  let t = '';
+  const v1: string[] = [];
+  for (const part of header.split(',')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k === 't') t = v;
+    else if (k === 'v1') v1.push(v); // v0 and any other scheme are ignored
+  }
+  const ts = Number(t);
+  if (!ts || v1.length === 0)
+    throw new GatewayError('Malformed webhook signature');
+  if (Math.abs(Date.now() / 1000 - ts) > TOLERANCE_SECONDS) {
+    throw new GatewayError('Webhook timestamp outside the allowed window');
+  }
+  const expected = hmacHex(secret, `${t}.${rawBody}`);
+  if (!v1.some((sig) => safeEqual(sig, expected))) {
+    throw new GatewayError('Webhook signature mismatch');
+  }
+  return JSON.parse(rawBody) as StripeEvent;
+}
 
 const keyPrefix =
   (kind: string) =>
@@ -196,34 +239,7 @@ export const stripeAdapter: PaymentGatewayAdapter = {
   },
 
   verifyWebhook(ctx, headers, rawBody): VerifiedWebhook {
-    const secret = ctx.credentials.webhookSecret;
-    const header = headers['stripe-signature'];
-    if (!secret || !header) throw new GatewayError('Missing webhook signature');
-    let t = '';
-    const v1: string[] = [];
-    for (const part of header.split(',')) {
-      const i = part.indexOf('=');
-      if (i < 0) continue;
-      const k = part.slice(0, i).trim();
-      const v = part.slice(i + 1).trim();
-      if (k === 't') t = v;
-      else if (k === 'v1') v1.push(v); // v0 and any other scheme are ignored
-    }
-    const ts = Number(t);
-    if (!ts || v1.length === 0)
-      throw new GatewayError('Malformed webhook signature');
-    if (Math.abs(Date.now() / 1000 - ts) > TOLERANCE_SECONDS) {
-      throw new GatewayError('Webhook timestamp outside the allowed window');
-    }
-    const expected = hmacHex(secret, `${t}.${rawBody}`);
-    if (!v1.some((sig) => safeEqual(sig, expected))) {
-      throw new GatewayError('Webhook signature mismatch');
-    }
-    const ev = JSON.parse(rawBody) as {
-      id?: string;
-      type?: string;
-      data?: { object?: { id?: string; object?: string } };
-    };
+    const ev = verifyStripeEvent(ctx, headers, rawBody);
     const obj = ev.data?.object;
     const about =
       ev.type?.startsWith('checkout.session.') &&

@@ -11,6 +11,7 @@ import { openPixAdapter } from './openpix.adapter';
 import { razorpayAdapter } from './razorpay.adapter';
 import { squareAdapter } from './square.adapter';
 import { stripeAdapter } from './stripe.adapter';
+import { stripeTerminalAdapter } from './stripe-terminal.adapter';
 import { xenditAdapter } from './xendit.adapter';
 import { yookassaAdapter } from './yookassa.adapter';
 
@@ -18,6 +19,7 @@ import { yookassaAdapter } from './yookassa.adapter';
 const ADAPTERS: PaymentGatewayAdapter[] = [
   razorpayAdapter,
   stripeAdapter,
+  stripeTerminalAdapter,
   cashfreeAdapter,
   mpesaAdapter,
   mercadoPagoAdapter,

@@ -1081,6 +1081,7 @@ export class GatewayPaymentsService {
       name: a.adapter.name,
       mode: a.connection.mode,
       requiresCustomerPhone: !!a.adapter.requiresCustomerPhone,
+      pushTarget: a.adapter.pushTarget ?? 'phone',
     };
   }
 

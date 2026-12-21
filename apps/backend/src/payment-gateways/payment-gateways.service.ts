@@ -90,6 +90,7 @@ export class PaymentGatewaysService implements OnModuleInit {
     return {
       fields: a.fields.map(({ validate: _v, ...f }) => f), // eslint-disable-line @typescript-eslint/no-unused-vars
       requiresCustomerPhone: !!a.requiresCustomerPhone,
+      pushTarget: a.pushTarget ?? 'phone',
       limitations: a.limitations,
     };
   }

@@ -41,6 +41,7 @@ export interface GatewayProvider {
   integrated: boolean;
   fields: GatewayField[];
   requiresCustomerPhone: boolean;
+  pushTarget?: "phone" | "reader";
   limitations: string[];
   connection: GatewayConnection | null;
 }
@@ -168,6 +169,7 @@ export interface ActiveGateway {
   name: string;
   mode: GatewayMode;
   requiresCustomerPhone: boolean;
+  pushTarget?: "phone" | "reader";
 }
 
 /** The gateway the POS may offer, or null when none is switched on. */

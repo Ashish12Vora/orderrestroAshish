@@ -4101,5 +4101,6 @@
   "Wrong direction": "Sentido errado",
   "Missed an invoice": "Fatura esquecida",
   "Correcting an entry": "Correção de um lançamento",
-  "Auditor request": "Pedido do auditor"
+  "Auditor request": "Pedido do auditor",
+  "Payment sent to the card reader — waiting for the customer to tap or insert their card...": "Pagamento enviado à leitora de cartões — aguardando o cliente aproximar ou inserir o cartão…"
 }

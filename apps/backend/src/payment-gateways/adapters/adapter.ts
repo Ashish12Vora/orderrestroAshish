@@ -119,6 +119,12 @@ export interface PaymentGatewayAdapter {
    * Absent = no restriction beyond what the provider itself enforces.
    */
   readonly currencies?: string[];
+  /**
+   * For `push` payments: where the prompt appears. `phone` (the default) is the
+   * payer's own phone; `reader` is a card reader on the counter. It only
+   * changes the wording the till shows while it waits.
+   */
+  readonly pushTarget?: 'phone' | 'reader';
   /** Cashfree-style providers insist on a payer phone. */
   readonly requiresCustomerPhone?: boolean;
   /** Honest list of what is not implemented. */
