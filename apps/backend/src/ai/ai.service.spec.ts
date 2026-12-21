@@ -126,3 +126,60 @@ describe('AiService.executeAction tool matching', () => {
     expect(passed).not.toContain('a@b.co');
   });
 });
+
+describe('AiService reply parsing is provider-independent', () => {
+  const svc = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const reply =
+    'Here is the plan.\nACTION_PROPOSAL_START{"toolName":"create_staff_member","title":"Add staff"}ACTION_PROPOSAL_END';
+
+  it.each(['GEMINI_API_KEY', 'OPENAI_API_KEY'])(
+    'parses the action proposal with %s',
+    async (key) => {
+      const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+        json: () =>
+          key === 'GEMINI_API_KEY'
+            ? { candidates: [{ content: { parts: [{ text: reply }] } }] }
+            : { choices: [{ message: { content: reply } }] },
+      } as never);
+      const res = (await svc(key).processChat({
+        user,
+        messages: [{ role: 'user', content: 'add staff' }],
+      } as never)) as { text: string; actionProposal?: unknown };
+      expect(res.actionProposal).toEqual({
+        toolName: 'create_staff_member',
+        title: 'Add staff',
+      });
+      expect(res.text).not.toContain('ACTION_PROPOSAL');
+      spy.mockRestore();
+    },
+  );
+
+  it('parses the question card with OpenAI too', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        choices: [
+          {
+            message: {
+              content:
+                'Which branch?\nASK_QUESTION_START{"question":"Which branch?"}ASK_QUESTION_END',
+            },
+          },
+        ],
+      }),
+    } as never);
+    const res = (await svc('OPENAI_API_KEY').processChat({
+      user,
+      messages: [{ role: 'user', content: 'open table' }],
+    } as never)) as { questionCard?: unknown };
+    expect(res.questionCard).toEqual({ question: 'Which branch?' });
+    spy.mockRestore();
+  });
+});

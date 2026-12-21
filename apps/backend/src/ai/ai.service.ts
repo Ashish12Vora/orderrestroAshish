@@ -160,56 +160,13 @@ export class AiService {
         const data = await response.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
-          let cleanText = text;
-          let questionCard: any = null;
-          let actionProposal: any = null;
-
-          // 1. Check for Question Card pause
-          const questionMatch = text.match(
-            /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
-          );
-          if (questionMatch) {
-            try {
-              questionCard = JSON.parse(questionMatch[1].trim());
-              cleanText = text
-                .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
-                .trim();
-            } catch (err) {
-              this.logger.debug(
-                `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-              );
-            }
-          }
-
-          // 2. Check for Action Proposal
-          const actionMatch = cleanText.match(
-            /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
-          );
-          if (actionMatch) {
-            try {
-              actionProposal = JSON.parse(actionMatch[1].trim());
-              cleanText = cleanText
-                .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
-                .trim();
-            } catch (err) {
-              this.logger.debug(
-                `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-              );
-            }
-          }
-
-          // Clean any remaining markdown fence residues
-          cleanText = cleanText
-            .replace(/```(?:json)?\s*```/g, '')
-            .replace(/```json\s*$/g, '')
-            .trim();
-
+          const parsed = this.parseAssistantReply(text);
           return {
             role: 'assistant',
-            text: cleanText,
+            text: parsed.text,
             isVision: true,
-            questionCard,
-            actionProposal,
+            questionCard: parsed.questionCard,
+            actionProposal: parsed.actionProposal,
             reasoning: `Extracted visual elements and ingredient specifications from photo using Gemini Flash Vision. Analyzed recipes against OrderRestro inventory and menu models.`,
           };
         }
@@ -228,6 +185,59 @@ export class AiService {
         summary: 'Detected items ready for import',
       },
     };
+  }
+
+  /**
+   * Splits a model reply into the visible text plus the structured blocks the
+   * Ask page uses (question card, action proposal). Shared by every provider
+   * and the vision path so behaviour does not depend on which model answered.
+   */
+  private parseAssistantReply(reply: string) {
+    let cleanText = reply;
+    let questionCard: unknown = null;
+    let actionProposal: unknown = null;
+
+    // 1. Check for Question Card pause
+    const questionMatch = reply.match(
+      /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
+    );
+    if (questionMatch) {
+      try {
+        questionCard = JSON.parse(questionMatch[1].trim());
+        cleanText = cleanText
+          .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
+          .trim();
+      } catch (err) {
+        this.logger.debug(
+          `Ignored recoverable AI parse/lookup error: ${String(err)}`,
+        );
+      }
+    }
+
+    // 2. Check for Action Proposal
+    const actionMatch = cleanText.match(
+      /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
+    );
+    if (actionMatch) {
+      try {
+        actionProposal = JSON.parse(actionMatch[1].trim());
+        cleanText = cleanText
+          .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
+          .trim();
+      } catch (err) {
+        this.logger.debug(
+          `Ignored recoverable AI parse/lookup error: ${String(err)}`,
+        );
+      }
+    }
+
+    // Clean any remaining markdown fence residues
+    cleanText = cleanText
+      .replace(/```(?:json)?\s*```/g, '')
+      .replace(/```json\s*$/g, '')
+      .trim();
+
+    return { text: cleanText, questionCard, actionProposal };
   }
 
   private async callGemini(
@@ -300,57 +310,19 @@ export class AiService {
         reply = reply.replace(/```thought[\s\S]*?```/, '').trim();
       }
 
-      let cleanText = reply || 'Could not generate a response.';
-      let questionCard: any = null;
-      let actionProposal: any = null;
-
-      if (reply) {
-        // 1. Check for Question Card pause
-        const questionMatch = reply.match(
-          /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
-        );
-        if (questionMatch) {
-          try {
-            questionCard = JSON.parse(questionMatch[1].trim());
-            cleanText = reply
-              .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
-              .trim();
-          } catch (err) {
-            this.logger.debug(
-              `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-            );
-          }
-        }
-
-        // 2. Check for Action Proposal
-        const actionMatch = cleanText.match(
-          /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
-        );
-        if (actionMatch) {
-          try {
-            actionProposal = JSON.parse(actionMatch[1].trim());
-            cleanText = cleanText
-              .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
-              .trim();
-          } catch (err) {
-            this.logger.debug(
-              `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-            );
-          }
-        }
-
-        // Clean any remaining markdown fence residues
-        cleanText = cleanText
-          .replace(/```(?:json)?\s*```/g, '')
-          .replace(/```json\s*$/g, '')
-          .trim();
-      }
+      const parsed = reply
+        ? this.parseAssistantReply(reply)
+        : {
+            text: 'Could not generate a response.',
+            questionCard: null,
+            actionProposal: null,
+          };
 
       return {
         role: 'assistant',
-        text: cleanText,
-        questionCard,
-        actionProposal,
+        text: parsed.text,
+        questionCard: parsed.questionCard,
+        actionProposal: parsed.actionProposal,
         reasoning:
           modelThoughts ||
           `Analyzed operational request, inspected inventory stockroom ingredients, and verified menu Bill of Materials linkage.`,
@@ -391,10 +363,15 @@ export class AiService {
       });
 
       const json = await res.json();
-      const reply = json?.choices?.[0]?.message?.content;
+      const reply: string | undefined = json?.choices?.[0]?.message?.content;
+      // Same structured blocks as Gemini: the Ask page must offer an action
+      // for approval whichever provider answered.
+      const parsed = this.parseAssistantReply(reply ?? '');
       return {
         role: 'assistant',
-        text: reply || 'Could not generate a response.',
+        text: parsed.text || 'Could not generate a response.',
+        questionCard: parsed.questionCard,
+        actionProposal: parsed.actionProposal,
       };
     } catch (error) {
       this.logger.error('OpenAI call failed', error);
