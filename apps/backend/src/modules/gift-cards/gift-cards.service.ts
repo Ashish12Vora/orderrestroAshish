@@ -37,6 +37,15 @@ export class GiftCardsService {
       }
     }
 
+    // A card is redeemable value created without a payment, so there is a
+    // ceiling. Raise it with GIFT_CARD_MAX_VALUE for a venue that sells big cards.
+    const max = Number(process.env.GIFT_CARD_MAX_VALUE) || 100_000;
+    if (dto.initialValue > max) {
+      throw new BadRequestException(
+        `A single gift card cannot be worth more than ${max}`,
+      );
+    }
+
     const code = randomBytes(6).toString('hex').toUpperCase();
     const value = round2(dto.initialValue);
     return this.prisma.giftCard.create({

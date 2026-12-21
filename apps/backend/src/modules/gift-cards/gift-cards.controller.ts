@@ -12,6 +12,7 @@ import {
   issueGiftCardSchema,
   type SessionUser,
 } from '@nodedr-restaurant/types';
+import { AuditAction } from '../../audit/audit-action';
 import { Auth } from '../../common/decorators/auth.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
@@ -48,6 +49,7 @@ export class GiftCardsController {
   }
 
   @Auth('customers.manage')
+  @AuditAction('giftcard.issued', 'GiftCard')
   @Post()
   @UsePipes(new ZodValidationPipe(issueGiftCardSchema))
   async issue(
