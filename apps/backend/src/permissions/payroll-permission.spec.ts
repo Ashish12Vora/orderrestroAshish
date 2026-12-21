@@ -44,7 +44,7 @@ describe('payroll permission', () => {
       expect(routes).toContain(name);
       const handler = proto[name] as object;
       const metas = Reflect.getMetadataKeys(handler).map((k: unknown) =>
-        JSON.stringify(Reflect.getMetadata(k as string, handler)),
+        JSON.stringify(Reflect.getMetadata(k, handler)),
       );
       expect(metas.join(' ')).toContain('payroll.manage');
       expect(metas.join(' ')).not.toContain('staff.manage');
