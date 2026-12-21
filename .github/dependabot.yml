@@ -39,8 +39,9 @@ updates:
       backend-deps:
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     ignore:
-      - dependency-name: "@prisma/*"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
@@ -56,6 +57,10 @@ updates:
       web-deps:
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "frontend"
@@ -70,6 +75,10 @@ updates:
       mobile-deps:
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "mobile"
