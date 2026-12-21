@@ -38,6 +38,18 @@ import {
 const PIN_MAX_FAILURES = 8;
 const PIN_WINDOW_MS = 15 * 60_000;
 
+/** Cost used for every stored password hash. */
+const PASSWORD_COST = 12;
+
+let decoy: Promise<string> | null = null;
+/**
+ * A real hash at the same cost as stored ones, computed once. Comparing
+ * against it when the login ID is unknown keeps the response time equal to a
+ * wrong-password answer, so response timing cannot be used to list accounts.
+ */
+const decoyHash = () =>
+  (decoy ??= bcrypt.hash('decoy-never-matches', PASSWORD_COST));
+
 @Injectable()
 export class AuthService {
   private readonly pinAttempts = new AttemptLimiter(
@@ -158,10 +170,7 @@ export class AuthService {
     }
     if (!user) {
       // Spend comparable time when the ID is unknown, so timing does not reveal it.
-      await bcrypt.compare(
-        dto.password,
-        '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidi',
-      );
+      await bcrypt.compare(dto.password, await decoyHash());
       throw new UnauthorizedException('Invalid login ID or password');
     }
 
@@ -252,7 +261,7 @@ export class AuthService {
     const allPermissions = await this.prisma.permission.findMany();
     const permissionByKey = new Map(allPermissions.map((p) => [p.key, p]));
 
-    const passwordHash = await bcrypt.hash(dto.password, 12);
+    const passwordHash = await bcrypt.hash(dto.password, PASSWORD_COST);
 
     const region = dto.regionalSettings;
     const owner = await this.prisma.$transaction(async (tx) => {

@@ -177,6 +177,20 @@ export class UsersService {
     }
     await this.assertDepartmentInRestaurant(restaurantId, dto.departmentId);
 
+    // Same rule as create(): one account per email in a restaurant, otherwise
+    // login-by-email becomes ambiguous.
+    if (dto.email && dto.email !== existing.email) {
+      const taken = await this.prisma.user.findFirst({
+        where: { restaurantId, email: dto.email, id: { not: id } },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new ConflictException(
+          'A staff account with this email already exists',
+        );
+      }
+    }
+
     const passwordHash = dto.password
       ? await bcrypt.hash(dto.password, 12)
       : undefined;
