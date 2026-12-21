@@ -40,7 +40,7 @@
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "^11.2.14",
     "@nodedr-restaurant/types": "workspace:*",
-    "@prisma/client": "^6.19.3",
+    "@prisma/client": "^7.10.1",
     "archiver": "^7.0.1",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
