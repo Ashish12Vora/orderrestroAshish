@@ -129,7 +129,7 @@ export default function ComplianceIndiaPage() {
           For questions about this software&rsquo;s architecture or
           security posture, open an issue on{" "}
           <a
-            href="https://github.com/Raktim94/nodedr-restaurant-pos/issues"
+            href="https://github.com/Raktim94/orderrestro/issues"
             className="text-primary underline underline-offset-4"
           >
             GitHub

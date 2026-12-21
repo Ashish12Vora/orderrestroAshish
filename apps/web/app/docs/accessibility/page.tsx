@@ -92,7 +92,7 @@ export default function AccessibilityPage() {
           If you encounter an accessibility barrier anywhere in this product,
           please open an issue on{" "}
           <a
-            href="https://github.com/Raktim94/nodedr-restaurant-pos/issues"
+            href="https://github.com/Raktim94/orderrestro/issues"
             className="text-primary underline underline-offset-4"
           >
             GitHub
