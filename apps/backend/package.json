@@ -36,7 +36,7 @@
     "@nestjs/platform-express": "^11.2.14",
     "@nestjs/platform-socket.io": "^11.2.14",
     "@nestjs/schedule": "^6.1.3",
-    "@nestjs/swagger": "^8.1.1",
+    "@nestjs/swagger": "^12.1.3",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "^11.2.14",
     "@nodedr-restaurant/types": "workspace:*",
