@@ -151,7 +151,7 @@ export class DashboardService {
               where: { isActive: true, branches: { some: { branchId } } },
             })
           : null,
-        has('staff.manage')
+        has('payroll.manage')
           ? this.prisma.payrollRun.count({
               where: { branchId, status: { in: ['DRAFT', 'FINALIZED'] } },
             })

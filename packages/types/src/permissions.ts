@@ -38,7 +38,8 @@ export const PERMISSIONS = [
   { key: "attendance.manage", label: "Manage Staff Attendance", category: "Staff" },
   { key: "delivery.manage", label: "Manage Deliveries", category: "Delivery" },
   { key: "delivery.rider", label: "Use the Rider App (own deliveries)", category: "Delivery" },
-  { key: "staff.manage", label: "Manage Staff Schedules, Leave & Payroll", category: "Staff" },
+  { key: "staff.manage", label: "Manage Staff Schedules & Leave", category: "Staff" },
+  { key: "payroll.manage", label: "View & Manage Staff Pay and Payroll", category: "Staff" },
   { key: "accounting.manage", label: "Manage Accounting", category: "Accounting" },
   { key: "expenses.submit", label: "Submit Expenses for Approval", category: "Accounting" },
   { key: "expenses.approve", label: "Approve or Reject Expenses", category: "Accounting" },
@@ -120,7 +121,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
     "discounts.apply", "discounts.unlimited", "bills.print", "tables.manage", "tables.view", "menu.manage", "menu.view",
     "inventory.manage", "reports.access", "kds.manage",
     "reservations.manage", "customers.manage", "refunds.process",
-    "attendance.manage", "delivery.manage", "staff.manage", "accounting.manage", "marketing.manage", "operations.manage",
+    "attendance.manage", "delivery.manage", "staff.manage", "payroll.manage", "accounting.manage", "marketing.manage", "operations.manage",
     "menu.price", "table.session", "ratings.view", "nfc.manage",
   ],
   CASHIER: [

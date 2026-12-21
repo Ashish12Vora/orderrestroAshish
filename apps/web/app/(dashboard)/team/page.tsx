@@ -2,6 +2,7 @@
 
 import { useStaffFormat, type StaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useSearchParams } from "next/navigation";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { AdjustLineDialog, PayRunDialog, SlipButton } from "@/components/team/payroll-dialogs";
@@ -369,10 +370,14 @@ function TeamView() {
   const { t: translate } = useI18n();
   const { branchId } = useBranch();
   const params = useSearchParams();
+  const { data: me } = useCurrentUser();
+  // Pay is its own permission: schedule editors must not see salaries.
+  const tabs = TABS.filter((x) => x !== "payroll" || hasPermission(me?.user, "payroll.manage"));
   const [tab, setTab] = useState<Tab>(() => {
     const t = params.get("tab");
     return TABS.find((x) => x === t) ?? "schedule";
   });
+  const activeTab = tabs.includes(tab) ? tab : "schedule";
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -380,24 +385,24 @@ function TeamView() {
         <p className="text-sm text-muted-foreground">{translate("Schedules, leave, payroll and performance")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => setTab(t)}
             className={cn(
               "rounded-full border px-3.5 py-1 text-xs capitalize transition-colors",
-              tab === t ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-secondary",
+              activeTab === t ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-secondary",
             )}
           >
             {translate(t)}
           </button>
         ))}
       </div>
-      {tab === "schedule" && <Schedule branchId={branchId} />}
-      {tab === "leave" && <Leave branchId={branchId} />}
-      {tab === "payroll" && <Payroll branchId={branchId} />}
-      {tab === "performance" && <Performance branchId={branchId} />}
+      {activeTab === "schedule" && <Schedule branchId={branchId} />}
+      {activeTab === "leave" && <Leave branchId={branchId} />}
+      {activeTab === "payroll" && <Payroll branchId={branchId} />}
+      {activeTab === "performance" && <Performance branchId={branchId} />}
     </div>
   );
 }
