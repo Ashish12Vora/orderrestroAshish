@@ -15,7 +15,7 @@ import type { NextFunction, Request, Response } from 'express';
 export const isDemo = () => process.env.DEMO_MODE === 'true';
 
 // Anything a public visitor could use to hurt the server or other people. Matched against the path under /api.
-// Reading is fine; these are blocked for every method.
+// Writes to these are blocked; reads are allowed except where DENY_READ says otherwise.
 const DENY = [
   /^\/v1\/(users|roles|api-keys|staff-api-keys|integration-api-keys|mcp|webhooks|backups?|sync|integrations?|payment-gateways|updates?|reports\/schedules)(\/|$)/,
   /^\/v1\/auth\/(password|change-password|two-factor|2fa|pin|me)(\/|$)/,
@@ -24,12 +24,22 @@ const DENY = [
   /^\/v1\/paging\/buzzers\/[^/]+\/test$/, // test calls could hit a webhook address
 ];
 
+// Closed for every method, reads included. The first entry is data that is
+// the response itself (a full database dump, which the demo owner's rights
+// would otherwise allow); the second is the self-update route, which sits
+// under /v1/system and so escapes the anchored list above.
+const DENY_READ = [
+  /^\/v1\/backups(\/export|\/[^/]+\/download)?$/,
+  /^\/v1\/system\/update\/apply$/,
+];
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 /** Exposed for tests: is this path/method off-limits in the public demo? */
-export const demoRestricted = (path: string, method: string) =>
-  method !== 'GET' &&
-  method !== 'HEAD' &&
-  method !== 'OPTIONS' &&
-  DENY.some((r) => r.test(path));
+export const demoRestricted = (path: string, method: string) => {
+  const deny = SAFE_METHODS.has(method) ? DENY_READ : [...DENY, ...DENY_READ];
+  return deny.some((r) => r.test(path));
+};
 
 @Injectable()
 export class DemoGuardMiddleware implements NestMiddleware {
