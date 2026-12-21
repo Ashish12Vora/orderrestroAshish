@@ -32,6 +32,7 @@ const loaders: Partial<Record<Locale, () => Promise<{ default: Dictionary }>>> =
   ta: () => import("./dictionaries/ta.json"),
   vi: () => import("./dictionaries/vi.json"),
   ko: () => import("./dictionaries/ko.json"),
+  el: () => import("./dictionaries/el.json"),
 };
 const pending = new Map<Locale, Promise<void>>();
 

@@ -2,11 +2,11 @@
 // dictionary in ./dictionaries and a loader in context.tsx. A matching ./staff catalog
 // is optional: staff-only screens fall back to English, per message, until one exists.
 //
-// The twenty languages are the most widely spoken ones that restaurants serve, in
-// order of reach. Names are written in the language itself so a guest can find theirs.
+// The first twenty languages are the most widely spoken ones that restaurants serve, in
+// order of reach; Greek follows for the markets where a Greek menu is the norm. Names are written in the language itself so a guest can find theirs.
 export const LOCALES = [
   "en", "zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur",
-  "id", "de", "ja", "mr", "te", "tr", "ta", "vi", "ko", "it",
+  "id", "de", "ja", "mr", "te", "tr", "ta", "vi", "ko", "it", "el",
 ] as const;
 export type Locale = (typeof LOCALES)[number];
 
@@ -34,6 +34,7 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   vi: "vi-VN",
   ko: "ko-KR",
   it: "it-IT",
+  el: "el-GR",
 };
 
 export const LOCALE_LABELS: Record<Locale, string> = {
@@ -57,6 +58,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   vi: "Tiếng Việt",
   ko: "한국어",
   it: "Italiano",
+  el: "Ελληνικά",
 };
 
 /** Languages written right to left; the page direction flips for them. */
@@ -81,7 +83,7 @@ const COUNTRY_LOCALE: Record<string, Locale> = {
   ES: "es", MX: "es", AR: "es", CO: "es", CL: "es", PE: "es",
   FR: "fr", BE: "fr",
   BR: "pt", PT: "pt",
-  RU: "ru", ID: "id", DE: "de", AT: "de", JP: "ja", TR: "tr", VN: "vi", KR: "ko", IT: "it",
+  RU: "ru", ID: "id", DE: "de", AT: "de", JP: "ja", TR: "tr", VN: "vi", KR: "ko", IT: "it", GR: "el", CY: "el",
   AE: "en", SA: "ar", EG: "ar",
 };
 

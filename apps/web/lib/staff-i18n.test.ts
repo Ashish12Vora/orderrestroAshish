@@ -45,11 +45,11 @@ test("every language covers every public, kiosk, sign-in and regional setup mess
   }
 });
 
-test("the picker lists twenty distinct languages, each with a tag, a native name and a text direction", async () => {
+test("the picker lists twenty-one distinct languages, each with a tag, a native name and a text direction", async () => {
   const { LOCALE_LABELS, LOCALE_TAGS, localeDirection } = await import("./i18n/locales.ts");
-  assert.equal(LOCALES.length, 20);
-  assert.equal(new Set(LOCALES).size, 20);
-  assert.equal(new Set(Object.values(LOCALE_LABELS)).size, 20);
+  assert.equal(LOCALES.length, 21);
+  assert.equal(new Set(LOCALES).size, 21);
+  assert.equal(new Set(Object.values(LOCALE_LABELS)).size, 21);
   for (const locale of LOCALES) {
     assert.ok(LOCALE_LABELS[locale].trim(), locale);
     assert.equal(Intl.getCanonicalLocales(LOCALE_TAGS[locale]).length, 1, locale);
