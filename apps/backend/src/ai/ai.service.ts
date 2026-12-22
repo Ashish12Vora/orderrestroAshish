@@ -507,6 +507,7 @@ export class AiService {
     }
 
     const executionResults: string[] = [];
+    let namedSteps = 0;
     const allTools = this.mcpToolsBuilder.toolDefs(user);
 
     for (const step of actionList) {
@@ -520,6 +521,7 @@ export class AiService {
         .trim()
         .toLowerCase();
       if (!rawReqName) continue;
+      namedSteps++;
 
       // Tool names are matched exactly, tolerating dashes or spaces where the model wrote underscores.
       const toolKey = rawReqName.replace(/[-\s]+/g, '_');
@@ -689,6 +691,14 @@ export class AiService {
           message: `Execution failed on tool "${matchedTool.name}": ${toolErr?.message || toolErr}`,
         };
       }
+    }
+
+    if (namedSteps === 0) {
+      return {
+        success: false,
+        branchId: targetBranchId,
+        message: 'The action did not name a tool to run.',
+      };
     }
 
     return {

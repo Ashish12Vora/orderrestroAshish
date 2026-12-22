@@ -60,6 +60,26 @@ describe('AiService.executeAction tenancy', () => {
   });
 });
 
+describe('AiService executeAction without a named step', () => {
+  it('is a failure, not an empty success', async () => {
+    const svc = new AiService(
+      { get: jest.fn() } as never,
+      {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b1' }) },
+      } as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+    const res = await svc.executeAction({
+      user,
+      branchId: 'b1',
+      actionPayload: { title: 'x' },
+    });
+    expect(res.success).toBe(false);
+    expect(res.message).toMatch(/did not name a tool/);
+  });
+});
+
 describe('AiService.executeAction tool matching', () => {
   it('renders the dashboard currency in revenue summaries', async () => {
     const handler = jest.fn().mockResolvedValue({
