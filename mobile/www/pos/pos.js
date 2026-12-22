@@ -955,7 +955,7 @@ function shell() {
   <main class="view" id="view"></main>
   <div id="barwrap"></div>
   <nav class="nav" aria-label="Sections">
-    ${tabs.map(([k, label, icon]) => `<button data-tab="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${icon}<span>${label}${k === 'sales' && S.pending ? ` <span class="badge">${S.pending}</span>` : ''}${k === 'kitchen' && S.pendingEvents + S.failedEvents ? ` <span class="badge">${S.pendingEvents + S.failedEvents}</span>` : ''}${k === 'sync' && S.failedBooks ? ` <span class="badge">${S.failedBooks}</span>` : ''}</span></button>`).join('')}
+    ${tabs.map(([k, label, icon]) => `<button data-tab="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${icon}<span>${label}${k === 'sales' && S.pending && !S.snap.local ? ` <span class="badge">${S.pending}</span>` : ''}${k === 'kitchen' && S.pendingEvents + S.failedEvents ? ` <span class="badge">${S.pendingEvents + S.failedEvents}</span>` : ''}${k === 'sync' && S.failedBooks ? ` <span class="badge">${S.failedBooks}</span>` : ''}</span></button>`).join('')}
   </nav>`;
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
   if ($('who')) $('who').onclick = switchUser;
@@ -1241,6 +1241,7 @@ function setupSteps() {
   const snap = S.snap;
   return [
     { key: 'menu', done: snap.items.length > 0, title: 'Add your dishes', hint: 'Name, price and tax. You can change them any time.', go: 'menu' },
+    { key: 'bill', done: !!localStorage.getItem('orderrestro.billed'), title: 'Make your first bill', hint: 'Tap a dish, then Charge. You can refund a practice bill under Sales.', go: 'sell' },
     { key: 'tables', done: snap.floors.some((f) => f.tables.length > 0), title: 'Add your tables', hint: 'Optional. Skip it if you only sell takeaway.', go: 'tables' },
     { key: 'printer', done: !!savedPrinter(), title: 'Choose a Bluetooth printer', hint: 'Optional. For bills and KOTs.', go: 'sync' },
     { key: 'server', done: false, title: 'Connect a server later', hint: 'Optional. Sales and bookings are sent to it, and the menu comes back.', go: 'sync', last: true },
@@ -1249,7 +1250,7 @@ function setupSteps() {
 function setupCard() {
   if (!S.snap.local || S.setupDismissed) return '';
   const steps = setupSteps();
-  if (steps[0].done && steps[1].done && steps[2].done) return '';
+  if (steps.every((st) => st.done || st.last)) return '';
   // Selling is the job: once there is a dish, the checklist shrinks to one line so the menu starts at the top.
   if (steps[0].done && !S.setupOpen) {
     const left = steps.filter((st) => !st.done && !st.last).length;
@@ -1259,7 +1260,15 @@ function setupCard() {
     <ol>${steps
       .map((st, i) => `<li><button data-setup="${st.go}" aria-label="${esc(st.title)}${st.done ? ', done' : ''}">
         <span class="n ${st.done ? 'ok' : ''}" aria-hidden="true">${st.done ? '&#10003;' : i + 1}</span><span class="t"><b>${esc(st.title)}</b><small>${esc(st.hint)}</small></span></button></li>`)
-      .join('')}</ol></section>`;
+      .join('')}</ol><p class="setup-help"><a href="https://orderrestro.nodedr.com/docs" target="_blank" rel="noopener">How to set up and print</a></p></section>`;
+}
+
+const SAMPLE_CATEGORY = 'Sample dishes';
+const SAMPLES = [['Sample: Tea', 20], ['Sample: Sandwich', 60], ['Sample: Thali', 120], ['Sample: Cold drink', 40]];
+async function addSampleDishes() {
+  for (const [name, price] of SAMPLES) S.snap = await upsertDish(S.snap, { name, price, taxRate: 0, isVeg: true, categoryName: SAMPLE_CATEGORY });
+  toast('Sample dishes added. Remove them under Menu before you open.');
+  viewSell();
 }
 function bindSetup() {
   document.querySelectorAll('[data-setup]').forEach((b) => (b.onclick = () => go(b.dataset.setup)));
@@ -1338,7 +1347,7 @@ function dishGrid() {
           ${allergenNotice(i)}
           ${i.soldOut ? '<small>Sold out</small>' : i.sellOffline ? (i.stock != null && i.stock <= 5 ? `<small>${i.stock} left</small>` : needsChoice(i) ? '<small>Choose options</small>' : '') : '<small>Combo: use the full app</small>'}
           <small data-pause-label hidden></small>
-        </button>`).join('') || (S.snap.local && !S.snap.items.length ? '<div class="empty"><b>Your menu is empty</b><p class="mute">Add your first dish to start selling.</p><button class="btn" data-setup="menu">Add a dish</button></div>' : '<p class="mute center mt empty">Nothing matches.</p>');
+        </button>`).join('') || (S.snap.local && !S.snap.items.length ? '<div class="empty"><b>Your menu is empty</b><p class="mute">Add your first dish to start selling.</p><button class="btn" data-setup="menu">Add a dish</button><button class="btn ghost" id="samples">Try with sample dishes</button></div>' : '<p class="mute center mt empty">Nothing matches.</p>');
 }
 
 function bindDishes() {
@@ -1369,6 +1378,7 @@ function viewSell() {
     </div>
     <div class="grid dishes">${dishGrid()}</div>`;
   bindSetup();
+  if ($('samples')) $('samples').onclick = addSampleDishes;
   if ($('fullapp')) $('fullapp').onclick = () => {
     localStorage.removeItem('orderrestro.borrowed');
     plugins().ServerLink?.setMode({ mode: 'app' });
@@ -1955,6 +1965,7 @@ async function openPay() {
 }
 
 function openDone(sale) {
+  localStorage.setItem('orderrestro.billed', '1');
   openSheet(
     `<header><h2>Sale complete</h2><button class="x" data-close aria-label="Close">&times;</button></header>
      <div class="body center">
@@ -2234,17 +2245,17 @@ async function viewSales() {
       ${books.refundTotal ? `<dt>Refunds</dt><dd>&minus;${money(books.refundTotal)}</dd><dt>Net sales</dt><dd><b>${money(books.net)}</b></dd>` : ''}${books.expenseTotal ? `<dt>Expenses</dt><dd>&minus;${money(books.expenseTotal)}</dd>` : ''}
       ${rep.voids ? `<dt>Cancelled orders</dt><dd>${rep.voids} (${money(rep.voidValue)})</dd>` : ''}</dl>
     ${rep.top.length ? `<p class="mute" style="margin:.5rem 0 0">Top: ${rep.top.map((t) => `${esc(t.name)} &times;${t.qty}`).join(', ')}</p>` : ''}
-    <p class="mute" style="margin:.5rem 0 0">Sales taken on this phone today in ${esc(restaurantZone())}.${rep.notSynced ? ` ${rep.notSynced} not on the server yet.` : ''}</p></div>`;
+    <p class="mute" style="margin:.5rem 0 0">Sales taken on this phone today in ${esc(restaurantZone())}.${rep.notSynced && !S.snap.local ? ` ${rep.notSynced} not on the server yet.` : ''}</p></div>`;
   const saleRow = (s) => `<button class="row" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-sale="${esc(s.id)}">
             <div class="grow"><b>${esc(s.localNumber)}</b>${s.serverOrderNumber ? ` <small>#${esc(s.serverOrderNumber)}</small>` : ''}${refundedTotal(s, rfs) ? ' <small style="color:var(--bad)">Refunded</small>' : ''}${dueOf(s) > 0 ? ` <small style="color:var(--warn)">Owes ${billMoney(s, dueOf(s))}</small>` : ''}<br><small>${esc(transactionTime(s.soldAt))} &middot; ${s.items.reduce((n, i) => n + i.quantity, 0)} items${s.customer ? ` &middot; ${esc(s.customer.name || s.customer.phone)}` : ''}${s.staffName ? ` &middot; ${esc(s.staffName)}` : ''}</small></div>
-            <div style="text-align:right"><b>${billMoney(s, s.bill.total)}</b><br><span class="status ${s.status}">${label[s.status]}</span></div></button>`;
+            <div style="text-align:right"><b>${billMoney(s, s.bill.total)}</b><br>${S.snap.local && s.status === 'pending' ? '' : `<span class="status ${s.status}">${label[s.status]}</span>`}</div></button>`;
   const owed = dueSales(all);
   const owedTotal = owed.reduce((n, x) => n + dueOf(x), 0);
   $('view').innerHTML = `
     ${reportCard}
     ${owed.length ? `<button class="card mt owed" id="owed" style="width:100%;text-align:left"><b>Money owed</b> <span class="badge">${owed.length}</span><div class="tot big"><span>${owed.length} bill${owed.length === 1 ? '' : 's'} to collect</span><span>${money(owedTotal)}</span></div></button>` : ''}
     <button class="btn line block mt" id="books">Books &amp; backup: expenses, close the day, reports</button>
-    ${S.pending ? `<div class="note warn" role="status">${S.pending} sale${S.pending > 1 ? 's' : ''} saved on this phone, not on the server yet.</div>` : ''}
+    ${S.pending && !S.snap.local ? `<div class="note warn" role="status">${S.pending} sale${S.pending > 1 ? 's' : ''} saved on this phone, not on the server yet.</div>` : ''}
     ${nAttention ? `<div class="note bad" role="status" lang="${matchLanguage()}">${esc(matchText(nAttention === 1 ? 'refusedOne' : 'refusedOther', { count: nAttention }))}${attentionDishes.length ? ` ${esc(matchText('attention', { names: attentionDishes.slice(0, 6).join(', ') + (attentionDishes.length > 6 ? '…' : '') }))}` : ''}</div>` : ''}
     ${nReview ? `<div class="note warn" role="status">${nReview} sale${nReview > 1 ? 's were' : ' was'} recorded at a price that differs from the server's menu. Open to see which.</div>` : ''}
     <button class="btn line block mt" id="tickets">Kitchen tickets today</button>
@@ -3965,6 +3976,8 @@ async function start() {
   if (!did) { did = `phone-${newId()}`; await kv.set('deviceId', did); }
   setDeviceId(did);
   await adoptOfflineMenu();
+  // Phones that sold before the checklist had a first-bill step have already done it.
+  if (!localStorage.getItem('orderrestro.billed') && (await sales.count())) localStorage.setItem('orderrestro.billed', '1');
   await loadStaff();
   S.snap = await kv.get('snapshot');
   S.setupDismissed = !!(await kv.get('setupDismissed'));

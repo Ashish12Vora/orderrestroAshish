@@ -2,7 +2,7 @@
 // Captures in ./captures are unedited screenshots of the running app (phone POS in Chrome at 390x844 @2.77x,
 // server screens from the web app inside the app shell). Only the frame, background and caption are added here.
 //
-//   node build.cjs [path-to-playwright-core]     -> ../screenshots/play-1.47/*.png and ../feature-graphic-1024x500.png
+//   node build.cjs [path-to-playwright-core]     -> ../screenshots/play-next/*.png and ../feature-graphic-next-1024x500.png
 //
 // Edit the SHOTS list to change captions. Captions must describe what the capture really shows.
 const path = require('path');
@@ -10,17 +10,17 @@ const fs = require('fs');
 const { chromium } = require(process.argv[2] || 'playwright-core');
 
 const HERE = __dirname;
-const OUT = path.join(HERE, '..', 'screenshots', 'play-1.47');
+const OUT = path.join(HERE, '..', 'screenshots', 'play-next');
 const SERVER = 'With your OrderRestro server';
 
 const SHOTS = [
-  { file: '01-take-orders', img: 'phone-sell.png', top: 'Free restaurant POS', big: 'in seconds', sub: 'Tap dishes, pick the table, send the KOT.' },
-  { file: '02-payments', img: 'phone-pay-upi.png', top: 'Restaurant billing:', big: 'UPI QR', sub: 'Cash, card or UPI, with the exact amount.' },
-  { file: '03-tables', img: 'phone-tables.png', top: 'Every table', big: 'at a glance', sub: 'Open orders, totals and minutes waiting.' },
-  { file: '04-offline', img: 'phone-sales-offline.png', top: 'Restaurant app that sells with', big: 'no internet', sub: 'Sales wait on the phone and sync later.' },
-  { file: '05-kitchen', img: 'server-kds.png', top: 'Kitchen display', big: 'on any phone', sub: 'Accept, prepare, mark ready.', tag: SERVER },
-  { file: '06-low-stock', img: 'server-low-stock.png', top: 'Get notified of', big: 'low stock', sub: 'An alert when stock reaches its reorder level.', tag: SERVER },
-  { file: '07-dashboard', img: 'server-dashboard.png', top: "Today's sales", big: 'live', sub: 'Revenue, orders, tables and the kitchen queue.', tag: SERVER },
+  { file: '01-first-bill', img: 'sell.png', top: 'Restaurant billing', big: 'on your phone', sub: 'Tap dishes and take the bill. No server needed.' },
+  { file: '02-your-menu', img: 'menu.png', top: 'Add your', big: 'own menu', sub: 'Names, prices and tax, in your categories.' },
+  { file: '03-tables', img: 'tables.png', top: 'Every table', big: 'at a glance', sub: 'Open orders and running totals.' },
+  { file: '04-payment', img: 'pay-upi.png', top: 'Take payment by', big: 'UPI QR', sub: 'Or cash or card. You confirm the payment.' },
+  { file: '05-offline', img: 'sales.png', top: 'Sells with', big: 'no internet', sub: 'Your sales and reports stay on the phone.' },
+  { file: '06-server', img: 'server-kds.png', top: 'Add a kitchen', big: 'display', sub: 'Orders reach every screen in your restaurant.', tag: SERVER },
+  { file: 'alt-01-start-here', img: 'choose.png', top: 'Start on', big: 'this phone', sub: 'Or connect to your restaurant server.' },
 ];
 
 const BG = 'radial-gradient(900px 700px at 100% 0%,#0f6a70 0%,transparent 62%),linear-gradient(165deg,#064a4f 0%,#033d41 60%,#022c30 100%)';
@@ -60,8 +60,8 @@ p b{color:#ffd9a8;font-weight:900}
 .phone img{display:block;height:100%;border-radius:26px}
 </style></head><body>
 <div class="t"><img src="${LOGO}" alt=""><h1>OrderRestro</h1>
-<p>Free restaurant POS app: billing, KOT and tables. <b>Works with no internet.</b></p></div>
-<div class="phones"><div class="phone"><img src="file://${path.join(HERE, 'captures', 'phone-sell.png')}"></div><div class="phone"><img src="file://${path.join(HERE, 'captures', 'phone-tables.png')}"></div></div></body></html>`;
+<p>Restaurant billing, KOT and tables on your phone. <b>Works with no internet.</b></p></div>
+<div class="phones"><div class="phone"><img src="file://${path.join(HERE, 'captures', 'sell.png')}"></div><div class="phone"><img src="file://${path.join(HERE, 'captures', 'tables.png')}"></div></div></body></html>`;
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -80,7 +80,7 @@ p b{color:#ffd9a8;font-weight:900}
   fs.writeFileSync(fh, featureHtml);
   await p.goto(`file://${fh}`);
   await p.waitForTimeout(200);
-  await p.screenshot({ path: path.join(HERE, '..', 'feature-graphic-1024x500.png') });
+  await p.screenshot({ path: path.join(HERE, '..', 'feature-graphic-next-1024x500.png') });
   fs.unlinkSync(fh);
   await b.close();
   console.log('built', SHOTS.length, 'screenshots + feature graphic');

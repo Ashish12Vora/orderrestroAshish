@@ -100,6 +100,8 @@ h1,h2{margin:0}
 
 .setup{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:.35rem .9rem .5rem;margin-bottom:.8rem}
 .setup-head{display:flex;align-items:center;justify-content:space-between}.setup-head h2{font-size:1.05rem}
+.setup-help{margin:.3rem 0;text-align:center}.setup-help a{display:inline-block;padding:.6rem;color:inherit}
+.empty .btn+.btn{margin-left:.5rem}
 .setup-x{border:0;background:transparent;width:44px;height:44px;font-size:1.5rem;color:var(--mute)}
 .setup ol{list-style:none;margin:0;padding:0}
 .setup li+li{border-top:1px solid var(--line)}
