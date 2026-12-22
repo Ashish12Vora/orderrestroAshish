@@ -60,6 +60,7 @@ export class PublicKioskService {
       serviceChargePercent: branch.serviceChargePercent,
       serviceChargeFlat: branch.serviceChargeFlat,
       taxLabel: resolveTaxLabel(branch.taxRegime, branch.taxLabel),
+      printerPaperWidthMm: branch.printerPaperWidthMm,
       services: {
         dineIn: branch.kioskDineInEnabled,
         takeaway: branch.kioskTakeawayEnabled,

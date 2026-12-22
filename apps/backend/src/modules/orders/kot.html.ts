@@ -37,14 +37,19 @@ export function buildKotHtml({
   branchName,
   timeZone,
   order,
+  paperWidthMm,
 }: {
   branchName: string;
   timeZone?: string;
   order: KotOrder;
+  /** Thermal paper width for the browser print; the branch setting is 58 or 80. */
+  paperWidthMm?: number;
 }): string {
   const dateStr = new Date(order.createdAt).toLocaleString(undefined, {
     timeZone,
   });
+  // Same 58/80 normalisation as the ESC/POS profile (escpos/encoder.ts).
+  const widthMm = paperWidthMm === 58 ? 58 : 80;
 
   const itemRows = order.items
     .map((item) => {
@@ -79,7 +84,7 @@ export function buildKotHtml({
 <style>
   * { box-sizing: border-box; }
   html { margin: 0; }
-  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #111; width: 80mm; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #111; width: ${widthMm}mm; }
   p { margin: 0 0 3px; }
   .kot { width: 100%; margin: 0; }
   h1 { font-size: 16px; text-align: center; margin: 0 0 2px; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -92,9 +97,9 @@ export function buildKotHtml({
   .sub { font-size: 13px; color: #444; padding-left: 4px; }
   .order-note { font-size: 15px; font-weight: 700; border: 2px solid #111; padding: 4px 6px; margin: 4px 0; word-break: break-word; }
   .note { font-size: 13px; font-weight: 600; color: #111; padding-left: 4px; }
-  @page { size: 80mm auto; margin: 0; }
+  @page { size: ${widthMm}mm auto; margin: 0; }
   @media print {
-    html, body { width: 80mm; }
+    html, body { width: ${widthMm}mm; }
     .no-print { display: none; }
   }
 </style>

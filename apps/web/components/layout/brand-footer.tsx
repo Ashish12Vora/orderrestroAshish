@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/context";
+import Image from "next/image";
 import { LifeBuoy } from "lucide-react";
 
 export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
@@ -8,7 +9,7 @@ export function BrandFooter({ collapsed = false }: { collapsed?: boolean }) {
   if (collapsed) {
     return (
       <div className="border-t border-sidebar-border px-1 py-3 text-center">
-        <a href="https://raktimranjit.com/" target="_blank" rel="noopener noreferrer" aria-label="Raktim Ranjit"><img src="/raktim-ranjit-logo.png" alt="Raktim Ranjit" className="mx-auto h-5 w-auto opacity-80 dark:invert" /></a>
+        <a href="https://raktimranjit.com/" target="_blank" rel="noopener noreferrer" aria-label="Raktim Ranjit"><Image src="/raktim-ranjit-logo.png" alt="Raktim Ranjit" width={1140} height={377} className="mx-auto h-5 w-auto opacity-80 dark:invert" /></a>
       </div>
     );
   }

@@ -57,6 +57,8 @@ const enc = encodeURIComponent;
 function splitImage(ref) {
   // "ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.4.0" -> repo + tag (a registry port
   // colon is before the last slash, so only a colon after it is a tag).
+  // The ghcr image names predate the orderrestro rename and are kept as
+  // published; they are artifact names, not the repository name.
   const slash = ref.lastIndexOf('/');
   const colon = ref.indexOf(':', slash + 1);
   return colon === -1 ? { repo: ref, tag: 'latest' } : { repo: ref.slice(0, colon), tag: ref.slice(colon + 1) };
