@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
       { pathname: "/logo.png" },
       { pathname: "/ai-mascot.png" },
       { pathname: "/brand-lockup.png" },
+      { pathname: "/raktim-ranjit-logo.png" },
       { pathname: "/screenshots/**" },
       { pathname: "/icons/**" },
     ],
