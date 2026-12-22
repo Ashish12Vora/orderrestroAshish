@@ -64,11 +64,23 @@ If OrderRestro is useful to you, please **[star the repository](https://github.c
 ## Why OrderRestro
 
 - **Runs without the internet.** One Docker Compose stack on a local server keeps billing, the kitchen display and printing working when the connection drops.
-- **Your data, your server.** AGPL-3.0, no per-terminal licence, no vendor lock-in, with backup and restore built in.
+- **Your data, your server.** AGPL-3.0, no per-terminal licence, no vendor lock-in, with backup and restore built in. Data is stored on the server you run; services you switch on (payment gateways, email, delivery-platform forwarding, an Android app connected to a hosted server) send the data they need to those services.
 - **The whole restaurant in one app.** POS, kitchen, inventory, payroll, accounting and reporting replace five separate subscriptions.
 - **UPI-first checkout.** Choose UPI and a QR code for the exact bill amount appears at the till and on the customer-facing screen, with a chime when payment arrives. Money goes straight to your UPI ID with no gateway fee.
 - **Built for many markets.** GST (inclusive or exclusive), UPI and ₹ formatting, plus US sales tax, EU VAT and Spanish IVA, and gateways by country.
 - **Server-authoritative money.** Pricing, tax, discounts and loyalty are calculated on the server and never trusted from the client.
+
+## Who it is for
+
+Independent restaurants, cafes, food trucks, cloud kitchens and small multi-branch groups that want a restaurant POS with no subscription and are comfortable installing and maintaining it (or having someone do it). If you want a vendor to host, support and update everything, a hosted commercial product may suit you better; see the [comparisons](https://orderrestro.nodedr.com/compare).
+
+## Limits
+
+- **No direct delivery-platform connectors.** Zomato and Swiggy orders arrive only through a signed merchant webhook or an aggregator you already use (UrbanPiper, Petpooja and similar). Accept and ready status is not sent back to the platform.
+- **No accounting-software connectors** and **no weighing-scale or label-printer hardware support** yet. See the [roadmap](./ROADMAP.md).
+- **No native iPhone app.** iPhone users open a reachable server in a browser. Android and Windows have apps.
+- **You run it.** Installing, backing up and updating the server is your job. Support is community and maintainer support through [Discussions](https://github.com/Raktim94/orderrestro/discussions) and issues; no paid support plan or service-level agreement is offered here.
+- **Costs outside the software:** a device or server, hardware such as printers, hosting if you do not run it on-site, and your payment provider's fees. The software itself is free.
 
 ## Install
 
@@ -422,4 +434,3 @@ Copyright © 2026 [Raktim Ranjit](https://raktimranjit.com/). Licensed under the
 Created and maintained by [Raktim Ranjit](https://raktimranjit.com/) · [Case study](https://www.raktimranjit.com/projects/orderrestro)
 </div>
 
-<sub>Keywords: restaurant POS, open source restaurant management software, self-hosted POS, UPI QR payment POS, GST billing software for restaurants, kitchen display system, KDS, restaurant inventory management, restaurant payroll and attendance, café POS, cloud kitchen software, QR table ordering, offline-first POS, NestJS, Next.js, PostgreSQL, Prisma, CasaOS, ZimaOS.</sub>
