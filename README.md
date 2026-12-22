@@ -79,7 +79,7 @@ The server (back office, tills and kitchen display) runs on a PC, mini PC, NAS o
 | **Android phone or tablet** | [Google Play](https://play.google.com/store/apps/details?id=com.nodedr.orderrestro&pcampaignid=web_share) (`com.nodedr.orderrestro`) |
 | **Ubuntu / Debian server** (amd64, arm64) | `curl -fsSL https://orderrestro.nodedr.com/install-linux.sh \| sudo bash`, then open `http://<server>:1995` |
 | **Linux, macOS or WSL2 with Docker** | `git clone https://github.com/Raktim94/orderrestro.git && cd orderrestro && ./install.sh` |
-| **Docker, no clone** | `curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh \| bash`, or pull `ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.55.3` and `ghcr.io/raktim94/nodedr-restaurant-pos-web:1.55.3` (amd64, arm64) |
+| **Docker, no clone** | `curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh \| bash`, or pull `ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.56.0` and `ghcr.io/raktim94/nodedr-restaurant-pos-web:1.56.0` (amd64, arm64) |
 | **CasaOS / ZimaOS** | App Store, **Install a customized app**, then paste `https://raw.githubusercontent.com/Raktim94/orderrestro/master/casaos/docker-compose.yml` ([steps](casaos/README.md)) |
 | **TrueNAS** | Apps, Discover Apps, search `OrderRestro` (community train) |
 | **Runtipi, Umbrel, Portainer** | Community store or template from [orderrestro-app-stores](https://github.com/Raktim94/orderrestro-app-stores) |
@@ -145,6 +145,8 @@ OrderRestro covers 20 product modules. The full field-level detail is in [`ROADM
 The staff dashboard and the guest QR ordering page are available in English, Spanish, French, Italian and Brazilian Portuguese. Staff switch language from the top bar and the browser remembers the choice.
 
 ### Recent releases
+
+**1.56.0.** Phone app 1.56.0 (clearer first run, discounts, table join, split by item, offline selling), kitchen stations settings, branch paper width for bills, KOTs and kiosk tickets, more reliable AI answers, a compact MCP endpoint, and refreshed dependencies. [Changelog](docs/CHANGELOG-1.56.0.md).
 
 **1.55.3.** Security hardening: the page security policy is now enforced by default (CSP_REPORT_ONLY=true to go back), table status and modifier-group updates are validated per branch, and a sync SQL identifier fix. No database changes. [Changelog](docs/CHANGELOG-1.55.3.md).
 
@@ -295,7 +297,7 @@ Coding conventions and the pull request process are in [`CONTRIBUTING.md`](./CON
 ### Update
 
 - **Ubuntu / Debian package:** run the one-line installer again.
-- **Pre-built images (CasaOS, Portainer, your own compose file):** set both image tags to the new version (currently `1.55.3`) and recreate the containers.
+- **Pre-built images (CasaOS, Portainer, your own compose file):** set both image tags to the new version (currently `1.56.0`) and recreate the containers.
 - **Docker install:** `git pull && ./install.sh`. This never overwrites your `.env` or data. The backend runs `prisma migrate deploy` on start, so new migrations apply before it accepts traffic. For a manual install, run `git pull && docker compose up -d --build`.
 - **Local development:** `git pull && pnpm install && pnpm --filter @nodedr-restaurant/types build`, then `cd apps/backend && npx prisma migrate dev`, then `pnpm dev`.
 
