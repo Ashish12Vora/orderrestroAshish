@@ -177,3 +177,44 @@ describe('AiService provider requests are bounded', () => {
     ]);
   });
 });
+
+describe('AiService vision fallback', () => {
+  const service = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const imageMessage = [
+    {
+      role: 'user',
+      content: 'read this',
+      image: { mimeType: 'image/png', data: 'AAAA' },
+    },
+  ];
+
+  it('does not claim an analysis when only OpenAI is configured', async () => {
+    const res = await service('OPENAI_API_KEY').processChat({
+      user,
+      messages: imageMessage,
+    } as never);
+    expect(res.text).toMatch(/Gemini key/);
+    expect(res).not.toHaveProperty('suggestedAction');
+  });
+
+  it('does not claim an analysis when the vision call fails', async () => {
+    const spy = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('provider down'));
+    const res = await service('GEMINI_API_KEY').processChat({
+      user,
+      messages: imageMessage,
+    } as never);
+    expect(res.text).toMatch(/could not be analyzed/i);
+    expect(res).not.toHaveProperty('suggestedAction');
+    spy.mockRestore();
+  });
+});
