@@ -196,13 +196,23 @@ describe('AiService vision fallback', () => {
     },
   ];
 
-  it('does not claim an analysis when only OpenAI is configured', async () => {
+  it('analyzes the image through OpenAI when only OpenAI is configured', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        choices: [{ message: { content: 'Invoice: 3 items' } }],
+      }),
+    } as never);
     const res = await service('OPENAI_API_KEY').processChat({
       user,
       messages: imageMessage,
     } as never);
-    expect(res.text).toMatch(/Gemini key/);
-    expect(res).not.toHaveProperty('suggestedAction');
+    expect(res.text).toContain('Invoice: 3 items');
+    const call = spy.mock.calls[0] as [string, RequestInit];
+    expect(call[0]).toContain('api.openai.com');
+    const body = call[1].body as string;
+    expect(body).toContain('image_url');
+    expect(body).toContain('data:image/png;base64,AAAA');
+    spy.mockRestore();
   });
 
   it('does not claim an analysis when the vision call fails', async () => {
