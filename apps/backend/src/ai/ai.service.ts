@@ -578,6 +578,7 @@ export class AiService {
     }
 
     const executionResults: string[] = [];
+    let namedSteps = 0;
     // A pipeline that stops halfway must say what already ran, or the
     // operator cannot tell what changed in their data.
     const ranBefore = () =>
@@ -597,6 +598,7 @@ export class AiService {
         .trim()
         .toLowerCase();
       if (!rawReqName) continue;
+      namedSteps++;
 
       // Tool names are matched exactly, tolerating dashes or spaces where the model wrote underscores.
       const toolKey = rawReqName.replace(/[-\s]+/g, '_');
@@ -778,6 +780,14 @@ export class AiService {
             .join('\n\n'),
         };
       }
+    }
+
+    if (namedSteps === 0) {
+      return {
+        success: false,
+        branchId: targetBranchId,
+        message: 'The action did not name a tool to run.',
+      };
     }
 
     return {
