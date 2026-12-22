@@ -26,7 +26,7 @@
     "prisma:seed": "ts-node prisma/seed.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/client-s3": "^3.1193.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^11.2.14",
     "@nestjs/config": "^4.0.4",
@@ -44,7 +44,7 @@
     "archiver": "^7.0.1",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
-    "class-validator": "^0.14.4",
+    "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.6.1",
     "dotenv-expand": "^12.0.3",
@@ -63,7 +63,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "socket.io": "^4.8.4",
-    "usb": "2.18.0",
+    "usb": "2.19.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
