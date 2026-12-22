@@ -15,6 +15,8 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from './push.service';
+import { lanAddresses } from './lan-addresses';
+import { networkInterfaces } from 'node:os';
 
 const registerSchema = z.object({
   token: z.string().min(20).max(4096),
@@ -67,6 +69,13 @@ export class DevicesController {
         push: this.push.enabled,
       },
     };
+  }
+
+  // Signed-in staff only: where phones on the restaurant network reach this server.
+  @UseGuards(JwtAuthGuard)
+  @Get('mobile/lan-addresses')
+  lan() {
+    return { addresses: lanAddresses(process.env, networkInterfaces()) };
   }
 
   @UseGuards(JwtAuthGuard)

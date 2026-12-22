@@ -46,6 +46,26 @@ export function markSent(order, kotNumber) {
 /** Orders that still hold a table or a place in the queue. */
 export const openOrders = (orders) => orders.filter((o) => o.status === OPEN && (o.items.some((l) => l.qty > 0) || (o.kotNumbers || []).length));
 
+/**
+ * Join two open orders on one table: `from`'s dishes move onto `into`. Lines that
+ * are the same dish with the same note add up, including what the kitchen already has.
+ */
+export function mergeOrders(into, from) {
+  const items = into.items.map((l) => ({ ...l }));
+  for (const line of from.items) {
+    const same = items.find((l) => (l.key || l.menuItemId) === (line.key || line.menuItemId) && (l.note || '') === (line.note || '') && l.price === line.price);
+    if (same) {
+      same.qty += line.qty;
+      same.sent = (same.sent || 0) + (line.sent || 0);
+    } else {
+      // Same dish with another note: keep it on its own line.
+      const clash = items.some((l) => (l.key || l.menuItemId) === (line.key || line.menuItemId));
+      items.push({ ...line, ...(clash ? { key: `${line.key || line.menuItemId}#${items.length}` } : {}) });
+    }
+  }
+  return { ...into, items, kotNumbers: [...(into.kotNumbers || []), ...(from.kotNumbers || [])], updatedAt: new Date().toISOString() };
+}
+
 /** table label -> { order } for tables with an open order. Two orders on one table is a conflict the caller must prevent. */
 export function tableMap(orders) {
   const m = new Map();

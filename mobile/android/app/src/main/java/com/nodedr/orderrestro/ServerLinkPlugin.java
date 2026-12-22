@@ -2,6 +2,7 @@ package com.nodedr.orderrestro;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -30,6 +31,8 @@ public class ServerLinkPlugin extends Plugin {
     static final String KEY_LAST_LOCAL = "lastLocalUrl";
     static final String KEY_LAST_EXTERNAL = "lastExternalUrl";
     static final String KEY_MODE = "mode"; // "app" (the restaurant's web app) or "standalone" (the POS inside this app)
+    static final String KEY_SERVER_KEY = "serverKey"; // public key of the paired server
+    static final String KEY_MISMATCH = "identityMismatch"; // address that answered but was not that server
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -96,6 +99,50 @@ public class ServerLinkPlugin extends Plugin {
         }
     }
 
+    /**
+     * False only when a plain-http address answers as an OrderRestro server that
+     * is NOT the one this phone was paired with (another machine on the same
+     * private address on a different network). https is already authenticated by
+     * TLS, and an address that does not answer is left to the offline page.
+     * A phone paired before this existed remembers the first key it sees.
+     */
+    static boolean sameServer(Context ctx, String base) {
+        if (!base.startsWith("http://")) return true;
+        String pinned = str(prefs(ctx), KEY_SERVER_KEY);
+        java.net.HttpURLConnection c = null;
+        try {
+            byte[] random = new byte[18];
+            new java.security.SecureRandom().nextBytes(random);
+            String nonce = android.util.Base64.encodeToString(random, android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP);
+            c = (java.net.HttpURLConnection) new java.net.URL(base + "/api/v1/auth/identity?nonce=" + nonce).openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(1500);
+            c.setInstanceFollowRedirects(false);
+            int code = c.getResponseCode();
+            // A server older than this check answers 404. Fine until a key has been seen.
+            if (code != 200) return pinned.isEmpty() || !reachable(base);
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[1024];
+                for (int n; (n = in.read(buf)) > 0 && body.size() < 8192; ) body.write(buf, 0, n);
+            }
+            org.json.JSONObject id = new org.json.JSONObject(body.toString("UTF-8"));
+            String key = id.getString("publicKey");
+            if (!pinned.isEmpty() && !pinned.equals(key)) return false;
+            java.security.Signature v = java.security.Signature.getInstance("SHA256withECDSA");
+            v.initVerify(java.security.KeyFactory.getInstance("EC").generatePublic(
+                new java.security.spec.X509EncodedKeySpec(android.util.Base64.decode(key, android.util.Base64.DEFAULT))));
+            v.update(("orderrestro-identity:" + nonce).getBytes("UTF-8"));
+            if (!v.verify(android.util.Base64.decode(id.getString("signature"), android.util.Base64.DEFAULT))) return false;
+            if (pinned.isEmpty()) prefs(ctx).edit().putString(KEY_SERVER_KEY, key).apply();
+            return true;
+        } catch (Exception e) {
+            return pinned.isEmpty() || !reachable(base);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** True when the phone is only on mobile data, where a local address cannot answer. */
     private static boolean onlyMobileData(Context ctx) {
         try {
@@ -117,25 +164,158 @@ public class ServerLinkPlugin extends Plugin {
      * so call it off the main thread or at start-up behind the splash screen.
      */
     static String resolve(Context ctx) {
-        String l = local(ctx);
-        String e = external(ctx);
-        String pick;
-        if (l.isEmpty() || e.isEmpty()) {
-            pick = l.isEmpty() ? e : l;
-        } else if (onlyMobileData(ctx)) {
-            pick = e;
-        } else {
-            final boolean[] ok = { false };
-            final String probe = l;
-            Thread t = new Thread(() -> ok[0] = reachable(probe));
-            t.start();
+        final String l = local(ctx);
+        final String e = external(ctx);
+        final String[] pick = { "" };
+        final boolean[] impostor = { false };
+        Thread t = new Thread(() -> {
+            boolean both = !l.isEmpty() && !e.isEmpty();
+            if (both && (onlyMobileData(ctx) || !reachable(l))) pick[0] = e;
+            else pick[0] = l.isEmpty() ? e : l;
+            if (!pick[0].isEmpty() && !sameServer(ctx, pick[0])) {
+                // Fall back to the other address; never open an unknown machine.
+                String other = pick[0].equals(l) ? e : l;
+                if (!other.isEmpty() && sameServer(ctx, other)) pick[0] = other;
+                else impostor[0] = true;
+            }
+        });
+        t.start();
+        try {
+            t.join(9000);
+        } catch (InterruptedException ignored) {}
+        if (t.isAlive()) return saved(ctx).startsWith("https://") ? saved(ctx) : "";
+        prefs(ctx).edit().putString(KEY_MISMATCH, impostor[0] ? pick[0] : "").apply();
+        if (impostor[0]) return "";
+        if (!pick[0].isEmpty()) prefs(ctx).edit().putString(KEY_ACTIVE, pick[0]).apply();
+        return pick[0];
+    }
+
+    /**
+     * Looks for OrderRestro servers on the WiFi the phone is on: asks every
+     * address of the same /24 network on the usual port. Takes a few seconds and
+     * needs nothing from the server, so it finds older versions too.
+     */
+    @PluginMethod
+    public void discover(final PluginCall call) {
+        final int port = call.getInt("port", 1995);
+        new Thread(() -> {
+            JSArray found = new JSArray();
             try {
-                t.join(2500);
-            } catch (InterruptedException ignored) {}
-            pick = ok[0] ? l : e;
+                java.util.Set<String> prefixes = new java.util.LinkedHashSet<>();
+                for (java.net.NetworkInterface nic : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                    if (!nic.isUp() || nic.isLoopback() || !(nic.getName().startsWith("wlan") || nic.getName().startsWith("eth") || nic.getName().startsWith("ap"))) continue;
+                    for (java.net.InetAddress a : java.util.Collections.list(nic.getInetAddresses())) {
+                        if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                            String ip = a.getHostAddress();
+                            prefixes.add(ip.substring(0, ip.lastIndexOf('.') + 1));
+                        }
+                    }
+                }
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+                java.util.List<java.util.concurrent.Future<String>> checks = new java.util.ArrayList<>();
+                for (String prefix : prefixes) {
+                    for (int host = 1; host < 255; host++) {
+                        final String base = "http://" + prefix + host + ":" + port;
+                        final String ip = prefix + host;
+                        checks.add(pool.submit(() -> {
+                            try (java.net.Socket s = new java.net.Socket()) {
+                                s.connect(new java.net.InetSocketAddress(ip, port), 500);
+                            } catch (Exception e) {
+                                return null;
+                            }
+                            return reachable(base) ? base : null;
+                        }));
+                    }
+                }
+                pool.shutdown();
+                pool.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+                for (java.util.concurrent.Future<String> f : checks) {
+                    if (f.isDone() && f.get() != null) found.put(f.get());
+                }
+                pool.shutdownNow();
+            } catch (Exception ignored) {}
+            JSObject r = new JSObject();
+            r.put("servers", found);
+            call.resolve(r);
+        }).start();
+    }
+
+    private static final String OFFLINE_MENU = "offline-menu.json";
+
+    private static String get(String url, String cookie) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        try {
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("Cookie", cookie);
+            int code = c.getResponseCode();
+            if (code == 401) return "";
+            if (code != 200) return null;
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0 && body.size() < 8_000_000; ) body.write(buf, 0, n);
+            }
+            return body.toString("UTF-8");
+        } finally {
+            c.disconnect();
         }
-        if (!pick.isEmpty()) prefs(ctx).edit().putString(KEY_ACTIVE, pick).apply();
-        return pick;
+    }
+
+    /**
+     * While the server answers, keep a copy of the menu the signed-in person may
+     * sell from, so the phone can carry on taking orders if the server drops.
+     * Signing out removes it. Call off the main thread.
+     */
+    static void keepOfflineMenu(Context ctx, String server) {
+        try {
+            java.io.File file = new java.io.File(ctx.getFilesDir(), OFFLINE_MENU);
+            if (file.exists() && System.currentTimeMillis() - file.lastModified() < 5 * 60_000) return;
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(server);
+            if (cookie == null || !sameServer(ctx, server)) {
+                if (cookie == null) file.delete();
+                return;
+            }
+            String branches = get(server + "/api/v1/branches", cookie);
+            if (branches == null) return;
+            if (branches.isEmpty()) {
+                file.delete();
+                return;
+            }
+            String branchId = new org.json.JSONArray(branches).getJSONObject(0).getString("id");
+            String snapshot = get(server + "/api/v1/mobile/standalone/snapshot?branchId=" + java.net.URLEncoder.encode(branchId, "UTF-8"), cookie);
+            if (snapshot == null || snapshot.isEmpty()) return;
+            org.json.JSONObject keep = new org.json.JSONObject()
+                .put("server", server)
+                .put("branchId", branchId)
+                .put("at", System.currentTimeMillis())
+                .put("snapshot", new org.json.JSONObject(snapshot));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write(keep.toString().getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) {
+            // No copy this time: the app behaves as before.
+        }
+    }
+
+    static void forgetOfflineMenu(Context ctx) {
+        new java.io.File(ctx.getFilesDir(), OFFLINE_MENU).delete();
+    }
+
+    @PluginMethod
+    public void offlineMenu(PluginCall call) {
+        JSObject r = new JSObject();
+        java.io.File file = new java.io.File(getContext().getFilesDir(), OFFLINE_MENU);
+        if (file.exists()) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+                r.put("json", body.toString("UTF-8"));
+            } catch (java.io.IOException ignored) {}
+        }
+        call.resolve(r);
     }
 
     @PluginMethod
@@ -153,6 +333,8 @@ public class ServerLinkPlugin extends Plugin {
         r.put("mode", active.isEmpty() ? "" : active.equals(l) ? "local" : "online");
         r.put("version", com.nodedr.orderrestro.BuildConfig.VERSION_NAME);
         r.put("startMode", mode(ctx));
+        r.put("serverKey", str(p, KEY_SERVER_KEY));
+        r.put("identityMismatch", str(p, KEY_MISMATCH));
         call.resolve(r);
     }
 
@@ -208,6 +390,8 @@ public class ServerLinkPlugin extends Plugin {
             return;
         }
         prefs(getContext()).edit()
+            .remove(KEY_SERVER_KEY)
+            .remove(KEY_MISMATCH)
             .putString(KEY_LOCAL, l)
             .putString(KEY_EXTERNAL, e)
             .putString(KEY_ACTIVE, l.isEmpty() ? e : l) // resolve() refines this when the screen is created
@@ -224,6 +408,7 @@ public class ServerLinkPlugin extends Plugin {
     }
 
     static void forgetAll(Context ctx) {
+        forgetOfflineMenu(ctx);
         SharedPreferences p = prefs(ctx);
         String l = local(ctx);
         String e = external(ctx);
@@ -233,6 +418,8 @@ public class ServerLinkPlugin extends Plugin {
             .remove(KEY_LOCAL)
             .remove(KEY_EXTERNAL)
             .remove(KEY_ACTIVE)
+            .remove(KEY_SERVER_KEY)
+            .remove(KEY_MISMATCH)
             .apply();
     }
 }

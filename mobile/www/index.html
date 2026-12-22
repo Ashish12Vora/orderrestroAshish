@@ -11,9 +11,15 @@
 <main>
   <img class="logo" src="assets/logo.png" alt="" width="72" height="72">
   <section id="connectbox">
-  <h1>Set up OrderRestro</h1>
+  <h1>How will you use OrderRestro?</h1>
   <p class="sub">Choose once. You can change it later in the app.</p>
-  <h2 class="opt-title">Connect to my restaurant server</h2>
+    <button class="choice" id="pick-offline" type="button">
+    <b>Start on this phone, no server</b>
+    <span>For one till. Add your dishes and bill with no internet. Sales stay on this phone; you can connect a server later.</span>
+  </button>
+  <p class="or">or</p>
+  <h2 class="opt-title">Connect to an existing restaurant server</h2>
+  <p class="hint">For a restaurant that already runs OrderRestro on its own computer. Your manager has the address.</p>
   <form id="f" class="card" novalidate>
     <label for="local">Local address</label>
     <input id="local" name="local" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="192.168.1.20">
@@ -23,19 +29,17 @@
     <p class="hint">Only if the server has a public https address. The app uses it when you are away from the restaurant, and switches by itself.</p>
     <button class="btn" id="go" type="submit">Connect</button>
     <button class="btn ghost" id="scan" type="button" hidden>Scan QR code</button>
+    <button class="btn ghost" id="find" type="button" hidden>Find on this WiFi</button>
+    <div id="found" class="recent" hidden></div>
     <p id="status" class="msg" role="status" aria-live="polite" hidden></p>
     <p id="msg" class="msg" role="alert" hidden></p>
   </form>
   <div id="recent" class="recent" hidden></div>
-  <p class="or">or</p>
-  <button class="choice" id="pick-offline" type="button">
-    <b>Use on this phone, no server</b>
-    <span>Start selling in a minute. Everything stays on this phone and works with no internet. Connect a server later.</span>
-  </button>
   </section>
   <p class="foot"><span id="ver"></span> · <a href="https://orderrestro.nodedr.com/privacy">Privacy</a> · <a href="https://raktimranjit.com/contact">Contact</a></p>
   <a class="by" href="https://raktimranjit.com/" aria-label="Raktim Ranjit"><img src="raktim-ranjit-logo.png" alt="Raktim Ranjit" width="132" height="44"></a>
 </main>
 <script src="connect.js"></script>
+<script type="module">import { startTranslating } from "./pos/lib/translate.js"; startTranslating();</script>
 </body>
 </html>

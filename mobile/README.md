@@ -32,8 +32,7 @@ Without a server the phone keeps its own account, menu and sales (`www/pos/`). I
 - **Tables**: sections and tables (add/remove), free/occupied tiles with running total and minutes, open and held orders, one open order per table (a second order on a taken table is refused, never merged).
 - **Orders saved as you go**: the cart is an order saved to the phone after every change; a crash or restart brings it back. Hold, resume, per-dish notes, cancel with a reason (kept as a record).
 - **Interrupted checkout**. Reopen the order and choose **Finish saved sale** to complete the original bill. Choose **Edit payment details** to correct the recorded tender or customer. [Phone payment recovery](../docs/MOBILE-FAILURE-MODES.md#recover-a-payment-on-the-phone-pos)
-- **KOT**: "Send to kitchen" prints only what is new since the last ticket, and a CANCEL ticket if a sent dish was removed. The ticket and the order's "sent" state are saved in one transaction. Print failure is shown honestly and the ticket stays on the Kitchen screen for a retry; reprints are marked REPRINT.
-- **Kitchen screen** for this phone: New, Preparing, Ready, Served, with minutes waiting.
+- **KOT**: "Send to kitchen" prints only what is new since the last ticket, and a CANCEL ticket if a sent dish was removed. The ticket and the order's "sent" state are saved in one transaction. Print failure is shown honestly; **Sales > Kitchen tickets today** lists every ticket with its print state and prints it again (marked REPRINT if it had printed).
 - **Today** report on the Sales tab (sales, cash/UPI/card, tax, discounts, top dishes, cancelled orders).
 
 Open orders, tables and kitchen tickets are on that phone only. A shared kitchen display and shared tables across phones need the server: run it on a restaurant computer (the Windows app's "main computer" mode, or Docker) and point every phone at its local address. That works with no internet, only the restaurant WiFi.
@@ -48,11 +47,21 @@ Open orders, tables and kitchen tickets are on that phone only. A shared kitchen
 
 **Older servers.** The phone reads `GET /api/v1/mobile/server-info` capabilities on every menu refresh (`serverCaps`). Without `offlineOptions` (servers before 1.38, which strip unknown sale fields) it hides pay later and the service charge; without `phoneBooksSync` refunds, expenses, collections and cash counts stay pending on the phone (not refused) until the server is updated. The Sync tab says so.
 
+### Also in 1.55
+
+- Non-English names print on thermal printers: lines the printer cannot spell are drawn by the phone and sent as a picture. USB printers are not supported.
+- Shop settings hold the address, phone, tax number, tax name, tax on top or included, and 58/80 mm paper.
+- Backup files are locked with the owner's password. A new phone restores from the setup screen.
+- Discount by amount, joining two tables, splitting a bill by item, dish photos, a Popular row, and a side cart on tablets.
+- A connected phone keeps a copy of the menu, so if the server drops, **Keep taking orders on this phone** sells on and sends the sales later. Open tables from the full app are not carried over.
+- The connect screen can find servers on the WiFi.
+- Screen words follow the phone's language where a translation exists (`scripts/build-translations.mjs`); many longer messages are still English.
+
 Tests: `node --test www/pos/lib/*.test.mjs`.
 
 ## Standalone POS on the phone
 
-With no server the app opens its own POS (`www/pos/`): menu, selling, tables and held orders, kitchen tickets and the kitchen screen, Bluetooth and PDF printing, and sync to a server later. Everything is kept in the phone's IndexedDB (`lib/store.js`).
+With no server the app opens its own POS (`www/pos/`): menu, selling, tables and held orders, kitchen tickets, Bluetooth, network (port 9100) and PDF printing with an optional cash-drawer kick, and sync to a server later. Everything is kept in the phone's IndexedDB (`lib/store.js`).
 
 During phone-only setup, confirm your country, currency and time zone. The phone suggests them from its language and time-zone settings when available. You can edit them later under **Sync > Shop settings**. Paired phones use the restaurant settings from the last downloaded menu. Amounts on screen and on receipts follow the device language. Receipts, sales reports, cash counts and CSV exports use the restaurant’s time zone. New sales retain their currency for reprints. Connecting a phone account to a server with a different currency keeps pending bills on the phone until it connects to a server that uses their currency.
 
@@ -105,6 +114,11 @@ ORDERRESTRO_KEYSTORE_PROPERTIES=/path/keystore.properties ./gradlew bundleReleas
 `keystore.properties` holds `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Keep the keystore and that file out of git and back them up: losing the upload key means asking Google to reset it. Use Play App Signing.
 
 ## Push notifications (Firebase)
+
+**Push only reaches apps built with your own Firebase project.** The server sends through Firebase with a service
+account of the project the app was built with, so a self-hosted restaurant using the Play Store app gets no alerts
+while the app is closed (alerts still arrive while it is open). The web app says so under Settings > Mobile app. Never
+share the project's service account key.
 
 Create a Firebase project, add the Android app `com.nodedr.orderrestro` and the iOS app with the same id, then:
 

@@ -18,7 +18,7 @@ const snapshot = {
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
     page.setDefaultTimeout(5000);
     const failures = [];
     page.on('pageerror', (error) => failures.push(error.message));

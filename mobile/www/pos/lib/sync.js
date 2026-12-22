@@ -5,6 +5,7 @@ import { currencyCode, saleCurrency } from './money.js';
 import { kv, peerSales, reservations, sales } from './store.js';
 import { remapSalesToServer } from './local.js';
 import { mergeFromServer, toPayload } from './reservations.js';
+import { shrinkImage } from './photos.js';
 import { pickServer, request, serverInfo } from './net.js';
 import { BOOK_EVENTS, SALE_EVENTS, counts, pruneSynced, pushEvents, queueEvent, DeviceRevoked, AuthExpired as EventAuthExpired } from './journal.js';
 
@@ -44,12 +45,40 @@ export async function pullSnapshot(base, phoneAccount) {
   await kv.set('snapshot', s.data);
   await kv.set('snapshotAt', Date.now());
   await mergeBookings(s.data);
+  cachePhotos(base, s.data.items); // in the background: a slow picture never holds up selling
   try {
     localStorage.setItem('orderrestro.standalone.ready', '1'); // lets the "can't reach the server" page offer this
   } catch {
     /* storage blocked */
   }
   return s.data;
+}
+
+/** Keep a small copy of each dish photo so the menu has pictures with no connection. */
+export async function cachePhotos(base, items) {
+  if (typeof document === 'undefined') return;
+  const have = (await kv.get('photos')) || {};
+  const next = {};
+  let fetched = 0;
+  for (const item of items || []) {
+    if (!item.imageUrl) continue;
+    if (have[item.id]?.url === item.imageUrl) {
+      next[item.id] = have[item.id];
+      continue;
+    }
+    if (fetched >= 200) continue;
+    fetched++;
+    try {
+      const url = /^https?:\/\//i.test(item.imageUrl) ? item.imageUrl : base + item.imageUrl;
+      const http = window.Capacitor?.Plugins?.CapacitorHttp;
+      if (!http) continue;
+      const r = await http.request({ url, method: 'GET', responseType: 'blob', connectTimeout: 6000, readTimeout: 6000 });
+      if (r.status === 200) next[item.id] = { url: item.imageUrl, data: await shrinkImage(`data:image/*;base64,${r.data}`) };
+    } catch {
+      /* no picture this time */
+    }
+  }
+  await kv.set('photos', next);
 }
 
 /**
@@ -424,8 +453,8 @@ export function syncNow({ refreshMenu = true } = {}) {
 export async function heartbeat(base, synced = false, lastError) {
   try {
     const c = await counts();
-    const sa = (await sales.all()).filter((s) => s.status === 'pending').length;
-    const refused = (await sales.all()).filter((s) => s.status === 'refused').length;
+    const sa = await sales.countStatus('pending');
+    const refused = await sales.countStatus('refused');
     const r = await request(base, 'POST', '/api/v1/pos-devices/heartbeat', {
       deviceId: await kv.get('deviceId'),
       name: (await kv.get('deviceName')) || 'Phone',

@@ -852,6 +852,10 @@ internal sealed class ServerSupervisor : IDisposable
     private async Task RunMigrationsAsync(CancellationToken ct)
     {
         var env = ReadBackendEnv();
+        // The server runs on the restaurant PC itself, so it can tell Settings > Mobile app
+        // which address phones should use instead of "localhost".
+        env["LAN_PAIRING"] = "1";
+        env["WEB_PORT"] = ServerPaths.WebPort.ToString();
         AddNodeCompileCache(env);
         var prismaCli = Path.Combine(ServerPaths.BackendWorkingDir, ServerPaths.BackendPrismaCliRelativePath);
         var exit = await WithTimeoutAsync(ct, TimeSpan.FromMinutes(2), "prisma migrate deploy", innerCt =>
@@ -871,6 +875,10 @@ internal sealed class ServerSupervisor : IDisposable
     private void StartBackend()
     {
         var env = ReadBackendEnv();
+        // The server runs on the restaurant PC itself, so it can tell Settings > Mobile app
+        // which address phones should use instead of "localhost".
+        env["LAN_PAIRING"] = "1";
+        env["WEB_PORT"] = ServerPaths.WebPort.ToString();
         AddNodeCompileCache(env);
         var mainJs = Path.Combine(ServerPaths.BackendWorkingDir, ServerPaths.BackendMainJsRelativePath);
         _backend = StartLongRunning(ServerPaths.NodeExePath, $"\"{mainJs}\"", ServerPaths.BackendWorkingDir, env, "backend");

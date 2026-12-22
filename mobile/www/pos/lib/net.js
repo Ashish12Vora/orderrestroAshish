@@ -69,11 +69,70 @@ export async function savedServers() {
   }
 }
 
+/** True when an address only works on the restaurant network. */
+export function isLocalAddress(url) {
+  const h = (String(url).replace(/^https?:\/\//i, '').split('/')[0].split(':')[0] || '').toLowerCase();
+  return /^(10|127)\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) || /\.(local|lan)$/.test(h) || (!!h && !h.includes('.'));
+}
+
+const PIN_KEY = 'orderrestro.serverKey';
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const readPin = async () => {
+  try {
+    const c = await plugins().ServerLink?.current();
+    if (c && c.serverKey) return c.serverKey;
+  } catch {
+    /* no native link */
+  }
+  try {
+    return localStorage.getItem(PIN_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+/** Forget the paired server's key (the owner is signing in to a server afresh). */
+export const forgetServerKey = () => {
+  try {
+    localStorage.removeItem(PIN_KEY);
+  } catch {
+    /* storage blocked */
+  }
+};
+
+/**
+ * False only when a plain-http address answers as a different server from the
+ * one this phone paired with. https is authenticated by TLS already, and servers
+ * without the identity endpoint are accepted until a key has been seen.
+ */
+export async function sameServer(base, { timeout = 3500 } = {}) {
+  if (!/^http:\/\//i.test(base) || !globalThis.crypto?.subtle) return true;
+  const pinned = await readPin();
+  const nonce = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const r = await request(base, 'GET', `/api/v1/auth/identity?nonce=${nonce}`, undefined, { timeout });
+    if (r.status !== 200 || !r.data?.publicKey) return !pinned;
+    if (pinned && pinned !== r.data.publicKey) return false;
+    const key = await crypto.subtle.importKey('spki', unb64(r.data.publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64(r.data.signatureRaw), new TextEncoder().encode(`orderrestro-identity:${nonce}`));
+    if (ok && !pinned) {
+      try {
+        localStorage.setItem(PIN_KEY, r.data.publicKey);
+      } catch {
+        /* storage blocked */
+      }
+    }
+    return ok;
+  } catch {
+    return !pinned;
+  }
+}
+
 /** First address that answers right now (the one signed in to, then the saved ones), or null (we are offline). */
 export async function pickServer(preferred) {
   const list = [preferred, ...(await savedServers())].filter(Boolean).filter((u, i, a) => a.indexOf(u) === i);
   for (const base of list) {
-    if (await reachable(base)) return base;
+    if ((await reachable(base)) && (await sameServer(base))) return base;
   }
   return null;
 }

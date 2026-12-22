@@ -5,6 +5,7 @@
 // "scan to pay" QR when the restaurant has a UPI id.
 
 import { storedZone } from './calendar.js';
+import { canvasLine } from './raster.js';
 import { formatMoney, saleCurrency, supportsUpi } from './money.js';
 const METHOD = { CASH: 'Cash', CARD: 'Card', UPI: 'UPI', OTHER: 'Other' };
 
@@ -12,21 +13,34 @@ const METHOD = { CASH: 'Cash', CARD: 'Card', UPI: 'UPI', OTHER: 'Other' };
 const ESC = 0x1b;
 const GS = 0x1d;
 
+const PRINTABLE = /^[\x20-\x7e]*$/;
+/** Last resort where nothing can draw: keep accented Latin readable ("Crème" -> "Creme"). */
+const toAscii = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00a0|\u202f/g, ' ');
+
 export class Writer {
-  constructor(columns) {
+  constructor(columns, { render = canvasLine } = {}) {
     this.cols = columns;
+    this.render = render;
     this.bytes = [ESC, 0x40]; // initialise
   }
   raw(...b) {
-    this.bytes.push(...b);
+    for (const x of b) this.bytes.push(x);
     return this;
   }
   ascii(s) {
-    for (const ch of String(s)) {
+    for (const ch of toAscii(String(s))) {
       const c = ch.codePointAt(0);
       this.bytes.push(c >= 32 && c < 127 ? c : 0x3f); // printers differ per code page; plain ASCII is safe everywhere
     }
     return this;
+  }
+  /** Draw a line the printer cannot spell. False when the text is plain ASCII or nothing can draw it. */
+  picture(left, right, style = {}) {
+    if (PRINTABLE.test(String(left).replace(/\u00a0|\u202f/g, ' ')) && PRINTABLE.test(String(right || '').replace(/\u00a0|\u202f/g, ' '))) return false;
+    const image = this.render({ left: String(left), right: String(right || ''), columns: this.cols, ...style });
+    if (!image) return false;
+    for (const x of image) this.bytes.push(x);
+    return true;
   }
   align(n) {
     return this.raw(ESC, 0x61, n);
@@ -42,12 +56,14 @@ export class Writer {
     return this;
   }
   text(s, { align = 0, bold = false, big = false } = {}) {
+    if (this.picture(s, '', { align, bold, big })) return this;
     this.align(align).bold(bold).big(big);
     const width = big ? Math.floor(this.cols / 2) : this.cols;
     for (const line of wrap(String(s), width)) this.ascii(line).nl();
     return this.big(false).bold(false).align(0);
   }
   row(left, right, { bold = false } = {}) {
+    if (this.picture(left, right, { bold })) return this;
     this.bold(bold);
     const l = String(left);
     const r = String(right);
@@ -100,11 +116,26 @@ function wrap(s, width) {
   return out.length ? out : [''];
 }
 
+/** Drawer pulse (ESC p): most receipt printers have the cash drawer on pin 2. */
+export const DRAWER_KICK = Uint8Array.from([ESC, 0x70, 0x00, 0x19, 0xfa]);
+
 /** Still owed on a pay-later bill (kept here so the receipt needs nothing else). */
 function owedOn(sale) {
   if (!sale.payLater) return 0;
   const paid = [...sale.payments, ...(sale.collections || [])].reduce((n, p) => n + p.amount, 0);
   return Math.max(Math.round((sale.bill.total - paid) * 100) / 100, 0);
+}
+
+/**
+ * Subtotal and discount as printed. With tax added on top, the lines show menu
+ * (pre-tax) prices, so both are shown before tax and the column still adds up.
+ */
+export function printedAmounts(sale) {
+  const { bill } = sale;
+  if (sale.taxMode !== 'EXCLUSIVE') return { subtotal: bill.subtotal, discount: bill.discountAmount };
+  const subtotal = Math.round(sale.items.reduce((n, it) => n + it.price * it.quantity, 0) * 100) / 100;
+  const taxable = bill.total - (bill.serviceCharge || 0) - bill.tax;
+  return { subtotal, discount: Math.max(Math.round((subtotal - taxable) * 100) / 100, 0) };
 }
 
 export function columnsFor(snap) {
@@ -131,10 +162,11 @@ export function escposReceipt(sale, snap, { provisional = false, upiUri = null, 
     w.row(`${it.quantity} x ${it.name}`, money(it.price * it.quantity));
   }
   w.rule();
-  w.row('Subtotal', money(sale.bill.subtotal));
-  if (sale.bill.discountAmount > 0) w.row('Discount', `-${money(sale.bill.discountAmount)}`);
+  const shown = printedAmounts(sale);
+  w.row('Subtotal', money(shown.subtotal));
+  if (shown.discount > 0) w.row('Discount', `-${money(shown.discount)}`);
   if (sale.bill.serviceCharge > 0) w.row('Service charge (optional)', money(sale.bill.serviceCharge));
-  if (sale.bill.tax > 0) w.row(`${snap.branch.taxLabel || 'Tax'} (incl.)`, money(sale.bill.tax));
+  if (sale.bill.tax > 0) w.row(`${snap.branch.taxLabel || 'Tax'}${sale.taxMode === 'EXCLUSIVE' ? '' : ' (incl.)'}`, money(sale.bill.tax));
   w.row(provisional ? 'TOTAL DUE' : 'TOTAL', money(sale.bill.total), { bold: true });
   if (!provisional) {
     w.rule();
@@ -203,10 +235,10 @@ ${sale.tableLabel ? `<div>${esc(sale.tableLabel)}</div>` : ''}
 ${sale.customer && (sale.customer.name || sale.customer.phone) ? `<div>For ${esc([sale.customer.name, sale.customer.phone].filter(Boolean).join(' '))}</div>` : ''}
 ${sale.staffName ? `<div>Served by ${esc(sale.staffName)}</div>` : ''}
 <hr><table><tr><th>ITEM</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">AMOUNT</th></tr>${rows}</table><hr>
-<div class="r"><span>Subtotal</span><span>${m(sale.bill.subtotal)}</span></div>
-${sale.bill.discountAmount > 0 ? `<div class="r"><span>Discount</span><span>-${m(sale.bill.discountAmount)}</span></div>` : ''}
+<div class="r"><span>Subtotal</span><span>${m(printedAmounts(sale).subtotal)}</span></div>
+${printedAmounts(sale).discount > 0 ? `<div class="r"><span>Discount</span><span>-${m(printedAmounts(sale).discount)}</span></div>` : ''}
 ${sale.bill.serviceCharge > 0 ? `<div class="r"><span>Service charge (optional)</span><span>${m(sale.bill.serviceCharge)}</span></div>` : ''}
-${sale.bill.tax > 0 ? `<div class="r"><span>${esc(snap.branch.taxLabel || 'Tax')} (incl.)</span><span>${m(sale.bill.tax)}</span></div>` : ''}
+${sale.bill.tax > 0 ? `<div class="r"><span>${esc(snap.branch.taxLabel || 'Tax')}${sale.taxMode === 'EXCLUSIVE' ? '' : ' (incl.)'}</span><span>${m(sale.bill.tax)}</span></div>` : ''}
 <div class="r t"><span>${provisional ? 'TOTAL DUE' : 'TOTAL'}</span><span>${m(sale.bill.total)}</span></div>
 ${pay}${upi}
 <hr><div class="c">${provisional ? 'Bill only &mdash; not a receipt. Payment pending.' : 'Thank you! Visit again.'}</div>

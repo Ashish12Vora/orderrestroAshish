@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escposReceipt, htmlReceipt, columnsFor, toBase64 } from './receipt.js';
+import { escposReceipt, htmlReceipt, columnsFor, toBase64, printedAmounts } from './receipt.js';
 import { upiLink } from './bill.js';
 
 const snap = {
@@ -78,4 +78,11 @@ test('receipts print the business date when the till is already on the following
   const midnight = { ...sale, soldAt: '2026-03-09T03:50:00Z' };
   assert.match(htmlReceipt(midnight, ny, { locale: 'en-GB' }), /08\/03\/2026, 23:50/);
   assert.match(text(escposReceipt(midnight, ny, { locale: 'en-GB' })), /08\/03\/2026, 23:50/);
+});
+
+test('tax-on-top bills add up: pre-tax subtotal, discount, tax, total', () => {
+  const sale = { taxMode: 'EXCLUSIVE', items: [{ price: 100, quantity: 2 }], bill: { subtotal: 210, discountAmount: 21, serviceCharge: 0, tax: 9, total: 189 } };
+  const shown = printedAmounts(sale);
+  assert.deepEqual(shown, { subtotal: 200, discount: 20 });
+  assert.equal(shown.subtotal - shown.discount + sale.bill.tax, sale.bill.total);
 });

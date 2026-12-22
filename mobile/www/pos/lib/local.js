@@ -5,7 +5,8 @@
 import { currencyCode, supportsUpi } from './money.js';
 import { menuMatchFailure, menuMismatchReason } from './menu-match-i18n.js';
 import { planTables } from './tables.js';
-import { expenses, kv, kots, newId, orders, refunds, sales, shifts } from './store.js';
+import { makeBackupKey } from './backup-crypto.js';
+import { expenses, kv, kots, newId, orders, refunds, replaceEverything, sales, shifts } from './store.js';
 
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -19,6 +20,15 @@ async function hashPassword(password, saltHex) {
 
 export const isLocal = (snap) => !!(snap && snap.local);
 export const hasLocalAccount = async () => !!(await kv.get('localAccount'));
+
+/** Keep the key that locks backup files, derived from the password just typed. */
+export async function rememberBackupKey(password) {
+  try {
+    await kv.set('backupKey', await makeBackupKey(password));
+  } catch {
+    /* no secure storage: backups stay as they were */
+  }
+}
 
 // Validate the user's choices before creating the account or writing its snapshot.
 function regionalSettings({ country, currency, timezone, upiVpa }) {
@@ -50,6 +60,26 @@ export async function saveLocalRegion(snap, values) {
   return saveSnap({ ...snap, branch: { ...snap.branch, country }, restaurant: { ...snap.restaurant, ...restaurant } });
 }
 
+/** What goes on the bill and how it is taxed and printed (phone accounts only). */
+export async function saveLocalProfile(snap, { address, phone, gstNumber, taxLabel, taxMode, paperWidthMm }) {
+  if (!isLocal(snap)) throw new Error('Change the bill details on your restaurant server.');
+  const clean = (v, max) => String(v || '').trim().slice(0, max) || null;
+  const wide = Number(paperWidthMm) >= 80;
+  return saveSnap({
+    ...snap,
+    branch: {
+      ...snap.branch,
+      address: clean(address, 200),
+      phone: clean(phone, 30),
+      gstNumber: clean(gstNumber, 30),
+      taxLabel: clean(taxLabel, 12) || 'Tax',
+      taxMode: taxMode === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+      printerPaperWidthMm: wide ? 80 : 58,
+      printerColumns: wide ? 48 : 32,
+    },
+  });
+}
+
 /** Create the account and an empty restaurant. Returns the snapshot. */
 export async function createLocalAccount({ name, email, password, restaurant, ...region }) {
   name = String(name || '').trim();
@@ -74,13 +104,37 @@ export async function createLocalAccount({ name, email, password, restaurant, ..
   };
   await kv.setMany([['localAccount', account], ['snapshot', snap], ['snapshotAt', Date.now()], ['branchId', 'local']]);
   await kv.del('serverBase');
+  await rememberBackupKey(password);
+  return snap;
+}
+
+/**
+ * Set up a fresh phone from a backup file: the password typed here opens the
+ * phone from now on (for a locked file it is also the password that opened it).
+ */
+export async function restoreLocalAccount(backup, password) {
+  if (String(password || '').length < 6) throw new Error('Choose a password of at least 6 characters.');
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const name = backup.snapshot.user?.name || 'Owner';
+  const snap = { ...backup.snapshot, local: true };
+  await replaceEverything({ ...backup, snapshot: snap });
+  await kv.setMany([
+    ['localAccount', { name, email: '', salt, hash: await hashPassword(password, salt), createdAt: new Date().toISOString() }],
+    ['snapshotAt', Date.now()],
+    ['branchId', 'local'],
+  ]);
+  await kv.del('serverBase');
+  await rememberBackupKey(password);
   return snap;
 }
 
 export async function checkLocalPassword(password) {
   const a = await kv.get('localAccount');
   if (!a) return false;
-  return (await hashPassword(password, a.salt)) === a.hash;
+  const ok = (await hashPassword(password, a.salt)) === a.hash;
+  // A phone set up before backups were locked gets its key at the next unlock.
+  if (ok && !(await kv.get('backupKey'))) await rememberBackupKey(password);
+  return ok;
 }
 
 export async function saveSnap(snap) {
@@ -132,7 +186,7 @@ export function addOnsText(item, locale = globalThis.navigator?.language) {
   return (item?.options?.[0]?.choices || []).map((c) => c.price ? `${c.name} = ${format.format(c.price)}` : c.name).join('\n');
 }
 
-export async function upsertDish(snap, { id, name, price, taxRate, isVeg, categoryName, stock, soldOut, halfPrice, barcode, addOns }) {
+export async function upsertDish(snap, { id, name, price, taxRate, isVeg, categoryName, stock, soldOut, halfPrice, barcode, addOns, image }) {
   name = String(name || '').trim();
   price = Number(price);
   taxRate = Number(taxRate || 0);
@@ -172,7 +226,9 @@ export async function upsertDish(snap, { id, name, price, taxRate, isVeg, catego
     const choices = parseAddOns(addOns, (options[0] && options[0].choices) || []);
     options = choices.length ? [{ id: (options[0] && options[0].id) || `loc-${newId()}`, name: 'Add-ons', min: 0, max: choices.length, choices }] : [];
   }
-  const row = { id: id || `loc-${newId()}`, categoryId, name, price: Math.round(price * 100) / 100, halfPrice: half, barcode: code, options, taxRate, isVeg: !!isVeg, sellOffline: true, stock: count, soldOut: (count != null && count <= 0) || (soldOut !== undefined ? !!soldOut : !!(old && old.soldOut)) };
+  // A photo is a small data: picture kept on the phone; undefined keeps the old one, '' removes it.
+  const picture = image === undefined ? (old && old.image) || null : /^data:image\//.test(image) ? image : null;
+  const row = { ...(picture ? { image: picture } : {}), id: id || `loc-${newId()}`, categoryId, name, price: Math.round(price * 100) / 100, halfPrice: half, barcode: code, options, taxRate, isVeg: !!isVeg, sellOffline: true, stock: count, soldOut: (count != null && count <= 0) || (soldOut !== undefined ? !!soldOut : !!(old && old.soldOut)) };
   const at = snap.items.findIndex((i) => i.id === row.id);
   if (at >= 0) snap.items[at] = row;
   else snap.items.push(row);
@@ -274,6 +330,7 @@ export async function changeLocalPassword(current, next) {
   const a = await kv.get('localAccount');
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   await kv.set('localAccount', { ...a, salt, hash: await hashPassword(next, salt) });
+  await rememberBackupKey(next);
 }
 
 /** Forgot the password: wipe the phone account, its menu and its sales so a new one can be made. */
@@ -284,7 +341,7 @@ export async function eraseLocalAccount() {
   await refunds.clear();
   await expenses.clear();
   await shifts.clear();
-  for (const k of ['localAccount', 'snapshot', 'snapshotAt', 'branchId', 'localMenuBackup', 'serverBase']) await kv.del(k);
+  for (const k of ['localAccount', 'snapshot', 'snapshotAt', 'branchId', 'localMenuBackup', 'serverBase', 'backupKey']) await kv.del(k);
 }
 
 // ---- sections and tables (phone-account mode; with a server they come from the server)

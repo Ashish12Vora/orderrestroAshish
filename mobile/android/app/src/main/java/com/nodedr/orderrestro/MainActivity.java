@@ -34,7 +34,9 @@ public class MainActivity extends BridgeActivity {
             } catch (JSONException ignored) {}
             this.config = new CapConfig.Builder(this)
                 .setServerUrl(server)
-                .setAllowNavigation(new String[] { "*" })
+                // Only the restaurant's own addresses load inside the app; any
+                // other link opens in the phone's browser, away from the bridge.
+                .setAllowNavigation(serverHosts())
                 .setAndroidScheme("https")
                 .setAllowMixedContent(true)
                 .setErrorPath("offline.html")
@@ -42,6 +44,7 @@ public class MainActivity extends BridgeActivity {
                 .create();
         }
         super.onCreate(savedInstanceState);
+        pageUrl = server == null || server.isEmpty() ? "" : server;
         // Android 15 draws apps edge to edge. Keep the web view clear of the status bar,
         // the gesture bar and the keyboard.
         View content = findViewById(android.R.id.content);
@@ -61,18 +64,21 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface
                 public String serverUrl() {
+                    if (!trustedPage()) return "";
                     String u = ServerLinkPlugin.saved(MainActivity.this);
                     return u == null ? "" : u;
                 }
 
                 @android.webkit.JavascriptInterface
                 public void forgetServer() {
+                    if (!errorPage()) return;
                     ServerLinkPlugin.forgetAll(MainActivity.this);
                     runOnUiThread(MainActivity.this::recreate);
                 }
 
                 @android.webkit.JavascriptInterface
                 public void openStandalone() {
+                    if (!errorPage()) return;
                     getSharedPreferences(ServerLinkPlugin.PREFS, MODE_PRIVATE).edit().putString(ServerLinkPlugin.KEY_MODE, "standalone").apply();
                     runOnUiThread(MainActivity.this::recreate);
                 }
@@ -83,7 +89,7 @@ public class MainActivity extends BridgeActivity {
                  */
                 @android.webkit.JavascriptInterface
                 public void openExternal(String url) {
-                    if (url == null || !url.startsWith("https://")) return;
+                    if (url == null || !url.startsWith("https://") || !trustedPage()) return;
                     runOnUiThread(() -> {
                         try {
                             startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
@@ -98,6 +104,8 @@ public class MainActivity extends BridgeActivity {
                  */
                 @android.webkit.JavascriptInterface
                 public boolean saveFile(String name, String mime, String base64) {
+                    // Reports and backups only: never anything that could be installed or run.
+                    if (!trustedPage() || name == null || !name.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(csv|json|pdf|txt|xlsx|xml|zip|png|jpe?g)$")) return false;
                     return saveToDownloads(name, mime, android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
                 }
 
@@ -108,6 +116,63 @@ public class MainActivity extends BridgeActivity {
                 }
             }, "OrderRestroNative");
         }
+    }
+
+    private void keepOfflineMenu() {
+        String server = ServerLinkPlugin.saved(this);
+        if (server.isEmpty() || !"app".equals(ServerLinkPlugin.mode(this))) return;
+        new Thread(() -> ServerLinkPlugin.keepOfflineMenu(getApplicationContext(), server)).start();
+    }
+
+    @Override
+    public void onPause() {
+        // Leaving the app is a good moment too: the person has signed in by now.
+        keepOfflineMenu();
+        super.onPause();
+    }
+
+    /** The page in the main frame, tracked on the UI thread and read by the JavaScript interface. */
+    private volatile String pageUrl = "";
+
+    private String[] serverHosts() {
+        java.util.List<String> hosts = new java.util.ArrayList<>();
+        for (String url : new String[] { ServerLinkPlugin.local(this), ServerLinkPlugin.external(this) }) {
+            String host = url.isEmpty() ? null : android.net.Uri.parse(url).getHost();
+            if (host != null && !host.isEmpty()) hosts.add(host);
+        }
+        return hosts.toArray(new String[0]);
+    }
+
+    private static String origin(String url) {
+        android.net.Uri u = android.net.Uri.parse(url);
+        int port = u.getPort();
+        if (port == -1) port = "https".equals(u.getScheme()) ? 443 : 80;
+        return u.getScheme() + "://" + u.getHost() + ":" + port;
+    }
+
+    /** The app's own "can't reach the server" page. */
+    private boolean errorPage() {
+        String url = pageUrl;
+        return !url.isEmpty() && origin(url).equals(origin(bundledOrigin())) && url.contains("offline.html");
+    }
+
+    /**
+     * Where the app's own bundled pages are served from. The bridge's "local URL"
+     * is the restaurant server while connected, so it can't be used for this.
+     */
+    private String bundledOrigin() {
+        return getBridge().getScheme() + "://" + getBridge().getHost();
+    }
+
+    /** A page of the app itself or of a saved restaurant server. */
+    private boolean trustedPage() {
+        String url = pageUrl;
+        if (url.isEmpty()) return false;
+        String o = origin(url);
+        for (String saved : new String[] { bundledOrigin(), getBridge().getLocalUrl(), ServerLinkPlugin.local(this), ServerLinkPlugin.external(this) }) {
+            if (saved != null && !saved.isEmpty() && o.equals(origin(saved))) return true;
+        }
+        return false;
     }
 
     /** Writes bytes to Downloads (MediaStore on Android 10+, the public folder before). Returns true on success. */
@@ -198,6 +263,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private int pageRetries = 0;
+    private boolean pageFailed = false;
 
     /**
      * Capacitor swaps the whole app for the "Can't reach the server" page on any
@@ -225,6 +291,7 @@ public class MainActivity extends BridgeActivity {
                     android.webkit.WebResourceRequest request,
                     android.webkit.WebResourceError error
                 ) {
+                    if (request.isForMainFrame()) pageFailed = true;
                     if (request.isForMainFrame() && pageRetries < 3) {
                         pageRetries++;
                         final String url = request.getUrl().toString();
@@ -235,9 +302,20 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @Override
+                public void onPageStarted(android.webkit.WebView view, String url, android.graphics.Bitmap favicon) {
+                    pageUrl = url == null ? "" : url;
+                    pageFailed = false;
+                    super.onPageStarted(view, url, favicon);
+                }
+
+                @Override
                 public void onPageFinished(android.webkit.WebView view, String url) {
                     super.onPageFinished(view, url);
+                    // Android also reports a failed load as "finished": counting that
+                    // as success retried for ever and never showed offline.html.
+                    if (pageFailed) return;
                     pageRetries = 0;
+                    keepOfflineMenu();
                 }
             }
         );

@@ -4140,5 +4140,8 @@
   "The AI provider could not be reached. Check the server's internet connection and try again.": "Não foi possível contactar o fornecedor de IA. Verifique a ligação à internet do servidor e tente novamente.",
   "The AI provider took too long to answer. Try again.": "O fornecedor de IA demorou demasiado a responder. Tente novamente.",
   "The AI provider returned an empty answer. Try again.": "O fornecedor de IA devolveu uma resposta vazia. Tente novamente.",
-  "The AI provider refused the request: {detail}": "O fornecedor de IA recusou o pedido: {detail}"
+  "The AI provider refused the request: {detail}": "O fornecedor de IA recusou o pedido: {detail}",
+  "Phones must be on the same WiFi. If Windows asks about the firewall, allow access on private networks.": "Os celulares precisam estar no mesmo WiFi. Se o Windows perguntar sobre o firewall, permita o acesso em redes privadas.",
+  "Alerts while the app is closed are off: they need a self-built app with your own Firebase project. Alerts still arrive while the app is open.": "Os alertas com o app fechado estão desativados: exigem um app compilado por você com seu próprio projeto Firebase. Com o app aberto os alertas continuam chegando.",
+  "Add the WiFi address to the code (needs app 1.55 or newer)": "Adicionar o endereço WiFi ao código (requer o app 1.55 ou mais recente)"
 }

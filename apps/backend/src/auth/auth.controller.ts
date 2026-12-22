@@ -2,9 +2,11 @@ import {
   Body,
   Controller,
   Delete,
+  BadRequestException,
   Get,
   Param,
   Post,
+  Query,
   Res,
   UseGuards,
   UsePipes,
@@ -25,6 +27,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { Auth } from '../common/decorators/auth.decorator';
 import { AuthService } from './auth.service';
+import { serverIdentity } from './server-identity';
 import { TwoFactorService } from './two-factor.service';
 
 const SESSION_COOKIE = 'nodedr_session';
@@ -194,6 +197,15 @@ export class AuthController {
   @Get('setup-status')
   async setupStatus() {
     return this.authService.signupState();
+  }
+
+  // Public: a phone asks this before trusting a plain-http address again.
+  @Get('identity')
+  identity(@Query('nonce') nonce: unknown) {
+    if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) {
+      throw new BadRequestException('nonce must be 16-64 characters');
+    }
+    return serverIdentity(process.env.JWT_SECRET ?? '', nonce);
   }
 
   private setSessionCookie(res: Response, token: string) {

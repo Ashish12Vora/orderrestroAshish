@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newOrder, kotDelta, markSent, tableMap, tableTakenBy, dayReport, saleNote, openOrders, minutesSince } from './orders.js';
+import { newOrder, kotDelta, markSent, tableMap, tableTakenBy, dayReport, saleNote, openOrders, minutesSince, mergeOrders } from './orders.js';
 import { escposKot, htmlKot } from './kot.js';
 
 const line = (name, qty, extra = {}) => ({ menuItemId: name, name, price: 100, taxRate: 5, qty, sent: 0, note: '', ...extra });
@@ -83,4 +83,14 @@ test('the printable kitchen ticket is escaped', () => {
   const h = htmlKot({ ...kot, add: [{ qty: 1, name: '<b>x</b>', note: '' }], cancel: [] });
   assert.ok(h.includes('&lt;b&gt;'));
   assert.ok(!h.includes('<b>x</b>'));
+});
+
+test('joining two orders adds up the same dish and keeps different notes apart', () => {
+  const line = (over) => ({ key: 'a||', menuItemId: 'a', price: 10, qty: 1, sent: 0, note: '', ...over });
+  const into = { id: '1', items: [line({ sent: 1 })], kotNumbers: [1] };
+  const from = { id: '2', items: [line({ qty: 2, sent: 2 }), line({ note: 'no onion' })], kotNumbers: [2] };
+  const out = mergeOrders(into, from);
+  assert.deepEqual(out.items.map((l) => [l.qty, l.sent, l.note]), [[3, 3, ''], [1, 0, 'no onion']]);
+  assert.equal(new Set(out.items.map((l) => l.key)).size, 2);
+  assert.deepEqual(out.kotNumbers, [1, 2]);
 });

@@ -61,6 +61,19 @@ export function settle(total, tenders) {
   return { rows, change, balance: round2(Math.max(remaining, 0)), fullyPaid: remaining <= 0.004 };
 }
 
+/**
+ * What one guest owes when the bill is split by item: their part of the menu
+ * value, applied to the total so discounts and charges are shared fairly.
+ * `lines` = [{ price, qty, picked }]. Whoever takes the last items pays the rest.
+ */
+export function itemShare(total, alreadyShared, lines) {
+  const left = lines.reduce((n, l) => n + l.price * l.qty, 0);
+  const picked = lines.reduce((n, l) => n + l.price * Math.min(l.picked || 0, l.qty), 0);
+  if (!(picked > 0) || !(left > 0)) return 0;
+  const remaining = round2(total - alreadyShared);
+  return picked >= left ? remaining : round2((remaining * picked) / left);
+}
+
 /** The UPI deep link for the amount due (NPCI linking spec), as the server prints it. */
 export function upiLink({ vpa, name, amount, note, ref }) {
   const q = new URLSearchParams();
