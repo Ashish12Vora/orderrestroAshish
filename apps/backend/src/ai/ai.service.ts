@@ -71,6 +71,7 @@ export class AiService {
       this.logger.warn('No AI API key found in config or process.env');
       return {
         role: 'assistant',
+        code: 'NO_AI_KEY',
         text: '⚠️ **No AI Key Detected**: Please ensure `GEMINI_API_KEY` is present in your root `.env` and restart the backend container (`docker compose up -d backend`).',
       };
     }
@@ -167,57 +168,13 @@ export class AiService {
         const data = await response.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
-          let cleanText = text;
-          let questionCard: any = null;
-          let actionProposal: any = null;
-
-          // 1. Check for Question Card pause
-          const questionMatch = text.match(
-            /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
-          );
-          if (questionMatch) {
-            try {
-              questionCard = JSON.parse(questionMatch[1].trim());
-              cleanText = text
-                .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
-                .trim();
-            } catch (err) {
-              this.logger.debug(
-                `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-              );
-            }
-          }
-
-          // 2. Check for Action Proposal
-          const actionMatch = cleanText.match(
-            /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
-          );
-          if (actionMatch) {
-            try {
-              actionProposal = JSON.parse(actionMatch[1].trim());
-              cleanText = cleanText
-                .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
-                .trim();
-            } catch (err) {
-              this.logger.debug(
-                `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-              );
-            }
-          }
-
-          // Clean any remaining markdown fence residues
-          cleanText = cleanText
-            .replace(/```(?:json)?\s*```/g, '')
-            .replace(/```json\s*$/g, '')
-            .trim();
-
+          const parsed = this.parseAssistantReply(text);
           return {
             role: 'assistant',
-            text: cleanText,
+            text: parsed.text,
             isVision: true,
-            questionCard,
-            actionProposal,
-            reasoning: `Extracted visual elements and ingredient specifications from photo using Gemini Flash Vision. Analyzed recipes against OrderRestro inventory and menu models.`,
+            questionCard: parsed.questionCard,
+            actionProposal: parsed.actionProposal,
           };
         }
       } catch (err) {
@@ -234,6 +191,59 @@ export class AiService {
         : 'Reading images needs a Gemini key (GEMINI_API_KEY). Add one in the server .env and restart the backend.',
       isVision: true,
     };
+  }
+
+  /**
+   * Splits a model reply into the visible text plus the structured blocks the
+   * Ask page uses (question card, action proposal). Shared by every provider
+   * and the vision path so behaviour does not depend on which model answered.
+   */
+  private parseAssistantReply(reply: string) {
+    let cleanText = reply;
+    let questionCard: unknown = null;
+    let actionProposal: unknown = null;
+
+    // 1. Check for Question Card pause
+    const questionMatch = reply.match(
+      /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
+    );
+    if (questionMatch) {
+      try {
+        questionCard = JSON.parse(questionMatch[1].trim());
+        cleanText = cleanText
+          .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
+          .trim();
+      } catch (err) {
+        this.logger.debug(
+          `Ignored recoverable AI parse/lookup error: ${String(err)}`,
+        );
+      }
+    }
+
+    // 2. Check for Action Proposal
+    const actionMatch = cleanText.match(
+      /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
+    );
+    if (actionMatch) {
+      try {
+        actionProposal = JSON.parse(actionMatch[1].trim());
+        cleanText = cleanText
+          .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
+          .trim();
+      } catch (err) {
+        this.logger.debug(
+          `Ignored recoverable AI parse/lookup error: ${String(err)}`,
+        );
+      }
+    }
+
+    // Clean any remaining markdown fence residues
+    cleanText = cleanText
+      .replace(/```(?:json)?\s*```/g, '')
+      .replace(/```json\s*$/g, '')
+      .trim();
+
+    return { text: cleanText, questionCard, actionProposal };
   }
 
   private async callGemini(
@@ -283,6 +293,7 @@ export class AiService {
         this.logger.error(`Gemini API error: ${JSON.stringify(json.error)}`);
         return {
           role: 'assistant',
+          code: 'PROVIDER_ERROR',
           text: `⚠️ **AI Service Error (${json.error.code || 'API Error'})**: ${json.error.message || 'Unknown error from Gemini API.'}`,
         };
       }
@@ -307,65 +318,29 @@ export class AiService {
         reply = reply.replace(/```thought[\s\S]*?```/, '').trim();
       }
 
-      let cleanText = reply || 'Could not generate a response.';
-      let questionCard: any = null;
-      let actionProposal: any = null;
-
-      if (reply) {
-        // 1. Check for Question Card pause
-        const questionMatch = reply.match(
-          /ASK_QUESTION_START([\s\S]*?)ASK_QUESTION_END/,
-        );
-        if (questionMatch) {
-          try {
-            questionCard = JSON.parse(questionMatch[1].trim());
-            cleanText = reply
-              .replace(/ASK_QUESTION_START[\s\S]*?ASK_QUESTION_END/, '')
-              .trim();
-          } catch (err) {
-            this.logger.debug(
-              `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-            );
-          }
-        }
-
-        // 2. Check for Action Proposal
-        const actionMatch = cleanText.match(
-          /ACTION_PROPOSAL_START([\s\S]*?)ACTION_PROPOSAL_END/,
-        );
-        if (actionMatch) {
-          try {
-            actionProposal = JSON.parse(actionMatch[1].trim());
-            cleanText = cleanText
-              .replace(/ACTION_PROPOSAL_START[\s\S]*?ACTION_PROPOSAL_END/, '')
-              .trim();
-          } catch (err) {
-            this.logger.debug(
-              `Ignored recoverable AI parse/lookup error: ${String(err)}`,
-            );
-          }
-        }
-
-        // Clean any remaining markdown fence residues
-        cleanText = cleanText
-          .replace(/```(?:json)?\s*```/g, '')
-          .replace(/```json\s*$/g, '')
-          .trim();
-      }
+      const parsed = reply
+        ? this.parseAssistantReply(reply)
+        : {
+            text: 'Could not generate a response.',
+            questionCard: null,
+            actionProposal: null,
+          };
 
       return {
         role: 'assistant',
-        text: cleanText,
-        questionCard,
-        actionProposal,
-        reasoning:
-          modelThoughts ||
-          `Analyzed operational request, inspected inventory stockroom ingredients, and verified menu Bill of Materials linkage.`,
+        text: parsed.text,
+        questionCard: parsed.questionCard,
+        actionProposal: parsed.actionProposal,
+        // Only what the model actually produced; never a canned claim of
+        // work it may not have done.
+        reasoning: modelThoughts || undefined,
       };
     } catch (error: any) {
       this.logger.error('Gemini call failed', error);
       return {
         role: 'assistant',
+        // AbortSignal.timeout() rejects with TimeoutError, not AbortError.
+        code: error?.name === 'TimeoutError' ? 'TIMEOUT' : 'CONNECTION',
         text: `⚠️ **Connection Error**: ${error?.message || 'Failed to reach Gemini API endpoint.'}`,
       };
     }
@@ -399,12 +374,27 @@ export class AiService {
       });
 
       const json = await res.json();
-      const reply = json?.choices?.[0]?.message?.content;
+      if (json?.error) {
+        this.logger.error(`OpenAI API error: ${JSON.stringify(json.error)}`);
+        return {
+          role: 'assistant',
+          code: 'PROVIDER_ERROR',
+          text: `⚠️ **AI Service Error (${json.error.code || 'API Error'})**: ${json.error.message || 'Unknown error from OpenAI API.'}`,
+        };
+      }
+      const reply: string | undefined = json?.choices?.[0]?.message?.content;
+      // Same structured blocks as Gemini: the Ask page must offer an action
+      // for approval whichever provider answered.
+      const parsed = this.parseAssistantReply(reply ?? '');
       return {
         role: 'assistant',
-        text: reply || 'Could not generate a response.',
+        text: parsed.text || 'Could not generate a response.',
+        questionCard: parsed.questionCard,
+        actionProposal: parsed.actionProposal,
       };
     } catch (error) {
+      // A transport failure (offline, DNS, reset): the offline answer is still
+      // useful, so keep it rather than a raw exception.
       this.logger.error('OpenAI call failed', error);
       return this.generateSmartFallback(
         messages[messages.length - 1]?.content || '',

@@ -4134,5 +4134,10 @@
   "Enter the branch VAT number (AFM, 9 digits) in branch tax settings.": "Inserisci la partita IVA della filiale (AFM, 9 cifre) nelle impostazioni fiscali della filiale.",
   "Enter your myDATA user id.": "Inserisci il tuo ID utente myDATA.",
   "Enter your myDATA subscription key.": "Inserisci la tua chiave di sottoscrizione myDATA.",
-  "AADE mark: {mark}": "Marchio AADE: {mark}"
+  "AADE mark: {mark}": "Marchio AADE: {mark}",
+  "The AI assistant is not set up on this server. Ask whoever manages it to add GEMINI_API_KEY or OPENAI_API_KEY to the server's .env file.": "L'assistente IA non è configurato su questo server. Chiedi a chi lo gestisce di aggiungere GEMINI_API_KEY o OPENAI_API_KEY al file .env del server.",
+  "The AI provider could not be reached. Check the server's internet connection and try again.": "Impossibile raggiungere il fornitore IA. Controlla la connessione internet del server e riprova.",
+  "The AI provider took too long to answer. Try again.": "Il fornitore IA ha impiegato troppo tempo a rispondere. Riprova.",
+  "The AI provider returned an empty answer. Try again.": "Il fornitore IA ha restituito una risposta vuota. Riprova.",
+  "The AI provider refused the request: {detail}": "Il fornitore IA ha rifiutato la richiesta: {detail}"
 }
