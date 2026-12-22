@@ -393,9 +393,17 @@ export class AiService {
         actionProposal: parsed.actionProposal,
       };
     } catch (error) {
+      this.logger.error('OpenAI call failed', error);
+      // Same mapping as Gemini: AbortSignal.timeout() rejects with TimeoutError.
+      if ((error as Error)?.name === 'TimeoutError') {
+        return {
+          role: 'assistant',
+          code: 'TIMEOUT',
+          text: `⚠️ **Connection Error**: ${(error as Error).message || 'The AI provider took too long to answer.'}`,
+        };
+      }
       // A transport failure (offline, DNS, reset): the offline answer is still
       // useful, so keep it rather than a raw exception.
-      this.logger.error('OpenAI call failed', error);
       return this.generateSmartFallback(
         messages[messages.length - 1]?.content || '',
       );

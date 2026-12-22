@@ -367,6 +367,17 @@ describe('AiService OpenAI errors', () => {
     expect(res.text).toContain('received your request');
     spy.mockRestore();
   });
+
+  it('maps an OpenAI timeout to TIMEOUT instead of the offline answer', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockRejectedValue(
+      Object.assign(new Error('The operation timed out'), {
+        name: 'TimeoutError',
+      }),
+    );
+    const res = (await ask(svc())) as { code?: string };
+    expect(res.code).toBe('TIMEOUT');
+    spy.mockRestore();
+  });
 });
 
 describe('AiService error codes', () => {
