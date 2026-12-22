@@ -54,6 +54,8 @@ export interface KioskMenu {
   serviceChargePercent?: string;
   serviceChargeFlat?: string;
   taxLabel: string;
+  /** Thermal paper width of the branch printer, 58 or 80. */
+  printerPaperWidthMm?: number;
   services: { dineIn: boolean; takeaway: boolean };
   categories: KioskMenuCategory[];
 }

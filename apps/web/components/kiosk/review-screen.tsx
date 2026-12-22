@@ -182,6 +182,7 @@ export function DoneScreen({
       locale: localeTag,
       timeZone: menu.timezone,
       currency: confirmation.currency,
+      paperWidthMm: menu.printerPaperWidthMm,
       qrSvg: qrRef.current?.innerHTML,
       labels: {
         order: t("kiosk.ticket.order"),
