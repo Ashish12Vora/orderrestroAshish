@@ -1,22 +1,126 @@
 name: CI
 
-# Typecheck, unit tests, the full e2e suite against a real Postgres, mobile offline-layer tests and a
-# dependency audit on every push and pull request. The e2e suites are opt-in by environment flag (so a
-# plain `jest` run needs no database); this job turns every flag on so none of them is silently skipped.
+# Typecheck, lint, unit tests, builds, the full e2e suite against a real Postgres, mobile offline-layer tests and
+# a dependency audit on every push and pull request. The e2e suites are opt-in by environment flag (so a plain
+# `jest` run needs no database); the e2e job turns every flag on so none of them is silently skipped.
+#
+# Independent checks run as parallel jobs (the e2e suite is the long pole, so the rest finish while it runs).
+# The workflow always triggers, so the single `CI gate` job below is a safe required status check: a
+# documentation-only pull request skips the heavy jobs and the gate still passes, while a failed or cancelled
+# job fails it. Pushes to master and manual runs always run everything.
 on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# New commits to a pull request supersede its older runs. A push to master is never cancelled by the next one,
+# so every commit that lands keeps a complete result.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend-web:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # A documentation-only pull request is one where EVERY changed file is Markdown, a licence/citation file or a
+      # GitHub issue template. Everything else counts as code, including docs/examples/*.csv (a unit test reads
+      # them), workflow files, lockfiles, Dockerfiles and shared packages. Anything unexpected means "code".
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" -q '.[].filename')" || { echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ -z "$files" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          other="$(echo "$files" | grep -vE '(\.md$|^(LICENSE|NOTICE|COPYRIGHT|CITATION\.cff)$|^\.github/(ISSUE_TEMPLATE/|FUNDING\.yml$))' || true)"
+          if [ -n "$other" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Typecheck, lint and unit tests need the generated Prisma client but no database. The dependency audit only
+  # reads the lockfile, so it does not wait for an install.
+  static:
+    name: Typecheck, lint and unit tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with: { generate: 'true' }
+      - name: Dependency audit (production)
+        run: pnpm audit --prod --audit-level moderate
+      - name: Typecheck
+        run: pnpm -r --if-present typecheck
+      - name: Lint (never autofixes; run eslint --fix locally and review the diff)
+        run: |
+          (cd apps/backend && pnpm exec eslint src test)
+          (cd apps/web && pnpm exec eslint .)
+      - name: Backend unit tests
+        working-directory: apps/backend
+        run: pnpm exec jest
+      - name: Web unit tests
+        run: pnpm --filter ./apps/web test
+
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with: { generate: 'true' }
+      - name: Backend build + runtime dependency check
+        run: |
+          pnpm --filter backend build
+          node apps/backend/scripts/check-runtime-deps.cjs
+      # Next.js keeps its incremental compiler and image cache here. Every run restores it; only master saves it,
+      # so pull requests read master's cache without each push writing another 100+ MB copy that would crowd out
+      # the Docker build caches in the repository's shared cache quota. The key changes with the lockfile and the
+      # web sources; a miss falls back to the newest cache for the same lockfile, which Next.js revalidates itself.
+      - name: Restore Next.js build cache
+        id: next-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/types/src/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Web build
+        run: pnpm --filter ./apps/web build
+      - name: Save Next.js build cache (master only)
+        if: github.ref == 'refs/heads/master' && steps.next-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/web/.next/cache
+          key: ${{ steps.next-cache.outputs.cache-primary-key }}
+
+  e2e:
+    name: Backend e2e (real Postgres)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -30,21 +134,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:ci@localhost:5432/orr
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-        env:
-          # The backend step generates the client from its workspace schema below.
-          PRISMA_SKIP_POSTINSTALL_GENERATE: '1'
-      - name: Dependency audit (production)
-        run: pnpm audit --prod --audit-level moderate
-      - name: Build shared types
-        run: pnpm --filter ./packages/types build
-      - name: Prisma client + migrations + seed
+      - uses: ./.github/actions/setup-workspace
+        with: { generate: 'true' }
+      - name: Migrations, first-run setup test and seed
         working-directory: apps/backend
         run: |
-          pnpm exec prisma generate
           pnpm exec prisma migrate deploy
           # First-run setup (setup token, one-owner race) can only be proven on an EMPTY database, so it
           # runs against its own scratch database; the seeded `orr` database below keeps the demo restaurant
@@ -53,31 +147,17 @@ jobs:
           DATABASE_URL="$FIRST_RUN_DATABASE_URL" pnpm exec prisma migrate deploy
           DATABASE_URL="$FIRST_RUN_DATABASE_URL" FIRST_RUN_E2E=1 JWT_SECRET="$(openssl rand -hex 32)" pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000 auth-first-run
           pnpm exec prisma db seed
-      - name: Typecheck
-        run: pnpm -r --if-present typecheck
-      - name: Lint (never autofixes; run eslint --fix locally and review the diff)
-        run: |
-          (cd apps/backend && pnpm exec eslint src test)
-          (cd apps/web && pnpm exec eslint .)
-      - name: Backend unit tests
-        working-directory: apps/backend
-        run: pnpm exec jest
       - name: Backend e2e tests (every opt-in flag on)
         working-directory: apps/backend
         run: |
           for f in $(grep -rhoE 'process\.env\.[A-Z0-9_]+_E2E' test src | sed 's/process.env.//' | sort -u); do export "$f=1"; done
           export JWT_SECRET="$(openssl rand -hex 32)"
           pnpm exec jest --config ./test/jest-e2e.json --runInBand --testTimeout=60000
-      - name: Backend build + runtime dependency check
-        run: |
-          pnpm --filter backend build
-          node apps/backend/scripts/check-runtime-deps.cjs
-      - name: Web unit tests
-        run: pnpm --filter ./apps/web test
-      - name: Web build
-        run: pnpm --filter ./apps/web build
 
   mobile-offline-layer:
+    name: mobile-offline-layer
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -94,3 +174,28 @@ jobs:
           node mobile/test/idb-counters.chrome.cjs
           node mobile/test/stock-and-backup.chrome.cjs
           node mobile/test/menu-pause.chrome.cjs
+
+  # The one status to require in branch protection. It passes when every job succeeded, or when the heavy jobs
+  # were skipped on purpose (documentation-only pull request). A failure, a cancellation, or a failed change
+  # detection fails it.
+  gate:
+    name: CI gate
+    needs: [changes, static, build, e2e, mobile-offline-layer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.build.result }} ${{ needs.e2e.result }} ${{ needs.mobile-offline-layer.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE jobs: $RESULTS"
+          [ "$CHANGES" = "success" ] || { echo "Change detection did not succeed"; exit 1; }
+          if [ "$CODE" = "true" ]; then
+            for r in $RESULTS; do [ "$r" = "success" ] || { echo "A required job finished as '$r'"; exit 1; }; done
+          else
+            for r in $RESULTS; do [ "$r" = "skipped" ] || { echo "Expected skipped on a docs-only change, got '$r'"; exit 1; }; done
+          fi
+          echo "OK"

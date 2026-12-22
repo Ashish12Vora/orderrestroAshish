@@ -23,7 +23,7 @@ services:
       - nodedr-restaurant-pos
 
   backend:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.47.2
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.47.3
     container_name: nodedr-restaurant-pos-backend
     hostname: nodedr-restaurant-pos-backend
     restart: unless-stopped
@@ -85,7 +85,7 @@ services:
             en_US: Auto-generated login security key. Created automatically on first launch — leave it alone.
 
   web:
-    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.47.2
+    image: ghcr.io/raktim94/nodedr-restaurant-pos-web:1.47.3
     container_name: nodedr-restaurant-pos-web
     hostname: nodedr-restaurant-pos-web
     restart: unless-stopped
@@ -189,6 +189,8 @@ x-casaos:
   update_at: "2026-12-01"
   release_notes:
     en_US: |-
+      1.47.3: Security. Restaurants sharing one server are now kept apart even when a request leaves out the branch; PIN sign-in locks per account after 8 wrong PINs; allergy notes survive merging and splitting orders and print on the browser kitchen ticket. No database changes.
+
       1.47.2: Security. First-run setup now needs a setup token only the server owner can read (backend logs, or the state/setup-token file), so a stranger who finds your address cannot claim the server. Sign-up stays closed after the first owner; the sign-up page says so and the login page no longer offers it. Every page and file asks search engines not to index it. No database changes; existing accounts and data are untouched.
 
       1.47.0: The staff dashboard now follows the language picker on every page (English, Spanish, French, Brazilian Portuguese). Menu has a Paused view listing dishes by return time. Paid bills, refunds, supplier payments and points entries are kept when an order, invoice or customer is deleted. Includes two database changes; update straight from 1.46.0. Android 1.47.0 keeps Nearby phone-to-phone copies.

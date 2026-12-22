@@ -1,12 +1,12 @@
 # Set up transactional email with SendLayer
 
-OrderRestro can send email through an SMTP provider of your choice. [SendLayer](https://sendlayer.com/) is an optional provider and an OrderRestro sponsor; it supports transactional email through SMTP. Each self-hosted installation needs its own provider account and credentials. The sponsorship for the OrderRestro project does not include accounts or sending allowances for other installations.
+OrderRestro can send email through an SMTP provider of your choice. [SendLayer](https://sendlayer.com/?utm_source=orderrestro&utm_campaign=opensource-sponsorship) is an optional provider and an OrderRestro sponsor; it supports transactional email through SMTP. Each self-hosted installation needs its own provider account and credentials. The sponsorship for the OrderRestro project does not include accounts or sending allowances for other installations.
 
 ## Connect your sending domain
 
-1. Create or sign in to your SendLayer account and [authorize a domain you control](https://sendlayer.com/docs/authorizing-your-domain/).
+1. Create or sign in to your SendLayer account and [authorize a domain you control](https://sendlayer.com/docs/authorizing-your-domain/?utm_source=orderrestro&utm_campaign=opensource-sponsorship).
 2. Add the DNS records shown in your SendLayer dashboard at your DNS provider. Verify them in SendLayer; DNS changes can take time. Use the example sender address shown in the dashboard for your authorized domain.
-3. In SendLayer, open **Settings → SMTP Credentials**. Copy the username and password. Its SMTP host is `smtp.sendlayer.net` and its port is `587`; see [SendLayer's SMTP instructions](https://sendlayer.com/docs/connecting-your-site-with-smtp/).
+3. In SendLayer, open **Settings → SMTP Credentials**. Copy the username and password. Its SMTP host is `smtp.sendlayer.net` and its port is `587`; see [SendLayer's SMTP instructions](https://sendlayer.com/docs/connecting-your-site-with-smtp/?utm_source=orderrestro&utm_campaign=opensource-sponsorship).
 
 ## Configure OrderRestro
 
@@ -35,4 +35,4 @@ Provide those variables securely in the shell or a protected environment file, t
 
 Send a small test to an address you control using an available OrderRestro email function, and check the provider's delivery logs and the inbox. Scheduled reports are configured under **Reports**. If delivery fails, check domain verification, the sender address, SMTP credentials, network access to port 587, and backend logs without exposing secrets.
 
-SendLayer's [acceptable-use policy](https://sendlayer.com/aup/) prohibits bulk marketing, newsletters and promotional email. Use a provider that permits your intended use for campaigns, and follow applicable consent and unsubscribe requirements. Check provider limits and current pricing before choosing a plan.
+SendLayer's [acceptable-use policy](https://sendlayer.com/aup/?utm_source=orderrestro&utm_campaign=opensource-sponsorship) prohibits bulk marketing, newsletters and promotional email. Use a provider that permits your intended use for campaigns, and follow applicable consent and unsubscribe requirements. Check provider limits and current pricing before choosing a plan.

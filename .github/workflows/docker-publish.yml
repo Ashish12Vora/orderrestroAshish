@@ -65,11 +65,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       owner: ${{ steps.version.outputs.owner }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # Shallow clones carry no tags, so `git describe` would silently
-          # return nothing. fetch-depth: 0 pulls history + tags.
-          fetch-depth: 0
+      # No checkout: the version comes only from the dispatch input or the pushed tag name, never from git
+      # history, so this job needs neither the source tree nor a full-history clone.
       - name: Resolve version
         id: version
         env:
