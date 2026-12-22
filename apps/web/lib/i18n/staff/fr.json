@@ -3529,6 +3529,8 @@
   "{name} (options: {options}, items: {items})": "{name} (options : {options}, articles : {items})",
   "{name} ({unit}) — Current Stock: {Number}": "{name} ({unit}) : stock actuel : {Number}",
   "{name} active": "{name} actif",
+  "{name} enabled": "{name} activé",
+  "{name} disabled": "{name} désactivé",
   "{name} added": "{name} ajouté",
   "{name} deleted": "{name} supprimé",
   "{name} is now in use": "{name} est maintenant utilisé",

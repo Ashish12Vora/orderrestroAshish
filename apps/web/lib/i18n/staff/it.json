@@ -3529,6 +3529,8 @@
   "{name} (options: {options}, items: {items})": "{name} (opzioni: {options}, articoli: {items})",
   "{name} ({unit}) — Current Stock: {Number}": "{name} ({unit}) — giacenza attuale: {Number}",
   "{name} active": "{name} attivo",
+  "{name} enabled": "{name} abilitato",
+  "{name} disabled": "{name} disabilitato",
   "{name} added": "{name} aggiunto",
   "{name} deleted": "{name} eliminato",
   "{name} is now in use": "{name} è ora in uso",
