@@ -72,7 +72,7 @@ export class AiService {
       return {
         role: 'assistant',
         code: 'NO_AI_KEY',
-        text: '⚠️ **No AI Key Detected**: Please ensure `GEMINI_API_KEY` is present in your root `.env` and restart the backend container (`docker compose up -d backend`).',
+        text: '⚠️ **No AI Key Detected**: Add `GEMINI_API_KEY` or `OPENAI_API_KEY` to the server environment and restart the backend (`docker compose up -d backend`).',
       };
     }
 
