@@ -1,6 +1,6 @@
 # Allergy and food-safety information: what OrderRestro does today
 
-Audit of 2026-12-01. This page says what exists, what was fixed, and what is **not** built. It is not legal or
+Updated 2026-12-01 with the optional allergen declaration workflow. This page says what exists, what was fixed, and what is **not** built. It is not legal or
 food-safety advice. OrderRestro does not make a restaurant HACCP-certified, allergen-safe or legally compliant, and
 nothing in it should be presented to guests as a guarantee. Requirements differ by country, region and business
 type; check them with your local food-safety authority.
@@ -13,9 +13,10 @@ type; check them with your local food-safety authority.
 | Item note (`kitchenNote`) | POS / order entry, guest QR ordering, website orders | KDS ticket and incoming-order card (highlighted), both kitchen tickets |
 | Customer profile "allergies" (free text) | Customer edit dialog | **Staff-only on the customer page.** Not copied onto orders, tickets or the KDS. |
 | Menu item `allergens` (list) | CSV import and the API only. The "add item" form always sends an empty list. | Not shown on the KDS or tickets. |
+| Versioned ingredient, menu-item and modifier declarations | **Allergen information** workspace (off by default, separate view/edit/review permissions) | Staff evidence/history plus restricted QR, kiosk, Integration API and mobile summaries; no automatic change to tickets or KDS |
 | `isGlutenFree`, `isHalal`, `isVegetarian`, `isVegan` flags | Menu item form | Guest menu badges only |
 
-## Confirmed problems fixed in this change
+## Previously fixed order-note handoff problems
 
 1. **Merging two orders deleted the source order's note.** The source's items and tickets move to the target, but its
    note was overwritten with "Merged into order N" and never copied. The kitchen reads the target's note, so an
@@ -31,11 +32,11 @@ printed-ticket check) and unit specs for `order-notes.ts` and `kot.html.ts`. The
 
 ## Confirmed gaps that are not fixed here (separate work)
 
-- **Unknown, "none" and "contains" are not distinguishable.** `allergens` defaults to an empty list and
-  `isGlutenFree` to `false`. An item nobody filled in looks identical to one that was checked and has no allergens.
-  The guest menu must never present an empty list as "allergen-free". Fixing it needs a schema change (a per-item
-  state of unknown / recorded / confirmed none) and a migration, tracked in #209. Ingredients, recipe lines, modifiers,
-  substitutions and combo components carry no allergen data at all, so nothing can be derived through them yet.
+- **Professional/local validation of the allergen workflow remains pending (#209).** The optional module now
+  distinguishes present, possible presence, declared absence and unknown; evaluates nested recipes/modifiers;
+  records supplier sources and immutable reviews; and invalidates current status after relevant changes or expiry.
+  Empty legacy arrays remain unknown. This implements the technical information workflow, not the professional
+  acceptance item. See [Allergen declarations and review history](ALLERGENS.md) for source/provenance limitations.
 - **Kiosk guests have no way to state an allergy.** The kiosk deliberately accepts no free text (unauthenticated
   surface). Guest QR ordering has an item note but no order-level one. A structured, length-limited allergy
   choice on those surfaces is a design decision for its own PR.
@@ -46,16 +47,16 @@ printed-ticket check) and unit specs for `order-notes.ts` and `kot.html.ts`. The
 - **No station-level cross-contact handoff, cleaning schedules, temperature logs, batch labels, corrective actions or
   incident records** (#205 to #210). None of these exist, so none are claimed.
 
-## Why the optional modules are not in this change
+## Remaining optional modules
 
-The brief asks for optional, plain-language modules that can be switched on in Settings (fridge temperatures, cleaning
+Beyond the allergen declaration module described above, the brief asks for optional, plain-language modules that can be switched on in Settings (fridge temperatures, cleaning
 checklists, labels, corrective actions). Each needs new tables, a Settings toggle, role permissions, audit entries,
 screens at phone and desktop sizes, and a verified path for turning it off again without losing records. That cannot be
 verified honestly in this change without risking the normal ordering and billing screens. Recommended order for
 separate pull requests, each behind an off-by-default setting that adds nothing to POS or KDS when off:
 
-1. Allergen state per item (unknown / recorded / confirmed none) with guest-menu wording that says "ask staff" when
-   unknown (#209).
+1. Validate the delivered allergen declaration workflow and local requirements with professionals (#209); keep
+   unknown/expired information explicit and never infer safety from missing data.
 2. Optional diner-level allergy flag on order entry that prints a prominent line on every ticket (#203).
 3. Record fridge/freezer temperature, with a "what did you do about it" note (own permission, append-only history).
 4. Cleaning checklists and sign-off (#207).

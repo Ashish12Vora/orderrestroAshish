@@ -1,5 +1,7 @@
 "use client";
 
+import { combineAllergenSummaries } from "@nodedr-restaurant/types";
+import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { UploadImage } from "@/components/ui/upload-image";
 import { PauseBadge } from "@/components/menu/pause-badge";
 import { Plus, Search, ShoppingBag, X } from "lucide-react";
@@ -60,10 +62,11 @@ export function MenuScreen({
 
   const add = (item: KioskMenuItem) => {
     if (item.modifierGroups.length > 0) setPicking(item);
-    else onAdd({ menuItemId: item.id, name: item.name, modifierIds: [], modifierLabel: "", unitPrice: unit(item) });
+    else onAdd({ allergenInformation: item.allergenInformation, menuItemId: item.id, name: item.name, modifierIds: [], modifierLabel: "", unitPrice: unit(item) });
   };
   const addWithChoice = (item: KioskMenuItem, c: ModifierChoice) => {
     onAdd({
+      allergenInformation: combineAllergenSummaries([item.allergenInformation, ...item.modifierGroups.flatMap(g => g.modifierGroup.modifiers).filter(m => c.modifierIds.includes(m.id)).map(m => m.allergenInformation)]),
       menuItemId: item.id,
       name: item.name,
       modifierIds: c.modifierIds,
@@ -73,6 +76,7 @@ export function MenuScreen({
     setPicking(null);
   };
 
+  const currentPicking = menu.categories.flatMap(c => c.items).find(i => i.id === picking?.id);
   const count = basketCount(basket);
   const total = basketTotal(basket);
 
@@ -162,6 +166,7 @@ export function MenuScreen({
                       <div className="flex flex-1 flex-col gap-1 p-4">
                         <h3 className="text-[1.3rem] font-bold leading-tight">{item.name}</h3>
                         <PauseBadge label={pauseLabels.get(item.id)} />
+                        <AllergenSummary information={item.allergenInformation} compact />
                         {item.description && (
                           <p className="line-clamp-2 text-[0.95rem] leading-snug text-muted-foreground">{item.description}</p>
                         )}
@@ -222,14 +227,14 @@ export function MenuScreen({
         </KButton>
       </div>
 
-      {picking && (
+      {currentPicking && (
         <ModifierSheet
-          key={picking.id}
-          item={picking}
-          pauseLabel={pauseLabels.get(picking.id)}
+          key={currentPicking.id}
+          item={currentPicking}
+          pauseLabel={pauseLabels.get(currentPicking.id)}
           priceText={fmt}
           onCancel={() => setPicking(null)}
-          onConfirm={(c) => addWithChoice(picking, c)}
+          onConfirm={(c) => addWithChoice(currentPicking, c)}
         />
       )}
     </div>

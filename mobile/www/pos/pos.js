@@ -1,3 +1,4 @@
+import { offlineAllergens, allergenMessages } from './lib/allergens.js';
 // OrderRestro standalone POS. Opens with no connection, sells from the menu
 // saved on this phone, prints, and sends the sales to the restaurant server
 // whenever it can. Plain DOM + modules: nothing here needs a build step.
@@ -46,6 +47,13 @@ let syncGate = 0; // >0 while connecting: background sync must not touch sales
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const plugins = () => (window.Capacitor && window.Capacitor.Plugins) || {};
+function allergenNotice(item, selectedIds = []) {
+  const info = offlineAllergens(item, selectedIds);
+  if (!info) return '';
+  const [title, present, possible, unknown, recorded] = allergenMessages(navigator.language);
+  const labels = { PRESENT: present, MAY_CONTAIN: possible, UNKNOWN: unknown };
+  return `<div class="allergen-note"><small><b>${esc(title)}</b><br>${info.results.map(r => `${esc(r.name)}: ${esc(labels[r.state] || unknown)}`).join(' · ')}${info.legacyWarnings.length ? `<br>${esc(recorded)}: ${info.legacyWarnings.map(esc).join(', ')}` : ''}</small></div>`;
+}
 const restaurantZone = () => storedZone(S.snap?.restaurant.timezone);
 const transactionTime = (value) => new Date(value).toLocaleString(undefined, { timeZone: restaurantZone() });
 const transactionDate = (value) => new Date(value).toLocaleDateString(undefined, { timeZone: restaurantZone() });
@@ -1212,6 +1220,7 @@ function viewSell() {
       ${shown.map((i) => `<button class="dish${qtyOf(i.id) ? ' in' : ''}" data-add="${esc(i.id)}" ${i.sellOffline && !i.soldOut ? '' : 'disabled'}>
           <b><span class="veg ${i.isVeg ? '' : 'nv'}"></span>${esc(i.name)}</b>
           <span>${money(i.price)}${i.halfPrice != null ? ` <small>/ half ${money(i.halfPrice)}</small>` : ''}</span>${qtyOf(i.id) ? `<strong class="cnt"><span class="sr">In cart: </span>&times;${qtyOf(i.id)}</strong>` : ''}
+          ${allergenNotice(i)}
           ${i.soldOut ? '<small>Sold out</small>' : i.sellOffline ? (i.stock != null && i.stock <= 5 ? `<small>${i.stock} left</small>` : needsChoice(i) ? '<small>Choose options</small>' : '') : '<small>Combo: use the full app</small>'}
           <small data-pause-label hidden></small>
         </button>`).join('') || (S.snap.local && !S.snap.items.length ? '<div class="empty"><b>Your menu is empty</b><p class="mute">Add your first dish to start selling.</p><button class="btn" data-setup="menu">Add a dish</button></div>' : '<p class="mute center mt empty">Nothing matches.</p>')}
@@ -1270,6 +1279,7 @@ function optionsSheet(item, picks = defaultPicks(item), errors = {}, qty = 1) {
   openSheet(
     `<header><h2>${esc(item.name)}</h2><button class="x" data-close aria-label="Close">&times;</button></header>
      <div class="body">
+       ${allergenNotice(item, Object.values(picks.chosen || {}).flat())}
        ${item.halfPrice != null ? `<fieldset class="opt"><legend>Portion</legend><div class="seg" role="group" aria-label="Portion">
          <button type="button" data-portion="FULL" aria-pressed="${picks.portion !== 'HALF'}">Full &middot; ${money(item.price)}</button>
          <button type="button" data-portion="HALF" aria-pressed="${picks.portion === 'HALF'}">Half &middot; ${money(item.halfPrice)}</button></div></fieldset>` : ''}
@@ -1376,6 +1386,7 @@ function openCart() {
             (l) => `<div class="row"><div class="grow"><b>${esc(l.item.name)}</b><br><small>${money(l.item.price)} each</small></div>
             <div class="qty"><button data-dec="${esc(l.key)}" aria-label="One less ${esc(l.item.name)}">&minus;</button><b>${l.qty}</b><button data-inc="${esc(l.key)}" aria-label="One more ${esc(l.item.name)}">+</button></div>
             <b style="min-width:5.5rem;text-align:right">${money(l.item.price * l.qty)}</b></div>
+            ${allergenNotice(S.snap.items.find(i => i.id === l.item.id) || l.item, (l.mods || []).map(m => m.id))}
             <div style="padding:.2rem 0 .5rem;border-bottom:1px solid var(--line)">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="chip sm" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Note'}</button>`}${l.sent ? ` <small class="mute">${l.sent} on a KOT</small>` : ''}</div>`,
           )
           .join('')}</div>

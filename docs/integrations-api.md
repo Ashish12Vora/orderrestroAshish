@@ -181,6 +181,35 @@ with code `ITEM_UNAVAILABLE`. Refresh the menu before retrying.
 }
 ```
 
+#### Optional allergen information
+
+When a branch enables allergen declarations, menu items and modifiers also contain `allergenInformation`:
+
+```json
+{
+  "enabled": true,
+  "complete": false,
+  "results": [
+    { "code": "milk", "name": "Milk", "state": "PRESENT" },
+    { "code": "peanuts", "name": "Peanuts", "state": "UNKNOWN" }
+  ],
+  "legacyWarnings": [],
+  "capturedAt": "2026-12-01T12:00:00.000Z",
+  "validUntil": "2026-12-08T12:00:00.000Z",
+  "includesAlternatives": false
+}
+```
+
+States are `PRESENT`, `MAY_CONTAIN`, `DECLARED_ABSENT` and `UNKNOWN`. Preserve positive warnings even when
+`complete` is false. Combine selected modifiers with the base item; never subtract warnings for removal options.
+An empty legacy `allergens` array, missing structured field or incomplete summary is not evidence of absence.
+This field is omitted when the feature is disabled. Existing `allergens` remains compatible.
+
+The response contains no supplier documents, source references, reviewer identities or staff evidence history.
+Treat `capturedAt` as a snapshot time, refresh the menu and tell guests to verify their requirements with staff.
+Never label a dish safe or allergen-free based on this field. Professional/local workflow validation remains pending;
+see [limitations and operator responsibilities](ALLERGENS.md).
+
 ### `POST /locations/:branchId/orders`
 
 Scope: `orders:write`. Creates a takeaway or delivery order.

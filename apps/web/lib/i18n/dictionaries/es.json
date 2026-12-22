@@ -378,5 +378,16 @@
   "signup.statusError": "No se puede conectar con el servidor ahora, así que el registro no está disponible. Revisa la conexión e inténtalo de nuevo.",
   "signup.retry": "Reintentar",
   "signup.setupToken": "Token de configuración",
-  "signup.setupTokenHint": "Aparece en la consola del servidor o en el archivo setup-token del servidor. Solo el operador del servidor puede verlo."
+  "signup.setupTokenHint": "Aparece en la consola del servidor o en el archivo setup-token del servidor. Solo el operador del servidor puede verlo.",
+  "Allergen declarations reviewed": "Declaraciones de alérgenos revisadas",
+  "Allergen information": "Información sobre alérgenos",
+  "Allergen information incomplete — ask staff before ordering.": "Información de alérgenos incompleta: consulta al personal antes de pedir.",
+  "Contains": "Contiene",
+  "Declarations do not rule out cross-contact. Confirm your requirements with staff.": "Las declaraciones no descartan el contacto cruzado. Confirma tus necesidades con el personal.",
+  "Declared absent": "Ausencia declarada",
+  "Includes possible suppliers or recipe alternatives.": "Incluye posibles proveedores o recetas alternativas.",
+  "May contain": "Puede contener",
+  "Recorded warnings": "Advertencias registradas",
+  "Saved information may be out of date. Confirm with staff.": "La información guardada puede estar desactualizada. Confirma con el personal.",
+  "Unknown": "Desconocido"
 }

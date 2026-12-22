@@ -54,6 +54,7 @@ const DEVICE_ID = /^[A-Za-z0-9_-]{8,100}$/;
  * Insert-only rows with unique ids (a new order, a new payment) never collide, so they never appear there.
  */
 export const WATCHED_TABLES = new Set([
+  'allergen_configs',
   'orders',
   'order_items',
   'order_item_modifiers',

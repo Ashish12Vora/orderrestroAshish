@@ -56,6 +56,15 @@ export class InventoryService {
 
   async deleteIngredient(branchId: string, id: string) {
     await this.getIngredient(branchId, id);
+    const evidence = await this.prisma.allergenSubject.findUnique({
+      where: { ingredientId: id },
+      select: { id: true },
+    });
+    if (evidence) {
+      throw new BadRequestException(
+        'Ingredient has allergen evidence on record — deactivate instead of deleting',
+      );
+    }
     const usedInRecipe = await this.prisma.recipeIngredient.count({
       where: { ingredientId: id },
     });
@@ -107,6 +116,15 @@ export class InventoryService {
 
   async deleteSupplier(branchId: string, id: string) {
     await this.getSupplier(branchId, id);
+    const evidence = await this.prisma.allergenSource.findFirst({
+      where: { supplierId: id },
+      select: { id: true },
+    });
+    if (evidence) {
+      throw new BadRequestException(
+        'Supplier has allergen evidence on record — deactivate instead of deleting',
+      );
+    }
     const usedInPo = await this.prisma.purchaseOrder.count({
       where: { supplierId: id },
     });

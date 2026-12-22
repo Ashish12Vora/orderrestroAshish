@@ -30,7 +30,9 @@ export function InventoryTabs() {
   const { t: translate } = useI18n();
   const pathname = usePathname();
   const { data: me } = useCurrentUser();
-  const tabs = hasPermission(me?.user, "inventory.manage") ? TABS : TABS.filter((t) => JOURNAL_TABS.has(t.href));
+  const baseTabs = hasPermission(me?.user, "inventory.manage") ? TABS : TABS.filter((t) => JOURNAL_TABS.has(t.href));
+
+  const tabs = hasPermission(me?.user, "allergens.view") ? [...baseTabs, { label: "Allergen information", href: "/allergens" }] : baseTabs;
 
   return (
     <nav aria-label={translate("Inventory sections")} className="flex gap-1 overflow-x-auto border-b border-border">

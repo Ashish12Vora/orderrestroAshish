@@ -1,5 +1,7 @@
 "use client";
 
+import { combineAllergenSummaries, type AllergenSummary as AllergenInfo } from "@nodedr-restaurant/types";
+import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { BellRing, CheckCircle2, Leaf, Minus, Plus, Receipt, UtensilsCrossed } from "lucide-react";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { PauseBadge } from "@/components/menu/pause-badge";
@@ -23,6 +25,7 @@ import { toInclusivePrice } from "@/lib/pricing-preview";
 import { uuid } from "@/lib/uuid";
 
 interface PublicMenuItem {
+  allergenInformation?: AllergenInfo;
   id: string;
   name: string;
   description: string | null;
@@ -37,7 +40,7 @@ interface PublicMenuItem {
       minSelect: number;
       maxSelect: number;
       isRequired: boolean;
-      modifiers: { id: string; name: string; priceAdjustment: string; isDefault: boolean }[];
+      modifiers: { allergenInformation?: AllergenInfo; id: string; name: string; priceAdjustment: string; isDefault: boolean }[];
     };
   }[];
 }
@@ -473,6 +476,7 @@ export default function PublicMenuPage({
                           <div>
                             <p className="text-sm font-medium text-foreground">{item.name}</p>
                             <PauseBadge label={pauseLabels.get(item.id)} />
+                            <AllergenSummary information={item.allergenInformation} compact />
                             {item.description && (
                               <p className="mt-0.5 text-xs text-muted-foreground">
                                 {item.description}
@@ -623,7 +627,7 @@ export default function PublicMenuPage({
       )}
 
       <ModifierPickerDialog
-        item={pickerItem}
+        item={data?.categories.flatMap(c => c.items).find(i => i.id === pickerItem?.id) ?? null}
         pauseLabel={pickerItem ? pauseLabels.get(pickerItem.id) : undefined}
         formatPrice={formatPrice}
         open={!!pickerItem}
@@ -657,6 +661,10 @@ export default function PublicMenuPage({
             </fieldset>
           )}
           {!data?.payments?.online && <p className="mx-auto mb-2 max-w-lg text-center text-xs text-muted-foreground">{t("order.willPayCounter")}</p>}
+          <div className="mx-auto mb-3 max-w-lg"><AllergenSummary compact information={combineAllergenSummaries(cart.flatMap(line => {
+            const item = data?.categories.flatMap(c => c.items).find(i => i.id === line.menuItemId);
+            return [item?.allergenInformation, ...line.modifierIds.map(id => item?.modifierGroups.flatMap(g => g.modifierGroup.modifiers).find(m => m.id === id)?.allergenInformation)];
+          }))} /></div>
           {blockedByPause && <p role="status" className="mx-auto mb-2 max-w-lg text-center text-sm text-warning">{t("menu.removePaused")}</p>}
           <div className="mx-auto flex max-w-lg items-center gap-3">
             <Button

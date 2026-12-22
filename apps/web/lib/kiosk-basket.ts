@@ -1,3 +1,5 @@
+import { combineAllergenSummaries, type AllergenSummary } from "@nodedr-restaurant/types";
+
 // Pure basket logic for the self-service kiosk. No React, no imports, so it is
 // unit-testable with `node --test`. Money here is PREVIEW ONLY: the server
 // recomputes every price, modifier and tax figure and is authoritative (see
@@ -21,6 +23,7 @@ export function toInclusiveUnitPrice(
 }
 
 export interface BasketLine {
+  allergenInformation?: AllergenSummary;
   /** item id + sorted modifier ids: same item, same options => same line */
   key: string;
   menuItemId: string;
@@ -85,4 +88,15 @@ export function toOrderItems(basket: BasketLine[]) {
     quantity: l.quantity,
     modifierIds: l.modifierIds,
   }));
+}
+
+/** Re-project evidence only. Preserve the basket's prices and checkout retry identity. */
+export function withCurrentBasketAllergens<T extends { id: string; allergenInformation?: AllergenSummary; modifierGroups: { modifierGroup: { modifiers: { id: string; allergenInformation?: AllergenSummary }[] } }[] }>(basket: BasketLine[], items: T[]): BasketLine[] {
+  return basket.map(line => {
+    const item = items.find(i => i.id === line.menuItemId);
+    const modifiers = item?.modifierGroups.flatMap(g => g.modifierGroup.modifiers) ?? [];
+    return { ...line, allergenInformation: item
+      ? combineAllergenSummaries([item.allergenInformation, ...line.modifierIds.map(id => modifiers.find(m => m.id === id)?.allergenInformation)])
+      : combineAllergenSummaries([line.allergenInformation, undefined]) };
+  });
 }

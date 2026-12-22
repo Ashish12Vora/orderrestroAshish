@@ -378,5 +378,16 @@
   "signup.statusError": "Can't reach the server right now, so sign-up is unavailable. Check the connection and try again.",
   "signup.retry": "Try again",
   "signup.setupToken": "Setup token",
-  "signup.setupTokenHint": "Shown in the server console, or saved in the setup-token file on the server. Only the server operator can see it."
+  "signup.setupTokenHint": "Shown in the server console, or saved in the setup-token file on the server. Only the server operator can see it.",
+  "Allergen declarations reviewed": "Allergen declarations reviewed",
+  "Allergen information": "Allergen information",
+  "Allergen information incomplete — ask staff before ordering.": "Allergen information incomplete — ask staff before ordering.",
+  "Contains": "Contains",
+  "Declarations do not rule out cross-contact. Confirm your requirements with staff.": "Declarations do not rule out cross-contact. Confirm your requirements with staff.",
+  "Declared absent": "Declared absent",
+  "Includes possible suppliers or recipe alternatives.": "Includes possible suppliers or recipe alternatives.",
+  "May contain": "May contain",
+  "Recorded warnings": "Recorded warnings",
+  "Saved information may be out of date. Confirm with staff.": "Saved information may be out of date. Confirm with staff.",
+  "Unknown": "Unknown"
 }

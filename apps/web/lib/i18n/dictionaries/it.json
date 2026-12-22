@@ -378,5 +378,16 @@
   "signup.statusError": "Impossibile raggiungere il server in questo momento, quindi la registrazione non è disponibile. Controlla la connessione e riprova.",
   "signup.retry": "Riprova",
   "signup.setupToken": "Token di configurazione",
-  "signup.setupTokenHint": "Mostrato nella console del server o salvato nel file setup-token sul server. Solo l'operatore del server può vederlo."
+  "signup.setupTokenHint": "Mostrato nella console del server o salvato nel file setup-token sul server. Solo l'operatore del server può vederlo.",
+  "Allergen declarations reviewed": "Dichiarazioni sugli allergeni verificate",
+  "Allergen information": "Informazioni sugli allergeni",
+  "Allergen information incomplete — ask staff before ordering.": "Informazioni sugli allergeni incomplete: chiedi al personale prima di ordinare.",
+  "Contains": "Contiene",
+  "Declarations do not rule out cross-contact. Confirm your requirements with staff.": "Le dichiarazioni non escludono il contatto crociato. Conferma le tue esigenze con il personale.",
+  "Declared absent": "Assenza dichiarata",
+  "Includes possible suppliers or recipe alternatives.": "Include possibili fornitori o ricette alternative.",
+  "May contain": "Può contenere",
+  "Recorded warnings": "Avvertenze registrate",
+  "Saved information may be out of date. Confirm with staff.": "Le informazioni salvate potrebbero non essere aggiornate. Conferma con il personale.",
+  "Unknown": "Sconosciuto"
 }

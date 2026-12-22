@@ -2,6 +2,7 @@
 
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { EyeOff, Layers, Leaf, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { AddCategoryDialog } from "@/components/menu/add-category-dialog";
@@ -128,6 +129,7 @@ function BranchMenu({ branchId }: { branchId: string | null }) {
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6 pb-12">
+      {hasPermission(me?.user, "allergens.view") && <Link href="/allergens" className="self-start text-sm font-medium text-primary underline underline-offset-4">{t("Allergen information")}</Link>}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{t("Menu")}</h1>

@@ -20,6 +20,9 @@ export const PERMISSIONS = [
   { key: "tables.manage", label: "Manage Tables", category: "Tables" },
   { key: "menu.view", label: "View Menu (read-only)", category: "Menu" },
   { key: "menu.manage", label: "Manage Menu", category: "Menu" },
+  { key: "allergens.view", label: "View Allergen Evidence", category: "Menu" },
+  { key: "allergens.manage", label: "Manage Allergen Declarations", category: "Menu" },
+  { key: "allergens.review", label: "Review Allergen Declarations", category: "Menu" },
   { key: "inventory.manage", label: "Manage Inventory", category: "Inventory" },
   { key: "reports.access", label: "Access Reports", category: "Reports" },
   { key: "users.manage", label: "Manage Users", category: "Admin" },
@@ -61,6 +64,8 @@ export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
 // that predate the *.view keys (and custom roles) keep working unchanged.
 export const PERMISSION_IMPLIES: Partial<Record<PermissionKey, PermissionKey[]>> = {
   "menu.manage": ["menu.view"],
+  "allergens.manage": ["allergens.view"],
+  "allergens.review": ["allergens.view"],
   // Accounting managers keep recording expenses directly, as before, and also run the petty cash box.
   "accounting.manage": ["expenses.submit", "expenses.approve", "pettycash.manage"],
   "tables.manage": ["tables.view"],

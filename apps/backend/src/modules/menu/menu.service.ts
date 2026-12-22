@@ -310,14 +310,17 @@ export class MenuService {
   async deleteItem(branchId: string, id: string) {
     await this.getItem(branchId, id);
 
-    // 1. Check if this menu item is linked in past order history
-    const orderedCount = await this.prisma.orderItem.count({
-      where: { menuItemId: id },
-    });
+    // Order and allergen histories retain the original product identity.
+    const [orderedCount, evidence] = await Promise.all([
+      this.prisma.orderItem.count({ where: { menuItemId: id } }),
+      this.prisma.allergenSubject.findUnique({
+        where: { menuItemId: id },
+        select: { id: true },
+      }),
+    ]);
 
-    if (orderedCount > 0) {
-      // Historical orders reference this item! We must NOT hard-delete it because
-      // that would break sales history and receipts. Soft-delete by marking inactive instead.
+    if (orderedCount > 0 || evidence) {
+      // Hide retained products without deleting receipts or declaration history.
       await this.prisma.menuItem.update({
         where: { id },
         data: { isActive: false },
@@ -395,7 +398,7 @@ export class MenuService {
   /**
    * Edit a group IN PLACE. Options sent with an id are updated (so past orders keep pointing at them), options without one
    * are added, and options left out are removed: deleted if nothing ever used them, otherwise hidden (isActive false),
-   * because order history references them. The old version deleted and re-created every option, which failed as soon as
+   * because order or allergen history references them. The old version deleted and re-created every option, which failed as soon as
    * any option had ever been ordered and dropped each option's stock links.
    */
   async updateModifierGroup(
@@ -416,6 +419,7 @@ export class MenuService {
       if (modifiers) {
         const current = await tx.modifier.findMany({
           where: { groupId: id, isActive: true },
+          include: { allergenSubject: { select: { id: true } } },
         });
         const known = new Set(current.map((m) => m.id));
         for (const m of modifiers) {
@@ -441,7 +445,7 @@ export class MenuService {
           const used = await tx.orderItemModifier.count({
             where: { modifierId: gone.id },
           });
-          if (used > 0)
+          if (used > 0 || gone.allergenSubject)
             await tx.modifier.update({
               where: { id: gone.id },
               data: { isActive: false, isDefault: false },
@@ -459,6 +463,15 @@ export class MenuService {
 
   async deleteModifierGroup(branchId: string, id: string) {
     await this.assertModifierGroupInBranch(branchId, id);
+    const evidence = await this.prisma.allergenSubject.findFirst({
+      where: { modifier: { groupId: id } },
+      select: { id: true },
+    });
+    if (evidence) {
+      throw new ConflictException(
+        'This option group has allergen evidence on record. Remove it from the menu items instead of deleting it.',
+      );
+    }
     const used = await this.prisma.orderItemModifier.count({
       where: { modifier: { groupId: id } },
     });

@@ -41,6 +41,8 @@ Review **Regional settings** during signup. A browser configured for Brazilian P
 
 You land on the **Dashboard**: today's revenue, orders, occupied tables, kitchen queue, a 14-day revenue chart and food-waste cost. Light and dark mode are both supported, and it works on a phone.
 
+On desktop, navigation starts as a compact icon rail. Hover over it or use the keyboard to preview the full menu. Use **Expand navigation** in the top bar to keep it open, or **Collapse navigation** to return to the compact rail. This choice is remembered in the same browser across page changes and reloads. Below the desktop breakpoint, **Open navigation** opens a temporary drawer without changing that preference.
+
 ![Dashboard](docs/screenshots/tutorial/dashboard.png)
 
 <table>
@@ -189,6 +191,19 @@ Staff **clock in and out** from **Attendance** and can request leave. Managers s
 2. Pick the period and press **Run payroll**. The draft is calculated from **clocked hours**, less approved unpaid leave.
 3. Tips collected in the period are **split by hours worked**.
 4. Review the lines, then **finalize**. Finalized runs feed the profit & loss report.
+
+### Allergen information
+
+Open **Kitchen & menu → Allergen information**, or use the link from Menu/Inventory. An authorized manager can
+opt in per branch, define the tracked allergen list and record source declarations for ingredients, dishes and options.
+Review the nested composition, then explicitly confirm the product/source coverage. Saving a declaration and
+recording a review are separate actions. Changes to sources, composition or the tracked list require a fresh review;
+known warnings remain visible while information is incomplete.
+
+QR and kiosk customers see a restricted summary, including selected options. Mobile snapshots are clearly treated
+as potentially stale. Empty lists never mean a dish is safe, and declarations do not rule out cross-contact. This
+workflow still needs professional/local validation before operational reliance. See the [allergen guide](docs/ALLERGENS.md)
+for permissions, examples, deadlines, supplier limitations and retained history.
 
 ## 8. Inventory
 

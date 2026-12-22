@@ -174,6 +174,7 @@ function build(opts: { zones?: boolean; pausedUntil?: Date } = {}) {
     {} as never,
     {} as never,
     {} as never,
+    { publicSummaries: jest.fn().mockResolvedValue({}) } as never,
   );
   return { service, prisma, orders, customers, tx, notifyByPermission };
 }

@@ -144,3 +144,6 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .paycard .tot.due{color:#b45309}.paycard .tot.ok{color:var(--ok)}
 @media(prefers-color-scheme:dark){.paycard .tot.due{color:#fcd34d}}
 .paycard .tot.big:first-child{border-top:0;margin-top:0;padding-top:.25rem}
+
+/* Saved allergen evidence is always presented as potentially stale. */
+.allergen-note{margin:.45rem 0;padding:.5rem;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;background:var(--chip);color:var(--ink);text-align:left;overflow-wrap:anywhere}

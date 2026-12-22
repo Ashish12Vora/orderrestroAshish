@@ -171,7 +171,14 @@ export function AppShell({
           >
             <Menu className="h-5 w-5" />
           </button>
-          <div className="hidden min-w-0 items-center gap-2 lg:flex">
+          <div
+            // The 16rem preview extends 11.5rem beyond the compact sidebar.
+            // Keep the pin control clear of it, and keep the preview open while
+            // the pointer moves from the sidebar to the control and rests there.
+            className={cn("hidden min-w-0 items-center gap-2 lg:flex", collapsed && expanded && "pl-[11.5rem]")}
+            onPointerEnter={(e) => { if (e.pointerType === "mouse" && collapsed && expanded) scheduleHover(true); }}
+            onPointerLeave={(e) => { if (e.pointerType === "mouse") scheduleHover(false); }}
+          >
             <button
               type="button"
               onClick={toggle}

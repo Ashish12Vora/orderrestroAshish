@@ -1,3 +1,5 @@
+import { AllergensService } from '../modules/allergens/allergens.service';
+import { projectMenuAllergens } from '../modules/allergens/allergen-projection';
 import {
   ForbiddenException,
   Injectable,
@@ -57,6 +59,7 @@ export class IntegrationsService {
     private readonly delivery: DeliveryService,
     private readonly reservations: ReservationsService,
     private readonly referrals: ReferralsService,
+    private readonly allergens: AllergensService,
   ) {}
 
   private async assertBranch(ctx: IntegrationKeyContext, branchId: string) {
@@ -146,6 +149,7 @@ export class IntegrationsService {
         timezone: true,
       },
     });
+    const summaries = await this.allergens.publicSummaries(branchId);
     const adjust = onlinePriceAdjustOf(settings);
     return {
       timezone: settings.timezone,
@@ -153,15 +157,17 @@ export class IntegrationsService {
       locationName: branch.name,
       categories: categories.map((category) => ({
         ...category,
-        items: category.items.map(({ modifierGroups, ...item }) => ({
-          ...item,
-          // The price a website customer pays: the Settings price change is already applied.
-          price:
-            adjust && item.price != null
-              ? adjustOnlinePrice(Number(item.price), adjust)
-              : item.price,
-          modifierGroups: modifierGroups.map((g) => g.modifierGroup),
-        })),
+        items: projectMenuAllergens(category.items, summaries).map(
+          ({ modifierGroups, ...item }) => ({
+            ...item,
+            // The price a website customer pays: the Settings price change is already applied.
+            price:
+              adjust && item.price != null
+                ? adjustOnlinePrice(Number(item.price), adjust)
+                : item.price,
+            modifierGroups: modifierGroups.map((g) => g.modifierGroup),
+          }),
+        ),
       })),
     };
   }

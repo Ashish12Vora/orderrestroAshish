@@ -1,5 +1,7 @@
 "use client";
 
+import { combineAllergenSummaries } from "@nodedr-restaurant/types";
+import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { Check } from "lucide-react";
 import { PauseBadge } from "@/components/menu/pause-badge";
 import { useEffect, useRef, useState } from "react";
@@ -114,6 +116,7 @@ export function ModifierSheet({
           <p className="text-[1.1rem] text-muted-foreground">{t("kiosk.modifiers.choose")}</p>
         </div>
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
+          <AllergenSummary information={combineAllergenSummaries([item.allergenInformation, ...Object.values(selected).flat().map(id => groups.flatMap(g => g.modifiers).find(m => m.id === id)?.allergenInformation)])} />
           {groups.map((g) => {
             const required = g.isRequired || g.minSelect > 0;
             return (

@@ -1,3 +1,4 @@
+import { AllergensModule } from '../allergens/allergens.module';
 import { Module } from '@nestjs/common';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { PaymentGatewaysModule } from '../../payment-gateways/payment-gateways.module';
@@ -16,6 +17,7 @@ import { PublicMenuService } from './public-menu.service';
 
 @Module({
   imports: [
+    AllergensModule,
     OrdersModule,
     NotificationsModule,
     PaymentGatewaysModule,

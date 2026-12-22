@@ -1,3 +1,4 @@
+import { AllergensModule } from '../modules/allergens/allergens.module';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { BranchAccessService } from '../common/services/branch-access.service';
@@ -15,6 +16,7 @@ import { StaffApiKeysService } from './staff-api-keys.service';
 
 @Module({
   imports: [
+    AllergensModule,
     ReferralsModule,
     OrdersModule,
     ReservationsModule,

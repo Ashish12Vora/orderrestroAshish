@@ -8,7 +8,7 @@ import { LOCALE_TAGS } from "@/lib/i18n/locales";
 import { formatCurrency } from "@/lib/format";
 import { KioskApiError, kioskApi, type KioskMenu } from "@/lib/kiosk-api";
 import { withReportedMenuPauses } from "@/lib/menu-pauses";
-import { toOrderItems } from "@/lib/kiosk-basket";
+import { toOrderItems, withCurrentBasketAllergens } from "@/lib/kiosk-basket";
 import { initialKioskState, isBasketLocked, kioskReducer } from "@/lib/kiosk-flow";
 import { uuid } from "@/lib/uuid";
 import { KButton } from "./kiosk-ui";
@@ -47,6 +47,7 @@ export function KioskApp({ token }: { token: string }) {
 
   const menu = menuQuery.data;
   const menuItems = useMemo(() => menu?.categories.flatMap((category) => category.items), [menu]);
+  const displayedBasket = useMemo(() => withCurrentBasketAllergens(state.basket, menuItems ?? []), [state.basket, menuItems]);
   const pauseLabels = useMenuPauseLabels(menuItems, menu?.timezone);
   // A lost response can belong to an already accepted order. Keep the exact retry available.
   const blockedByPause = !isBasketLocked(state) && state.basket.some((line) => pauseLabels.has(line.menuItemId));
@@ -207,7 +208,7 @@ export function KioskApp({ token }: { token: string }) {
       <MenuScreen
         menu={menu}
         pauseLabels={pauseLabels}
-        basket={state.basket}
+        basket={displayedBasket}
         unavailableNames={state.unavailableNames}
         fmt={fmt}
         header={header}
@@ -222,7 +223,7 @@ export function KioskApp({ token }: { token: string }) {
         menu={menu}
         pauseLabels={pauseLabels}
         blockedByPause={blockedByPause}
-        basket={state.basket}
+        basket={displayedBasket}
         submit={state.submit}
         locked={isBasketLocked(state)}
         online={online}

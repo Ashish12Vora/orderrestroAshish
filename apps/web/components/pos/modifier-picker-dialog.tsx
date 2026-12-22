@@ -1,5 +1,7 @@
 "use client";
 
+import { combineAllergenSummaries, type AllergenSummary as AllergenInfo } from "@nodedr-restaurant/types";
+import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { useStaffFormat } from "@/hooks/use-staff-format";
 import { useI18n } from "@/lib/i18n/context";
 import { useState } from "react";
@@ -20,6 +22,7 @@ import type { Portion, PortionKind } from "@/components/pos/cart-line";
 // Structural subset of an item, so both the staff POS menu and the public
 // QR menu can use this picker.
 export interface PickerItem {
+  allergenInformation?: AllergenInfo;
   id: string;
   name: string;
   // Items with a halfPrice get a Half / Full (/ Custom) section; price is the full portion.
@@ -32,7 +35,7 @@ export interface PickerItem {
       minSelect: number;
       maxSelect: number;
       isRequired?: boolean;
-      modifiers: { id: string; name: string; priceAdjustment: string; isDefault: boolean }[];
+      modifiers: { allergenInformation?: AllergenInfo; id: string; name: string; priceAdjustment: string; isDefault: boolean }[];
     };
   }[];
 }
@@ -130,6 +133,7 @@ function ModifierPickerBody({
       </DialogHeader>
 
       <div className="flex flex-col gap-5 py-2">
+        <AllergenSummary information={combineAllergenSummaries([item.allergenInformation, ...Object.values(selected).flatMap(ids => [...ids]).map(id => groups.flatMap(g => g.modifiers).find(m => m.id === id)?.allergenInformation)])} />
         {hasPortions && (
           <div className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-foreground">{t("Portion")}</h3>

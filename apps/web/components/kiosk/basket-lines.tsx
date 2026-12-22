@@ -1,5 +1,6 @@
 "use client";
 
+import { AllergenSummary } from "@/components/allergens/allergen-summary";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { PauseBadge } from "@/components/menu/pause-badge";
 import { useI18n } from "@/lib/i18n/context";
@@ -27,6 +28,7 @@ export function BasketLines({
         <li key={l.key} className="flex items-center gap-3 py-3">
           <div className="min-w-0 flex-1">
             <p className="text-[1.15rem] font-semibold leading-snug">{l.name}</p>
+            <AllergenSummary information={l.allergenInformation} compact />
             <PauseBadge label={pauseLabels.get(l.menuItemId)} />
             {l.modifierLabel && (
               <p className="text-[0.95rem] leading-snug text-muted-foreground">{l.modifierLabel}</p>

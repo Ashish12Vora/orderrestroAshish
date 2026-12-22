@@ -307,5 +307,16 @@
   "signup.statusError": "Impossible de joindre le serveur pour le moment, l'inscription est donc indisponible. Vérifiez la connexion et réessayez.",
   "signup.retry": "Réessayer",
   "signup.setupToken": "Jeton de configuration",
-  "signup.setupTokenHint": "Affiché dans la console du serveur ou enregistré dans le fichier setup-token du serveur. Seul l'opérateur du serveur peut le voir."
+  "signup.setupTokenHint": "Affiché dans la console du serveur ou enregistré dans le fichier setup-token du serveur. Seul l'opérateur du serveur peut le voir.",
+  "Allergen declarations reviewed": "Déclarations d'allergènes vérifiées",
+  "Allergen information": "Informations sur les allergènes",
+  "Allergen information incomplete — ask staff before ordering.": "Informations sur les allergènes incomplètes : consultez le personnel avant de commander.",
+  "Contains": "Contient",
+  "Declarations do not rule out cross-contact. Confirm your requirements with staff.": "Les déclarations n'excluent pas les contacts croisés. Confirmez vos besoins auprès du personnel.",
+  "Declared absent": "Absence déclarée",
+  "Includes possible suppliers or recipe alternatives.": "Inclut les fournisseurs possibles ou les recettes alternatives.",
+  "May contain": "Peut contenir",
+  "Recorded warnings": "Avertissements enregistrés",
+  "Saved information may be out of date. Confirm with staff.": "Les informations enregistrées peuvent être périmées. Vérifiez auprès du personnel.",
+  "Unknown": "Inconnu"
 }

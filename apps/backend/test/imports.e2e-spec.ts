@@ -267,6 +267,22 @@ run('Bulk CSV import (e2e)', () => {
       expect(t.allergens).toEqual(['dairy', 'nuts']);
     });
 
+    it('preserves different allergen values when two rows update the same columns', async () => {
+      const header = 'name,category,price,sku,allergens';
+      const csv = (a: string, b: string) =>
+        `${header}\nT${tag} Allergen A,${cat},10,ALG-A-${tag},${a}\nT${tag} Allergen B,${cat},10,ALG-B-${tag},${b}\n`;
+      await send(owner, 'menu', 'commit', csv('soy', 'soy')).expect(201);
+      await send(owner, 'menu', 'commit', csv('milk', 'peanuts')).expect(201);
+      const rows = await prisma.menuItem.findMany({
+        where: {
+          branchId: BRANCH,
+          sku: { in: [`ALG-A-${tag}`, `ALG-B-${tag}`] },
+        },
+        orderBy: { sku: 'asc' },
+      });
+      expect(rows.map((row) => row.allergens)).toEqual([['milk'], ['peanuts']]);
+    });
+
     it('can leave existing items alone when asked', async () => {
       const edited = menuCsv([
         `T${tag} Paneer Tikka,${cat},999,,,TS-${tag}-1,,,,,,,,`,

@@ -14,6 +14,8 @@ import { GatewayPaymentsService } from '../../payment-gateways/gateway-payments.
 import { PaymentGatewaysService } from '../../payment-gateways/payment-gateways.service';
 import { OrdersService } from '../orders/orders.service';
 import { RatingsService } from '../ratings/ratings.service';
+import { AllergensService } from '../allergens/allergens.service';
+import { projectMenuAllergens } from '../allergens/allergen-projection';
 import {
   SessionError,
   TableSessionsService,
@@ -30,6 +32,7 @@ export class PublicMenuService {
     private readonly gatewayPayments: GatewayPaymentsService,
     private readonly sessions: TableSessionsService,
     private readonly ratings: RatingsService,
+    private readonly allergens: AllergensService,
   ) {}
 
   private async resolveTable(qrToken: string) {
@@ -65,8 +68,8 @@ export class PublicMenuService {
   }
 
   /** Customer-visible menu tree, shared by the table-QR page and the kiosk. */
-  menuCategoriesForBranch(branchId: string) {
-    return this.prisma.menuCategory.findMany({
+  async menuCategoriesForBranch(branchId: string) {
+    const categories = await this.prisma.menuCategory.findMany({
       where: { branchId, isActive: true, showOnWebsite: true },
       orderBy: { sortOrder: 'asc' },
       include: {
@@ -113,6 +116,11 @@ export class PublicMenuService {
         },
       },
     });
+    const summaries = await this.allergens.publicSummaries(branchId);
+    return categories.map((category) => ({
+      ...category,
+      items: projectMenuAllergens(category.items, summaries),
+    }));
   }
 
   /**
