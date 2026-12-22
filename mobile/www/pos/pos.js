@@ -1572,8 +1572,8 @@ function openCart() {
             <div class="lnote">${S.noteOpen === l.key ? `<input data-note="${esc(l.key)}" maxlength="80" value="${esc(l.note || '')}" placeholder="e.g. no onion, less spicy" aria-label="Note for ${esc(l.item.name)}">` : `<button class="notebtn" data-opennote="${esc(l.key)}">${l.note ? `Note: ${esc(l.note)}` : '+ Add note'}</button>`}</div>`,
           )
           .join('')}</div>
-        <label for="dp">Discount %</label><input id="dp" type="number" inputmode="decimal" min="0" max="${esc(S.snap.restaurant.maxManualDiscountPercent)}" value="${S.discountPercent || ''}" placeholder="0">
-        <label for="df">Discount amount${currencyLabel()}</label><input id="df" type="number" inputmode="decimal" min="0" value="${S.discountFlat || ''}" placeholder="0">
+        <label for="dp">Discount %</label><input id="dp" type="number" inputmode="decimal" min="0" max="${esc(S.snap.restaurant.maxManualDiscountPercent)}" value="${esc(S.discountPercent || '')}" placeholder="0">
+        <label for="df">Discount amount${currencyLabel()}</label><input id="df" type="number" inputmode="decimal" min="0" value="${esc(S.discountFlat || '')}" placeholder="0">
         ${S.discountPercent > 0 || S.discountFlat > 0 ? `<label for="dr">Reason for the discount${S.snap.restaurant.requireDiscountReason ? '' : ' (optional)'}</label><input id="dr" maxlength="200" value="${esc(S.discountReason)}" ${S.snap.restaurant.requireDiscountReason ? 'required' : ''} autocomplete="off" enterkeyhint="done">` : ''}
         ${S.scPct > 0 && can('offlineOptions') ? `<label class="chk mt"><input type="checkbox" id="sc" ${S.serviceCharge ? 'checked' : ''}> Service charge ${esc(S.scPct)}% <small class="mute">(only if the guest agrees)</small></label>` : ''}
         <div class="mt">
