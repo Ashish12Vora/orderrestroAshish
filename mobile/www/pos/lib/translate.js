@@ -6,6 +6,23 @@ import dictionaries from './translations.js';
 const OWN_WORDS = '.dish b, .row .grow b, .tbl b, .chip[data-cat]:not([data-cat="all"]):not([data-cat="popular"]), header h1, #who, option, input, textarea';
 const ATTRIBUTES = ['placeholder', 'aria-label'];
 
+/** The dictionary of the language chosen by startTranslating, if any. */
+let active = null;
+
+/**
+ * One catalogue phrase with its {placeholders} filled. The English phrase is
+ * the key, so an unknown key or an English phone shows the English text.
+ */
+export function tr(key, params) {
+  let text = (active && active[key]) || key;
+  if (params) {
+    for (const [name, value] of Object.entries(params)) {
+      text = text.split(`{${name}}`).join(String(value));
+    }
+  }
+  return text;
+}
+
 export function translateText(words, value) {
   const trimmed = value.trim();
   if (!trimmed) return value;
@@ -18,6 +35,7 @@ export function startTranslating(languages = navigator.languages) {
   const lang = (languages || []).map((l) => l.split('-')[0].toLowerCase()).find((l) => l === 'en' || dictionaries[l]);
   if (!lang || lang === 'en') return;
   const words = dictionaries[lang];
+  active = words;
   document.documentElement.lang = lang;
   const apply = (root) => {
     if (root.nodeType === Node.TEXT_NODE) {

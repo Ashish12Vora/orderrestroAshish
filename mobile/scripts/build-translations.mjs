@@ -7,8 +7,11 @@ const here = new URL('.', import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, here), 'utf8'));
 const web = '../../apps/web/lib/i18n/';
 const en = read(`${web}dictionaries/en.json`);
-const sources = ['../www/pos/pos.js', '../www/index.html', '../www/offline.html'].map((p) => readFileSync(new URL(p, here), 'utf8')).join('\n');
+const sources = ['../www/pos/pos.js', '../www/index.html', '../www/offline.html', '../www/connect.js'].map((p) => readFileSync(new URL(p, here), 'utf8')).join('\n');
 const shown = new Set([...sources.matchAll(/>([^<>${}`]{2,80})</g), ...sources.matchAll(/(?:placeholder|aria-label)="([^"${}]{2,80})"/g)].map((m) => m[1].trim()));
+// Dynamic messages cannot be swapped in the DOM after render, so the screens
+// look them up with tr('English phrase with {placeholders}'). Collect those too.
+for (const m of sources.matchAll(/\btr\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g)) shown.add((m[1] ?? m[2]).trim());
 const core = read('core-strings.json');
 for (const words of Object.values(core)) for (const key of Object.keys(words)) shown.add(key);
 
