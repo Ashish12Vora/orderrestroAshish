@@ -118,6 +118,19 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void keepOfflineMenu() {
+        String server = ServerLinkPlugin.saved(this);
+        if (server.isEmpty() || !"app".equals(ServerLinkPlugin.mode(this))) return;
+        new Thread(() -> ServerLinkPlugin.keepOfflineMenu(getApplicationContext(), server)).start();
+    }
+
+    @Override
+    public void onPause() {
+        // Leaving the app is a good moment too: the person has signed in by now.
+        keepOfflineMenu();
+        super.onPause();
+    }
+
     /** The page in the main frame, tracked on the UI thread and read by the JavaScript interface. */
     private volatile String pageUrl = "";
 
@@ -288,6 +301,7 @@ public class MainActivity extends BridgeActivity {
                 public void onPageFinished(android.webkit.WebView view, String url) {
                     super.onPageFinished(view, url);
                     pageRetries = 0;
+                    keepOfflineMenu();
                 }
             }
         );

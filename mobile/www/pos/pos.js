@@ -10,6 +10,7 @@ import { menuMatchLocale, menuMatchText, menuMismatchReason, menuMatchSummary } 
 import { suggestCurrency, suggestRegion } from './lib/region-currency.js';
 import { escposReceipt, htmlReceipt, toBase64 } from './lib/receipt.js';
 import { completeCheckout, events, reservations, expenses, kots, kv, newId, nextKotNumber, nextLocalNumber, nextOrderNumber, orders, readEverything, refunds, replaceEverything, sales, saveKotWithOrder, savePendingSale, shifts } from './lib/store.js';
+import { startTranslating } from './lib/translate.js';
 import { itemShare } from './lib/bill.js';
 import { popularDishes, shrinkImage } from './lib/photos.js';
 import { mergeOrders } from './lib/orders.js';
@@ -1357,6 +1358,7 @@ function viewSell() {
   const { categories, items } = S.snap;
   const chipScroll = document.querySelector('#view .chips')?.scrollLeft || 0;
   $('view').innerHTML = `
+    ${backToFullApp()}
     ${setupCard()}
     ${S.orderId || S.table ? `<div class="note" role="status">${S.type === 'DINE_IN' ? `Dine in${S.table ? ` &middot; <b>${esc(S.table)}</b>` : ''}` : 'Takeaway'}${cartCount() ? ' &middot; saved automatically' : ''}</div>` : ''}
     ${items.length ? `<div class="searchrow"><input class="search" id="q" type="search" enterkeyhint="go" placeholder="Search, or type / scan a barcode" value="${esc(S.q)}" aria-label="Search the menu or enter a barcode">${plugins().BarcodeScanner ? '<button class="btn ghost" id="scan" type="button" aria-label="Scan a barcode with the camera">Scan</button>' : ''}</div>` : ''}
@@ -1367,6 +1369,10 @@ function viewSell() {
     </div>
     <div class="grid dishes">${dishGrid()}</div>`;
   bindSetup();
+  if ($('fullapp')) $('fullapp').onclick = () => {
+    localStorage.removeItem('orderrestro.borrowed');
+    plugins().ServerLink?.setMode({ mode: 'app' });
+  };
   if ($('q')) {
     // Only the grid changes while typing: rebuilding the field breaks composing keyboards (Hindi, Japanese, Chinese).
     $('q').oninput = (e) => {
@@ -3924,10 +3930,36 @@ async function viewShift() {
 }
 
 // ------------------------------------------------------------------- start ---
+/**
+ * A phone that normally runs the full app can carry on selling when the server
+ * drops: the app kept a copy of the menu while it was reachable. Never touches a
+ * phone-only account, and the sales are sent once the server answers.
+ */
+async function adoptOfflineMenu() {
+  try {
+    if (await hasLocalAccount()) return;
+    const r = await plugins().ServerLink?.offlineMenu?.();
+    if (!r?.json) return;
+    const kept = JSON.parse(r.json);
+    if (!kept.snapshot?.items || (await kv.get('snapshotAt')) >= kept.at) return;
+    await kv.setMany([['snapshot', kept.snapshot], ['snapshotAt', kept.at], ['serverBase', kept.server], ['branchId', kept.branchId]]);
+    localStorage.setItem('orderrestro.borrowed', '1');
+  } catch {
+    /* no copy: the normal sign-in screen appears */
+  }
+}
+
+/** Once the server answers again, offer the way back to the full app. */
+function backToFullApp() {
+  if (localStorage.getItem('orderrestro.borrowed') !== '1' || !S.snap || S.snap.local || !S.online || S.pending) return '';
+  return '<div class="note" role="status">The server is back and your sales are sent. <button class="btn block mt" id="fullapp" type="button">Return to the full app</button></div>';
+}
+
 async function start() {
   let did = await kv.get('deviceId');
   if (!did) { did = `phone-${newId()}`; await kv.set('deviceId', did); }
   setDeviceId(did);
+  await adoptOfflineMenu();
   await loadStaff();
   S.snap = await kv.get('snapshot');
   S.setupDismissed = !!(await kv.get('setupDismissed'));
@@ -3958,6 +3990,7 @@ setInterval(() => document.visibilityState === 'visible' && S.view === 'sell' &&
 setInterval(() => S.snap && document.visibilityState === 'visible' && $('sheet').hidden && gatedSync({ refreshMenu: false }), 60000);
 
 
+startTranslating();
 start().catch((e) => {
   $('app').innerHTML = `<div class="login"><div class="note bad">Could not start: ${esc(e.message)}</div></div>`;
 });

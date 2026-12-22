@@ -240,6 +240,84 @@ public class ServerLinkPlugin extends Plugin {
         }).start();
     }
 
+    private static final String OFFLINE_MENU = "offline-menu.json";
+
+    private static String get(String url, String cookie) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        try {
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("Cookie", cookie);
+            int code = c.getResponseCode();
+            if (code == 401) return "";
+            if (code != 200) return null;
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0 && body.size() < 8_000_000; ) body.write(buf, 0, n);
+            }
+            return body.toString("UTF-8");
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /**
+     * While the server answers, keep a copy of the menu the signed-in person may
+     * sell from, so the phone can carry on taking orders if the server drops.
+     * Signing out removes it. Call off the main thread.
+     */
+    static void keepOfflineMenu(Context ctx, String server) {
+        try {
+            java.io.File file = new java.io.File(ctx.getFilesDir(), OFFLINE_MENU);
+            if (file.exists() && System.currentTimeMillis() - file.lastModified() < 5 * 60_000) return;
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(server);
+            if (cookie == null || !sameServer(ctx, server)) {
+                if (cookie == null) file.delete();
+                return;
+            }
+            String branches = get(server + "/api/v1/branches", cookie);
+            if (branches == null) return;
+            if (branches.isEmpty()) {
+                file.delete();
+                return;
+            }
+            String branchId = new org.json.JSONArray(branches).getJSONObject(0).getString("id");
+            String snapshot = get(server + "/api/v1/mobile/standalone/snapshot?branchId=" + java.net.URLEncoder.encode(branchId, "UTF-8"), cookie);
+            if (snapshot == null || snapshot.isEmpty()) return;
+            org.json.JSONObject keep = new org.json.JSONObject()
+                .put("server", server)
+                .put("branchId", branchId)
+                .put("at", System.currentTimeMillis())
+                .put("snapshot", new org.json.JSONObject(snapshot));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write(keep.toString().getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) {
+            // No copy this time: the app behaves as before.
+        }
+    }
+
+    static void forgetOfflineMenu(Context ctx) {
+        new java.io.File(ctx.getFilesDir(), OFFLINE_MENU).delete();
+    }
+
+    @PluginMethod
+    public void offlineMenu(PluginCall call) {
+        JSObject r = new JSObject();
+        java.io.File file = new java.io.File(getContext().getFilesDir(), OFFLINE_MENU);
+        if (file.exists()) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+                r.put("json", body.toString("UTF-8"));
+            } catch (java.io.IOException ignored) {}
+        }
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void current(PluginCall call) {
         Context ctx = getContext();
@@ -330,6 +408,7 @@ public class ServerLinkPlugin extends Plugin {
     }
 
     static void forgetAll(Context ctx) {
+        forgetOfflineMenu(ctx);
         SharedPreferences p = prefs(ctx);
         String l = local(ctx);
         String e = external(ctx);
