@@ -94,6 +94,8 @@ describe('AiService executeAction partial pipeline', () => {
     expect(res.success).toBe(false);
     expect(res.message).toContain('first done');
     expect(res.message).toContain('boom');
+  });
+});
 
 describe('AiService executeAction branch scoping', () => {
   it('ignores a branchId in the parameters; the checked branch wins', async () => {
