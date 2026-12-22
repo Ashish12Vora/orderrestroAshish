@@ -8,7 +8,9 @@ import type { PrismaService } from '../prisma/prisma.service';
 describe('login timing equalisation', () => {
   const makeService = () =>
     new AuthService(
-      { user: { findMany: async () => [] } } as unknown as PrismaService,
+      {
+        user: { findMany: () => Promise.resolve([]) },
+      } as unknown as PrismaService,
       {} as never,
       {} as never,
       {} as never,
@@ -26,7 +28,7 @@ describe('login timing equalisation', () => {
       makeService().login({
         email: 'nobody@example.com',
         password: 'wrong-password',
-      } as Parameters<AuthService['login']>[0]),
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     const unknownMs = Number(process.hrtime.bigint() - t1) / 1e6;
 
