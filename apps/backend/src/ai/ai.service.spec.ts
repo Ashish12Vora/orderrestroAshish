@@ -127,6 +127,148 @@ describe('AiService.executeAction tool matching', () => {
   });
 });
 
+describe('AiService provider requests are bounded', () => {
+  const fetchMock = () =>
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [{ content: { parts: [{ text: 'hello' }] } }],
+        choices: [{ message: { content: 'hello' } }],
+      }),
+    } as never);
+
+  const service = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+
+  const expectBounded = async (svc: AiService, messages: unknown[]) => {
+    const spy = fetchMock();
+    await svc.processChat({ user, messages } as never);
+    expect(spy).toHaveBeenCalled();
+    const init = spy.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    spy.mockRestore();
+  };
+
+  it('bounds the Gemini chat request', async () => {
+    await expectBounded(service('GEMINI_API_KEY'), [
+      { role: 'user', content: 'hi' },
+    ]);
+  });
+
+  it('bounds the OpenAI chat request', async () => {
+    await expectBounded(service('OPENAI_API_KEY'), [
+      { role: 'user', content: 'hi' },
+    ]);
+  });
+
+  it('bounds the vision request', async () => {
+    await expectBounded(service('GEMINI_API_KEY'), [
+      {
+        role: 'user',
+        content: 'read this',
+        image: { mimeType: 'image/png', data: 'AAAA' },
+      },
+    ]);
+  });
+});
+
+describe('AiService vision fallback', () => {
+  const service = (key: string) =>
+    new AiService(
+      {
+        get: jest.fn((k: string) => (k === key ? 'test-key' : undefined)),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const imageMessage = [
+    {
+      role: 'user',
+      content: 'read this',
+      image: { mimeType: 'image/png', data: 'AAAA' },
+    },
+  ];
+
+  it('does not claim an analysis when only OpenAI is configured', async () => {
+    const res = await service('OPENAI_API_KEY').processChat({
+      user,
+      messages: imageMessage,
+    } as never);
+    expect(res.text).toMatch(/Gemini key/);
+    expect(res).not.toHaveProperty('suggestedAction');
+  });
+
+  it('does not claim an analysis when the vision call fails', async () => {
+    const spy = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('provider down'));
+    const res = await service('GEMINI_API_KEY').processChat({
+      user,
+      messages: imageMessage,
+    } as never);
+    expect(res.text).toMatch(/could not be analyzed/i);
+    expect(res).not.toHaveProperty('suggestedAction');
+    spy.mockRestore();
+  });
+});
+
+describe('AiService reasoning is never invented', () => {
+  const svc = () =>
+    new AiService(
+      {
+        get: jest.fn((k: string) =>
+          k === 'GEMINI_API_KEY' ? 'test-key' : undefined,
+        ),
+      } as never,
+      {} as never,
+      { toolDefs: jest.fn().mockReturnValue([]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+  const ask = (s: AiService) =>
+    s.processChat({
+      user,
+      messages: [{ role: 'user', content: 'hi' }],
+    } as never);
+
+  it('omits reasoning when the model returned none', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [{ content: { parts: [{ text: 'hi there' }] } }],
+      }),
+    } as never);
+    const res = (await ask(svc())) as { reasoning?: string };
+    expect(res.reasoning).toBeUndefined();
+    spy.mockRestore();
+  });
+
+  it('keeps the reasoning the model actually produced', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: 'checking stock', thought: true },
+                { text: 'answer' },
+              ],
+            },
+          },
+        ],
+      }),
+    } as never);
+    const res = (await ask(svc())) as { reasoning?: string };
+    expect(res.reasoning).toBe('checking stock');
+    spy.mockRestore();
+  });
+});
+
 describe('AiService reply parsing is provider-independent', () => {
   const svc = (key: string) =>
     new AiService(
