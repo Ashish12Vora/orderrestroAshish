@@ -187,6 +187,67 @@ jobs:
           # Fail if the suites silently skipped everything (a missing *_E2E flag export).
           node -e 'const r=require(process.argv[1]);if(!r.numPassedTests){console.error("::error::E2E ran "+r.numTotalTests+" tests, 0 passed (all skipped?). Check *_E2E env flag export.");process.exit(1)}console.log("e2e passed:",r.numPassedTests,"skipped:",r.numPendingTests)' "$RUNNER_TEMP/e2e.json"
 
+  # The browser flow a real till uses (apps/web/e2e/bill_flow.py): login, tables,
+  # bill edit, cancel, 375/768 widths, printer card. Runs the built backend and
+  # the standalone web server against a seeded Postgres, like e2e + build do.
+  pos-e2e:
+    name: POS e2e (browser)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: orr }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/orr
+      JWT_SECRET: ci-pos-e2e-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with: { generate: 'true' }
+      - name: Migrate and seed
+        working-directory: apps/backend
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm exec prisma db seed
+      - name: Build backend and web
+        run: |
+          pnpm --filter backend build
+          pnpm --filter ./apps/web build
+      - name: Start backend and web
+        run: |
+          PORT=4001 node apps/backend/dist/src/main.js > "$RUNNER_TEMP/backend.log" 2>&1 &
+          cp -R apps/web/public apps/web/.next/standalone/apps/web/public
+          cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          PORT=1995 HOSTNAME=127.0.0.1 node apps/web/.next/standalone/apps/web/server.js > "$RUNNER_TEMP/web.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:1995/login >/dev/null && curl --fail --silent http://127.0.0.1:4001/api/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "servers did not answer"; tail -n 80 "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/web.log"; exit 1
+      - name: Install Playwright and run the POS flow
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          STAFF_URL=http://127.0.0.1:1995 SHOTS="$RUNNER_TEMP/pos-shots" python3 apps/web/e2e/bill_flow.py
+      - name: Upload POS screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pos-e2e-shots
+          path: ${{ runner.temp }}/pos-shots
+          if-no-files-found: ignore
+      - name: Logs on failure
+        if: failure()
+        run: |
+          tail -n 80 "$RUNNER_TEMP/backend.log" || true
+          tail -n 80 "$RUNNER_TEMP/web.log" || true
+
   mobile-offline-layer:
     name: mobile-offline-layer
     needs: changes
@@ -215,7 +276,7 @@ jobs:
   # detection fails it.
   gate:
     name: CI gate
-    needs: [changes, static, build, e2e, mobile-offline-layer]
+    needs: [changes, static, build, e2e, pos-e2e, mobile-offline-layer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -224,7 +285,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
-          RESULTS: ${{ needs.static.result }} ${{ needs.build.result }} ${{ needs.e2e.result }} ${{ needs.mobile-offline-layer.result }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.build.result }} ${{ needs.e2e.result }} ${{ needs.pos-e2e.result }} ${{ needs.mobile-offline-layer.result }}
         run: |
           echo "changes=$CHANGES code=$CODE jobs: $RESULTS"
           [ "$CHANGES" = "success" ] || { echo "Change detection did not succeed"; exit 1; }
