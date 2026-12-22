@@ -40,15 +40,25 @@ describe('renderReportOffloaded', () => {
   }, 30000);
 
   it('keeps the main thread responsive while a large xlsx builds', async () => {
-    let ticks = 0;
-    const timer = setInterval(() => ticks++, 5);
-    const t0 = Date.now();
-    await renderReportOffloaded(report(8000), 'xlsx', 'sub', worker);
-    clearInterval(timer);
-    const elapsed = Date.now() - t0;
-    // In-process, the workbook build holds the thread in long bursts; offloaded the timer keeps firing.
-    expect(ticks).toBeGreaterThan((elapsed / 5) * 0.5);
-  }, 60000);
+    // Self-calibrating: an in-process build blocks the event loop for long
+    // bursts, so almost no 5 ms timer ticks fire. Offloaded, the timer runs
+    // freely. Comparing the two on the same machine needs no assumption about
+    // the timer resolution (Windows ticks at ~15.6 ms anyway).
+    const ticksDuring = async (fn: () => Promise<unknown>) => {
+      let ticks = 0;
+      const timer = setInterval(() => ticks++, 5);
+      await fn();
+      clearInterval(timer);
+      return ticks;
+    };
+    const blocked = await ticksDuring(() =>
+      renderReport(report(8000), 'xlsx', 'sub'),
+    );
+    const offloaded = await ticksDuring(() =>
+      renderReportOffloaded(report(8000), 'xlsx', 'sub', worker),
+    );
+    expect(offloaded).toBeGreaterThan(blocked * 5 + 10);
+  }, 120000);
 
   it('renders in-process for small reports, CSV, PDF, and when no worker file exists', async () => {
     const small = report(3);

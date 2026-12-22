@@ -1,8 +1,9 @@
 // Builds the customer's order ticket as a self-contained HTML document laid
-// out for 80 mm thermal paper (@page size 80mm auto, zero margin, 72 mm
-// printable column). Pure string building so it is unit-testable; printing
-// itself (iframe + window.print) lives in kiosk-print.tsx. This is a plain
-// browser/print-dialog path: nothing here talks to a printer directly.
+// out for thermal paper (@page size auto, zero margin; the paper width follows
+// the branch printer setting, 58 or 80 mm, default 80). Pure string building so
+// it is unit-testable; printing itself (iframe + window.print) lives in
+// kiosk-print.tsx. This is a plain browser/print-dialog path: nothing here
+// talks to a printer directly.
 
 import { formatCurrency } from "./format.ts";
 
@@ -20,6 +21,8 @@ export interface TicketData {
   locale: string;
   timeZone?: string;
   currency: string;
+  /** Thermal paper width, 58 or 80 mm (default 80). */
+  paperWidthMm?: number;
   /** Pre-rendered <svg> for the order QR (optional). */
   qrSvg?: string;
   labels: {
@@ -42,6 +45,8 @@ export function escapeHtml(value: string): string {
 
 export function buildTicketHtml(t: TicketData): string {
   const money = (value: string) => formatCurrency(value, t.currency, t.locale);
+  // Same 58/80 normalisation as the ESC/POS profile (escpos/encoder.ts).
+  const widthMm = t.paperWidthMm === 58 ? 58 : 80;
   const date = new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short", timeZone: t.timeZone }).format(
     new Date(t.createdAt),
   );
@@ -60,9 +65,9 @@ export function buildTicketHtml(t: TicketData): string {
   return `<!doctype html><html lang="${escapeHtml(t.locale.slice(0, 2))}"><head><meta charset="utf-8">
 <title>${escapeHtml(t.labels.order)} ${escapeHtml(t.orderNumber)}</title>
 <style>
-  @page { size: 80mm auto; margin: 0; }
+  @page { size: ${widthMm}mm auto; margin: 0; }
   * { box-sizing: border-box; }
-  html, body { width: 80mm; margin: 0; padding: 0; background: #fff; color: #000; }
+  html, body { width: ${widthMm}mm; margin: 0; padding: 0; background: #fff; color: #000; }
   body { padding: 4mm; font: 13px/1.35 -apple-system, Roboto, Arial, sans-serif; }
   h1 { font-size: 16px; margin: 0 0 2px; text-align: center; }
   .c { text-align: center; }

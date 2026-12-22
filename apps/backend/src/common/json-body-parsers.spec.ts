@@ -22,7 +22,13 @@ function makeApp() {
   } as unknown as NestExpressApplication;
   configureJsonBodyParsers(fake);
   app.post('/api/v1/ai/chat', (req, res) => {
-    res.json({ parsed: !!req.body && Object.keys(req.body).length > 0 });
+    const body: unknown = req.body;
+    res.json({
+      parsed:
+        typeof body === 'object' &&
+        body !== null &&
+        Object.keys(body).length > 0,
+    });
   });
   app.post('/api/other', (req, res) => {
     res.json({ parsed: !!req.body });

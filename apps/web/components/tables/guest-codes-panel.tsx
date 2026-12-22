@@ -58,6 +58,8 @@ export function GuestCodesPanel({ branchId, floors }: { branchId: string | null;
   const { data: sessions } = useActiveSessions(branchId);
   const act = useSessionActions(branchId);
   const [shown, setShown] = useState<{ tableId: string; table: string; code: string | null; expiresAt: string } | null>(null);
+  // A real dialog, not window.confirm: browsers silently suppress confirm on kiosk/PWA tablets.
+  const [closing, setClosing] = useState<{ tableId: string; number: string } | null>(null);
   const tables = floors.flatMap((f) => f.tables.map((t) => ({ ...t, floor: f.name })));
   const open = (tableId: string, number: string) =>
     act.open.mutate({ tableId }, { onSuccess: (r) => setShown({ tableId, table: number, code: r.code, expiresAt: r.expiresAt }), onError: (e) => toast.error(e instanceof ApiError ? e.message : translate("Could not open the table")) });
@@ -76,7 +78,7 @@ export function GuestCodesPanel({ branchId, floors }: { branchId: string | null;
                 <span className="flex flex-wrap gap-1.5">
                   <Button size="sm" className="h-10" disabled={act.open.isPending} onClick={() => open(t.id, t.number)}>{s ? translate("Restart") : translate("Open table")}</Button>
                   {s && <Button size="sm" variant="outline" className="h-10" onClick={() => setShown({ tableId: t.id, table: t.number, code: null, expiresAt: s.expiresAt })}>{translate("Show QR")}</Button>}
-                  {s && <Button size="sm" variant="outline" className="h-10" disabled={act.close.isPending} onClick={() => window.confirm(translate("Close Table {number}? Guests there can no longer order until you open it again.", { number: t.number })) && act.close.mutate(t.id)}>{translate("Close")}</Button>}
+                  {s && <Button size="sm" variant="outline" className="h-10" disabled={act.close.isPending} onClick={() => setClosing({ tableId: t.id, number: t.number })}>{translate("Close")}</Button>}
                 </span>
               </li>
             );
@@ -90,6 +92,28 @@ export function GuestCodesPanel({ branchId, floors }: { branchId: string | null;
           <p className="text-center text-xs text-muted-foreground">{translate("Open until")} {shown ? new Date(shown.expiresAt).toLocaleTimeString(fmt.localeTag, { hour: "2-digit", minute: "2-digit" }) : ""}{translate(". Paying the bill or closing the table stops every guest phone from ordering.")}</p>
           {shown?.code && <p className="text-center text-xs text-muted-foreground">{translate("Fallback if a phone cannot scan: code")} <b className="font-mono tracking-widest" aria-label={translate("Code {join}", { join: shown.code.split("").join(" ") })}>{shown.code}</b> {translate("(shown only now).")}</p>}
           <DialogFooter><Button className="h-11 w-full" onClick={() => setShown(null)}>{translate("Done")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!closing} onOpenChange={(o) => !o && setClosing(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{translate("Close Table {number}? Guests there can no longer order until you open it again.", { number: closing?.number ?? "" })}</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="h-11" onClick={() => setClosing(null)}>{translate("Cancel")}</Button>
+            <Button
+              variant="destructive"
+              className="h-11"
+              disabled={act.close.isPending}
+              onClick={() => {
+                const c = closing;
+                if (!c) return;
+                act.close.mutate(c.tableId, { onSettled: () => setClosing(null) });
+              }}
+            >
+              {translate("Close")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>
