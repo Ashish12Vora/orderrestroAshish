@@ -389,6 +389,12 @@ describe('AiService error codes', () => {
     expect((await ask(svc('NONE'))).code).toBe('NO_AI_KEY');
   });
 
+  it('names both providers in the missing-key hint', async () => {
+    const res = await ask(svc('NONE'));
+    expect(res.text).toContain('GEMINI_API_KEY');
+    expect(res.text).toContain('OPENAI_API_KEY');
+  });
+
   it('flags a provider error with PROVIDER_ERROR', async () => {
     const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
       json: () => ({ error: { code: 429, message: 'quota' } }),
