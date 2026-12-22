@@ -60,7 +60,7 @@ jobs:
       - name: One-line install (as published)
         if: github.event_name != 'pull_request'
         working-directory: ${{ runner.temp }}
-        run: curl -fsSL https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/scripts/quickstart.sh | bash
+        run: curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh | bash
       - name: Linux quickstart reuses Docker with the required permissions
         if: github.event_name == 'pull_request'
         run: bash scripts/quickstart.test.sh
@@ -71,10 +71,10 @@ jobs:
           # Let quickstart clone the checked-out PR revision, including a detached merge commit.
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/Raktim94/nodedr-restaurant-pos.git
+          GIT_CONFIG_VALUE_0: https://github.com/Raktim94/orderrestro.git
         run: |
           bash "$GITHUB_WORKSPACE/scripts/quickstart.sh"
-          test "$(git -C nodedr-restaurant-pos rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C orderrestro rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: App answers on port 1995
         run: |
@@ -84,7 +84,7 @@ jobs:
 
       - name: Logs on failure
         if: failure()
-        working-directory: ${{ runner.temp }}/nodedr-restaurant-pos
+        working-directory: ${{ runner.temp }}/orderrestro
         run: docker compose logs --tail=80
 
   windows-script-syntax:
