@@ -101,7 +101,6 @@ with sync_playwright() as pw:
     check("back on Table 1: bill and its cart are both still there", True)
 
     # --- edit the bill from the checkout panel -------------------------------
-    page.get_by_role("button", name="View & pay").click()
     panel_fits(page, "checkout panel 1440px")
     page.get_by_role("button", name="Edit bill").click()
     dlg = page.get_by_role("dialog")
@@ -121,6 +120,7 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape")
 
     # --- cancel through the in-app dialog (not window.confirm) ---------------
+    page.get_by_role("button", name=re.compile(r"View bill #")).click()
     page.get_by_role("button", name="Cancel order").click()
     dlg = page.get_by_role("dialog")
     expect(dlg.get_by_text(re.compile("Cancel order #"))).to_be_visible()
@@ -158,7 +158,6 @@ with sync_playwright() as pw:
         page.screenshot(path=str(SHOTS / f"pos-{w}.png"))
         page.get_by_role("button", name=re.compile(r"Open bill #")).click()
         expect(page.get_by_text(f"#{order2['orderNumber']}").first).to_be_visible(timeout=15000)
-        page.get_by_role("button", name="View & pay").click()
         panel_fits(page, f"checkout panel {w}px")
         page.get_by_role("button", name="Edit bill").click()
         expect(page.get_by_role("dialog")).to_be_visible()
