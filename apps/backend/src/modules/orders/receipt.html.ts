@@ -1,7 +1,8 @@
 // Self-printing HTML receipt — ported from nodedr-pos's
-// backend/src/lib/receipt.js (same 80mm-thermal-safe layout rules: @page
-// margin 0, left-aligned body, box-sizing border-box so 80mm stays 80mm
-// after padding). Loaded into a hidden iframe by the frontend
+// backend/src/lib/receipt.js (same thermal-safe layout rules: @page
+// margin 0, left-aligned body, box-sizing border-box so the paper width
+// stays itself after padding; the width follows the branch's printer
+// setting, 58 or 80 mm). Loaded into a hidden iframe by the frontend
 // (lib/print.ts), which calls window.print() itself; the inline script here
 // is only a fallback for engines that block that cross-frame call.
 //
@@ -99,6 +100,7 @@ export function buildReceiptHtml({
   timeZone,
   locale,
   order,
+  paperWidthMm,
 }: {
   restaurantName: string;
   branch: {
@@ -115,6 +117,8 @@ export function buildReceiptHtml({
   timeZone?: string;
   locale?: string;
   order: ReceiptOrder;
+  /** Thermal paper width for the browser print; the branch setting is 58 or 80. */
+  paperWidthMm?: number;
 }): string {
   const amounts = moneyFormatter(currency, locale);
   const money = (amount: number) => amounts.format(amount);
@@ -129,6 +133,8 @@ export function buildReceiptHtml({
     branch.taxId ||
     (branch.taxRegime === 'INDIA_GST' ? branch.gstNumber : null);
   const taxIdLabel = resolveTaxIdLabel(branch.taxRegime);
+  // Same 58/80 normalisation as the ESC/POS profile (escpos/encoder.ts).
+  const widthMm = paperWidthMm === 58 ? 58 : 80;
 
   const itemRows = order.items
     .map((item) => {
@@ -244,7 +250,7 @@ export function buildReceiptHtml({
 <style>
   * { box-sizing: border-box; }
   html { margin: 0; }
-  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #111; width: 80mm; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 4mm; color: #111; width: ${widthMm}mm; }
   p { margin: 0 0 3px; }
   .receipt { width: 100%; margin: 0; }
   h1 { font-size: 15px; text-align: center; margin: 0 0 2px; }
@@ -261,9 +267,9 @@ export function buildReceiptHtml({
   .vf { text-align: center; font-size: 11px; }
   .vf svg { display: block; margin: 4px auto; }
   .footer { text-align: center; margin-top: 6px; font-size: 11px; }
-  @page { size: 80mm auto; margin: 0; }
+  @page { size: ${widthMm}mm auto; margin: 0; }
   @media print {
-    html, body { width: 80mm; }
+    html, body { width: ${widthMm}mm; }
     .no-print { display: none; }
   }
 </style>

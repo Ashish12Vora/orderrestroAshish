@@ -40,6 +40,14 @@ test("is laid out for 80 mm paper and formats money for the locale/currency", ()
   assert.ok(html.includes("Incluye IVA"));
 });
 
+test("follows the branch paper width: 58 mm when set, 80 mm otherwise", () => {
+  const narrow = buildTicketHtml({ ...base, paperWidthMm: 58 });
+  assert.ok(narrow.includes("size: 58mm auto"));
+  assert.ok(narrow.includes("width: 58mm"));
+  assert.ok(!narrow.includes("80mm"));
+  assert.ok(buildTicketHtml({ ...base, paperWidthMm: 76 }).includes("size: 80mm auto"));
+});
+
 test("uses the configured restaurant time zone for the ticket", () => {
   assert.ok(buildTicketHtml({ ...base, timeZone: "Asia/Tokyo" }).includes("19:30"));
   assert.ok(buildTicketHtml({ ...base, timeZone: "America/Sao_Paulo" }).includes("7:30"));

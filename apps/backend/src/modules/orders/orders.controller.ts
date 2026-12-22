@@ -595,6 +595,7 @@ export class OrdersController {
           : await this.verifactu.qrForOrder(order.id),
         upi: upiFor(order, overrides),
       },
+      paperWidthMm: order.branch.printerPaperWidthMm,
     });
     res.type('html').send(html);
   }
@@ -646,6 +647,7 @@ export class OrdersController {
       branchName: order.branch.name,
       timeZone: storedTimeZone(order.branch.restaurant.timezone),
       order: toKotOrder(order),
+      paperWidthMm: order.branch.printerPaperWidthMm,
     });
     res.type('html').send(html);
   }
