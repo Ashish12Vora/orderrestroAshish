@@ -35,6 +35,12 @@ export interface ChatCompletionOptions {
 const GEMINI_MODELS = new Set(['gemini-flash-latest', 'gemini-2.5-flash-lite']);
 const OPENAI_MODELS = new Set(['gpt-4o', 'gpt-4o-mini']);
 
+/**
+ * Every provider call is bounded: a provider that accepts the connection and
+ * never answers must not hold the request (and its parsed body) forever.
+ */
+export const PROVIDER_TIMEOUT_MS = 60_000;
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -128,6 +134,7 @@ export class AiService {
 
         const response = await fetch(url, {
           method: 'POST',
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
           headers: {
             'Content-Type': 'application/json',
             'x-goog-api-key': geminiKey,
@@ -254,6 +261,7 @@ export class AiService {
 
       const res = await fetch(url, {
         method: 'POST',
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': apiKey,
@@ -377,6 +385,7 @@ export class AiService {
 
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
