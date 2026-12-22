@@ -56,3 +56,15 @@ check "Existing Docker needs sudo" sudo sudo 0 "install as sudo"
 check "Docker works directly after installation" unavailable user 0 download "install as user"
 check "Docker needs sudo after installation" unavailable sudo 0 download "install as sudo"
 check "Docker stays unreachable after installation" unavailable unavailable 1 download
+
+# Fresh install: no pre-rename checkout, so the script clones orderrestro and runs its installer.
+rm -rf nodedr-restaurant-pos
+mkdir -p orderrestro
+cat > orderrestro/install.sh <<'SH'
+#!/bin/sh
+echo "install as $run_as" >> "$calls"
+SH
+chmod +x orderrestro/install.sh
+git() { [[ "$*" == "clone https://github.com/Raktim94/orderrestro.git orderrestro" ]]; }
+export -f git
+check "Fresh install clones orderrestro" user user 0 "install as user"

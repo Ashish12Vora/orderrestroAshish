@@ -101,3 +101,19 @@ describe('receipt HTML with VERI*FACTU', () => {
     ).not.toContain('QR tributario');
   });
 });
+
+describe('receipt HTML paper width', () => {
+  it('lays the bill out for 58 mm paper when the branch uses it', () => {
+    const html = buildReceiptHtml({ ...base, paperWidthMm: 58 });
+    expect(html).toContain('size: 58mm auto');
+    expect(html).toContain('width: 58mm');
+    expect(html).not.toContain('80mm');
+  });
+
+  it('keeps 80 mm as the default and for any other value', () => {
+    expect(buildReceiptHtml(base)).toContain('size: 80mm auto');
+    expect(buildReceiptHtml({ ...base, paperWidthMm: 76 })).toContain(
+      'size: 80mm auto',
+    );
+  });
+});
