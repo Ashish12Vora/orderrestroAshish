@@ -631,11 +631,13 @@ export class AiService {
       }
 
       const toolArgs = {
-        branchId: targetBranchId,
         ...stepParams,
         ...(actionPayload.deleteItems?.length
           ? { itemNames: actionPayload.deleteItems }
           : {}),
+        // Access was checked for this branch; model-supplied parameters must
+        // never replace it.
+        branchId: targetBranchId,
       };
 
       try {

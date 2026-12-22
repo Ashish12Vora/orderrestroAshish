@@ -94,6 +94,38 @@ describe('AiService executeAction partial pipeline', () => {
     expect(res.success).toBe(false);
     expect(res.message).toContain('first done');
     expect(res.message).toContain('boom');
+
+describe('AiService executeAction branch scoping', () => {
+  it('ignores a branchId in the parameters; the checked branch wins', async () => {
+    const run = jest
+      .fn()
+      .mockResolvedValue({ content: [{ type: 'text', text: '{}' }] });
+    const tool = {
+      name: 'run_report',
+      requiredPermission: undefined,
+      handler: run,
+    };
+    const svc = new AiService(
+      { get: jest.fn() } as never,
+      {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b-own' }) },
+      } as never,
+      { toolDefs: jest.fn().mockReturnValue([tool]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+    await svc.executeAction({
+      user,
+      branchId: 'b-own',
+      actionPayload: {
+        command: 'run_report',
+        parameters: { branchId: 'b-other' },
+      },
+    });
+    expect(run).toHaveBeenCalled();
+    const firstCall = run.mock.calls[0] as [
+      { all: () => Record<string, unknown> },
+    ];
+    expect(firstCall[0].all().branchId).toBe('b-own');
   });
 });
 
