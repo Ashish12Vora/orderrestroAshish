@@ -8,6 +8,7 @@
   var inLocal = document.getElementById('local');
   var inOnline = document.getElementById('online');
   var warned = '';
+  var plainWarned = '';
   var btn = document.getElementById('go');
   var scan = document.getElementById('scan');
   var msg = document.getElementById('msg');
@@ -77,6 +78,13 @@
   async function connect(localUrl, onlineUrl) {
     btn.disabled = true; say('', '');
     try {
+      // Plain http across the internet would send passwords unencrypted.
+      var open = [localUrl, onlineUrl].filter(function (u) { return /^http:\/\//i.test(u) && !isLocal(u); })[0];
+      if (open && plainWarned !== open) {
+        plainWarned = open;
+        say('bad', open + ' is not encrypted: anyone on the way can read your password. Use https://, or press Connect again to accept the risk.');
+        return;
+      }
       var res = await Promise.all([probe(localUrl), probe(onlineUrl)]);
       var l = res[0], o = res[1];
       var reachable = (l && l.ok) || (o && o.ok);
@@ -138,6 +146,7 @@
   if (native && P.ServerLink) {
     P.ServerLink.current().then(function (r) {
       // The phone was left in standalone mode: go straight back to the POS.
+      if (r.identityMismatch) say('bad', 'The computer at ' + r.identityMismatch + ' is not the server this phone was paired with, so it was not opened. Join the restaurant WiFi and reopen the app. If you replaced or reinstalled the server, press Connect again.');
       if (r.startMode === 'standalone' && !/[?&]stay=1/.test(location.search)) { location.replace('pos/index.html'); return; } document.getElementById('ver').textContent = 'Version ' + r.version; if (r.localUrl && !inLocal.value) inLocal.value = r.localUrl; if (r.externalUrl && !inOnline.value) inOnline.value = r.externalUrl; }).catch(function () {});
   }
   var qs = new URLSearchParams(location.search);

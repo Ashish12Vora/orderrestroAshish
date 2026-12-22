@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRefund, refundableLines, refundedTotal, buildExpense, dayBooks, rangeBooks, closeDay, salesCsv, expensesCsv, cell, backupJson, parseBackup, today } from './books.js';
+import { buildRefund, refundableLines, refundedTotal, buildExpense, dayBooks, rangeBooks, closeDay, salesCsv, expensesCsv, cell, backupJson, parseBackup, phoneOk, today } from './books.js';
 
 const NOW = new Date('2026-11-08T12:00:00');
 const sale = (extra = {}) => ({
@@ -180,4 +180,9 @@ test('both occurrences of a repeated hour belong to the same 25-hour business da
     .map((soldAt) => sale({ soldAt }));
   assert.equal(dayBooks({ sales, expenses: [], refunds: [], day: '2026-11-01', timeZone }).gross, 900);
   assert.equal(salesCsv(sales, [], timeZone).match(/2026-11-01,01:30/g).length, 2);
+});
+
+test('pay later accepts short national phone numbers', () => {
+  for (const ok of ['81234567', '612 345 678', '+91 98765 43210', '123456']) assert.ok(phoneOk(ok), ok);
+  for (const bad of ['', '12345', 'abc', '1234567890123456']) assert.ok(!phoneOk(bad), bad);
 });

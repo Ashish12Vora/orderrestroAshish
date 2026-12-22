@@ -7,7 +7,7 @@ let dbp;
 function open() {
   if (!dbp) {
     dbp = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB, 6);
+      const req = indexedDB.open(DB, 7);
       req.onupgradeneeded = () => {
         // Only add what is missing: a phone upgrading from v1 keeps its sales and settings untouched.
         const db = req.result;
@@ -16,6 +16,18 @@ function open() {
           const s = db.createObjectStore('sales', { keyPath: 'id' });
           s.createIndex('status', 'status');
           s.createIndex('soldAt', 'soldAt');
+        }
+        // v7: the few sales the Sales tab must always see (owed, refused, price differences) are indexed, so it
+        // does not have to read every sale ever taken.
+        const salesStore = req.transaction.objectStore('sales');
+        if (!salesStore.indexNames.contains('flag')) {
+          salesStore.createIndex('flag', 'flag');
+          salesStore.openCursor().onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (!cursor) return;
+            if (needsFlag(cursor.value)) cursor.update({ ...cursor.value, flag: 1 });
+            cursor.continue();
+          };
         }
         if (!db.objectStoreNames.contains('orders')) db.createObjectStore('orders', { keyPath: 'id' }); // open tabs, held orders, voids
         if (!db.objectStoreNames.contains('kots')) db.createObjectStore('kots', { keyPath: 'id' }); // kitchen tickets
@@ -32,6 +44,36 @@ function open() {
   }
   return dbp;
 }
+
+/** A sale the Sales tab has to show however old it is. */
+export const needsFlag = (s) => !!(s.payLater || s.status === 'refused' || (s.review && s.review.length) || (s.collections && s.collections.length));
+const flagged = (sale) => {
+  if (needsFlag(sale)) return { ...sale, flag: 1 };
+  if (!('flag' in sale)) return sale;
+  const { flag, ...rest } = sale;
+  return rest;
+};
+
+/** Walk sales newest first, stopping after `limit`; `before` is a soldAt to continue from. */
+function newest(limit, before) {
+  return open().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const t = db.transaction('sales', 'readonly');
+        const out = [];
+        const range = before ? IDBKeyRange.upperBound(before, true) : undefined;
+        t.objectStore('sales').index('soldAt').openCursor(range, 'prev').onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (!cursor || out.length >= limit) return;
+          out.push(cursor.value);
+          cursor.continue();
+        };
+        t.oncomplete = () => resolve(out);
+        t.onerror = t.onabort = () => reject(t.error);
+      }),
+  );
+}
+const byNewest = (a) => a.sort((x, y) => (x.soldAt < y.soldAt ? 1 : -1));
 
 function tx(store, mode, fn) {
   return open().then(
@@ -66,7 +108,7 @@ export const kv = {
 };
 
 export const sales = {
-  put: (sale) => tx('sales', 'readwrite', (s) => s.put(sale)),
+  put: (sale) => tx('sales', 'readwrite', (s) => s.put(flagged(sale))),
   get: (id) => tx('sales', 'readonly', (s) => s.get(id)),
   // Read, merge and write in ONE readwrite transaction. A separate get/put
   // pair lets a concurrent collection update be overwritten by a sync result.
@@ -84,7 +126,7 @@ export const sales = {
               return;
             }
             result = merge(req.result);
-            if (result) store.put(result);
+            if (result) store.put(flagged(result));
           };
           t.oncomplete = () => resolve(result);
           t.onerror = () => reject(t.error);
@@ -93,7 +135,12 @@ export const sales = {
     ),
   all: () => tx('sales', 'readonly', (s) => s.getAll()).then((a) => a.sort((x, y) => (x.soldAt < y.soldAt ? 1 : -1))),
   clear: () => tx('sales', 'readwrite', (s) => s.clear()),
-  pending: () => sales.all().then((a) => a.filter((s) => s.status === 'pending')),
+  pending: () => tx('sales', 'readonly', (s) => s.index('status').getAll('pending')).then(byNewest),
+  countStatus: (status) => tx('sales', 'readonly', (s) => s.index('status').count(status)),
+  count: () => tx('sales', 'readonly', (s) => s.count()),
+  since: (iso) => tx('sales', 'readonly', (s) => s.index('soldAt').getAll(IDBKeyRange.lowerBound(iso))).then(byNewest),
+  flagged: () => tx('sales', 'readonly', (s) => s.index('flag').getAll(1)).then(byNewest),
+  newest,
 };
 
 /** A checkout is durable together with the marker that lets the same cart finish it after a restart. */
@@ -101,7 +148,7 @@ export async function savePendingSale(sale, sig) {
   const db = await open();
   return new Promise((resolve, reject) => {
     const t = db.transaction(['sales', 'kv'], 'readwrite');
-    t.objectStore('sales').put(sale);
+    t.objectStore('sales').put(flagged(sale));
     t.objectStore('kv').put({ saleId: sale.id, sig, stockApplied: false }, 'pendingSale');
     t.oncomplete = () => resolve();
     t.onabort = () => reject(t.error ?? new Error('Saving the sale was interrupted.'));
@@ -224,7 +271,7 @@ export async function replaceEverything(b) {
       if (n === 'events' && !Array.isArray(b.events)) continue;
       const st = t.objectStore(n);
       st.clear();
-      for (const row of b[n] || []) st.put(row);
+      for (const row of b[n] || []) st.put(n === 'sales' ? flagged(row) : row);
     }
     t.objectStore('kv').put(b.snapshot, 'snapshot');
     const kvs = t.objectStore('kv');

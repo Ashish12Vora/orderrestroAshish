@@ -10,7 +10,9 @@ import { menuMatchLocale, menuMatchText, menuMismatchReason, menuMatchSummary } 
 import { suggestCurrency, suggestRegion } from './lib/region-currency.js';
 import { escposReceipt, htmlReceipt, toBase64 } from './lib/receipt.js';
 import { completeCheckout, events, reservations, expenses, kots, kv, newId, nextKotNumber, nextLocalNumber, nextOrderNumber, orders, readEverything, refunds, replaceEverything, sales, saveKotWithOrder, savePendingSale, shifts } from './lib/store.js';
-import { agingBuckets, backupJson, buildCollection, buildExpense, buildRefund, closeDay, dayBooks, dueOf, dueSales, expensesCsv, parseBackup, rangeBooks, refundableLines, refundedTotal, salesCsv } from './lib/books.js';
+import { agingBuckets, backupJson, buildCollection, buildExpense, buildRefund, closeDay, dayBooks, dueOf, dueSales, expensesCsv, parseBackup, rangeBooks, refundableLines, refundedTotal, salesCsv, phoneOk } from './lib/books.js';
+import { isLocked, lockBackup, unlockBackup } from './lib/backup-crypto.js';
+import { rememberBackupKey, restoreLocalAccount, saveLocalProfile } from './lib/local.js';
 import { planTables } from './lib/tables.js';
 import { pushKey } from './lib/scanburst.js';
 import { buildChoice, defaultPicks, findByCode, lineKey, needsChoice } from './lib/options.js';
@@ -552,7 +554,11 @@ async function renderLogin(message) {
     if (base && !/^https?:\/\//i.test(base)) base = (/^[\d.]+(:\d+)?$/.test(base) ? 'http://' : 'https://') + base;
     try {
       if (!(await reachable(base))) throw new Error("Can't reach that server from here. Check the address and that you are online.");
+      if (/^http:\/\//i.test(base) && !isLocalAddress(base) && !confirm(`${base} is not encrypted: anyone on the way can read your password. Sign in anyway?`)) throw new Error('Use an https:// address.');
+      forgetServerKey(); // signing in by hand pairs this phone with whatever server answers
+      if (!(await sameServer(base))) throw new Error('That server is not the one this phone is connected to. Change the server on the connect screen first.');
       await login(base, $('id').value.trim(), $('pw').value);
+      await rememberBackupKey($('pw').value);
       await pullSnapshot(base);
       await kv.set('deviceName', (await kv.get('deviceName')) || `Phone-${newId().slice(0, 4)}`);
       S.snap = await kv.get('snapshot');
@@ -616,9 +622,11 @@ function renderSetup(message, v = {}) {
     <input id="p" type="password" autocomplete="new-password">
     <button class="btn block mt" id="go" type="submit">${setupText('Create account and start')}</button>
     <p class="center mt"><a href="#" id="back" class="mute">${setupText('I already have a server')}</a></p>
+    <p class="center"><a href="#" id="from-backup" class="mute">Restore from a backup</a></p>
   </form>`;
   $('back').onclick = (e) => (e.preventDefault(), renderLogin());
   bindRegionFields();
+  $('from-backup').onclick = (e) => (e.preventDefault(), renderRestoreSetup());
   $('sf').onsubmit = async (ev) => {
     ev.preventDefault();
     const vals = { name: $('n').value, email: $('e').value, restaurant: $('r').value, ...readRegionFields() };
@@ -650,9 +658,19 @@ function renderUnlock(message) {
   </form>`;
   $('forgot').onclick = async (e) => {
     e.preventDefault();
-    const n = (await sales.all()).length;
+    const n = await sales.count();
     const t = prompt(`This erases the account, the menu and ${n} sale${n === 1 ? '' : 's'} on this phone, because the password cannot be recovered. Type ERASE to continue.`);
     if (t === null || t.trim().toUpperCase() !== 'ERASE') return;
+    // Keep a copy first. It stays locked with the old password, so this screen gives nobody the data.
+    const np = plugins().NativePrinter;
+    if (np?.saveBackup && (await kv.get('backupKey'))) {
+      try {
+        const r = await np.saveBackup({ name: `orderrestro-before-erase-${Date.now()}.json`, prefix: 'orderrestro-before-erase-', text: await backupText(await readEverything()), keep: 3 });
+        alert(`A locked copy was saved to ${r.location}. It opens with the old password if you remember it.`);
+      } catch {
+        if (!confirm('A copy could not be saved. Erase anyway?')) return;
+      }
+    }
     await eraseLocalAccount();
     S.snap = null;
     S.unlocked = false;
@@ -699,7 +717,7 @@ function dishSheet(item, message) {
        <label for="dpr">Price${currencyLabel()}</label><input id="dpr" type="number" inputmode="decimal" min="0" step="0.01" value="${item ? esc(item.price) : ''}">
        <label for="dc">Category <span class="mute">(optional)</span></label>
        <input id="dc" list="cl" value="${esc(cur)}" placeholder="Starters, Drinks…"><datalist id="cl">${cats.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>
-       <label for="dt">Tax included in price (%)</label><input id="dt" type="number" inputmode="decimal" min="0" max="100" value="${item ? esc(item.taxRate) : 0}">
+       <label for="dt">${S.snap.branch.taxMode === 'EXCLUSIVE' ? 'Tax added on top (%)' : 'Tax included in price (%)'}</label><input id="dt" type="number" inputmode="decimal" min="0" max="100" value="${item ? esc(item.taxRate) : 0}">
        <label class="chk"><input id="dv" type="checkbox" ${!item || item.isVeg ? 'checked' : ''}> Vegetarian</label>
        <label for="dst">Stock <span class="mute">(optional)</span></label><input id="dst" type="number" inputmode="numeric" min="0" step="1" value="${item && item.stock != null ? esc(item.stock) : ''}" placeholder="Leave empty to not count">
        <small class="mute">With a number, each sale takes one off and the dish switches itself off at 0.</small>
@@ -915,7 +933,7 @@ async function refreshBadges() {
   S.bookingsToday = (await reservations.all()).filter((b) => heldSoon(b, new Date(), 24 * 60) && new Date(b.reservedAt).toDateString() === new Date().toDateString() && b.status !== 'ARRIVED').length;
 }
 async function refreshPending() {
-  S.pending = (await sales.pending()).length;
+  S.pending = await sales.countStatus('pending');
   // Kitchen records (and attendance) and table bookings also wait for the server; the phone must say so.
   const all = await events.all();
   const kitchenEv = all.filter((e) => !BOOK_KIND[e.kind]);
@@ -1233,10 +1251,37 @@ async function refreshLinkedPauses() {
   }
 }
 
+function shownDishes() {
+  const q = S.q.trim().toLowerCase();
+  return S.snap.items.filter((i) => (S.category === 'all' || i.categoryId === S.category) && (!q || i.name.toLowerCase().includes(q)));
+}
+
+function dishGrid() {
+  return shownDishes().map((i) => `<button class="dish${qtyOf(i.id) ? ' in' : ''}" data-add="${esc(i.id)}" ${i.sellOffline && !i.soldOut ? '' : 'disabled'}>
+          <b><span class="veg ${i.isVeg ? '' : 'nv'}"></span>${esc(i.name)}</b>
+          <span>${money(i.price)}${i.halfPrice != null ? ` <small>/ half ${money(i.halfPrice)}</small>` : ''}</span>${qtyOf(i.id) ? `<strong class="cnt"><span class="sr">In cart: </span>&times;${qtyOf(i.id)}</strong>` : ''}
+          ${allergenNotice(i)}
+          ${i.soldOut ? '<small>Sold out</small>' : i.sellOffline ? (i.stock != null && i.stock <= 5 ? `<small>${i.stock} left</small>` : needsChoice(i) ? '<small>Choose options</small>' : '') : '<small>Combo: use the full app</small>'}
+          <small data-pause-label hidden></small>
+        </button>`).join('') || (S.snap.local && !S.snap.items.length ? '<div class="empty"><b>Your menu is empty</b><p class="mute">Add your first dish to start selling.</p><button class="btn" data-setup="menu">Add a dish</button></div>' : '<p class="mute center mt empty">Nothing matches.</p>');
+}
+
+function bindDishes() {
+  document.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => tapDish(S.snap.items.find((i) => i.id === b.dataset.add))));
+  refreshDishButtons();
+}
+
+function paintDishes() {
+  const grid = document.querySelector('#view .dishes');
+  if (!grid) return;
+  grid.innerHTML = dishGrid();
+  bindSetup();
+  bindDishes();
+}
+
 function viewSell() {
   const { categories, items } = S.snap;
-  const q = S.q.trim().toLowerCase();
-  const shown = items.filter((i) => (S.category === 'all' || i.categoryId === S.category) && (!q || i.name.toLowerCase().includes(q)));
+  const chipScroll = document.querySelector('#view .chips')?.scrollLeft || 0;
   $('view').innerHTML = `
     ${setupCard()}
     ${S.orderId || S.table ? `<div class="note" role="status">${S.type === 'DINE_IN' ? `Dine in${S.table ? ` &middot; <b>${esc(S.table)}</b>` : ''}` : 'Takeaway'}${cartCount() ? ' &middot; saved automatically' : ''}</div>` : ''}
@@ -1245,27 +1290,19 @@ function viewSell() {
       <button class="chip" data-cat="all" aria-pressed="${S.category === 'all'}">All</button>
       ${categories.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${S.category === c.id}">${esc(c.name)}</button>`).join('')}
     </div>
-    <div class="grid dishes">
-      ${shown.map((i) => `<button class="dish${qtyOf(i.id) ? ' in' : ''}" data-add="${esc(i.id)}" ${i.sellOffline && !i.soldOut ? '' : 'disabled'}>
-          <b><span class="veg ${i.isVeg ? '' : 'nv'}"></span>${esc(i.name)}</b>
-          <span>${money(i.price)}${i.halfPrice != null ? ` <small>/ half ${money(i.halfPrice)}</small>` : ''}</span>${qtyOf(i.id) ? `<strong class="cnt"><span class="sr">In cart: </span>&times;${qtyOf(i.id)}</strong>` : ''}
-          ${allergenNotice(i)}
-          ${i.soldOut ? '<small>Sold out</small>' : i.sellOffline ? (i.stock != null && i.stock <= 5 ? `<small>${i.stock} left</small>` : needsChoice(i) ? '<small>Choose options</small>' : '') : '<small>Combo: use the full app</small>'}
-          <small data-pause-label hidden></small>
-        </button>`).join('') || (S.snap.local && !S.snap.items.length ? '<div class="empty"><b>Your menu is empty</b><p class="mute">Add your first dish to start selling.</p><button class="btn" data-setup="menu">Add a dish</button></div>' : '<p class="mute center mt empty">Nothing matches.</p>')}
-    </div>`;
+    <div class="grid dishes">${dishGrid()}</div>`;
   bindSetup();
   if ($('q')) {
+    // Only the grid changes while typing: rebuilding the field breaks composing keyboards (Hindi, Japanese, Chinese).
     $('q').oninput = (e) => {
       S.q = e.target.value;
-      viewSell();
-      $('q').focus();
-      $('q').setSelectionRange(S.q.length, S.q.length);
+      paintDishes();
     };
     // Enter: an exact barcode/SKU (what a USB or Bluetooth scanner types), else the only dish that matches.
     $('q').onkeydown = (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
+      const shown = shownDishes();
       const hit = findByCode(S.snap.items, S.q) || (shown.length === 1 ? shown[0] : null);
       if (!hit) return toast(S.q.trim() ? `Nothing on the menu has the code or name "${S.q.trim()}".` : 'Type a dish name or a barcode.');
       S.q = '';
@@ -1273,9 +1310,14 @@ function viewSell() {
     };
   }
   if ($('scan')) $('scan').onclick = scanBarcode;
-  document.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => ((S.category = b.dataset.cat), viewSell())));
-  document.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => tapDish(S.snap.items.find((i) => i.id === b.dataset.add))));
-  refreshDishButtons();
+  const chips = document.querySelector('#view .chips');
+  chips.scrollLeft = chipScroll;
+  chips.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => {
+    S.category = b.dataset.cat;
+    chips.querySelectorAll('[data-cat]').forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+    paintDishes();
+  }));
+  bindDishes();
   renderBar();
 }
 
@@ -1426,7 +1468,7 @@ function openCart() {
           <div class="tot"><span>Subtotal</span><span>${money(bill.subtotal)}</span></div>
           ${bill.discountAmount > 0 ? `<div class="tot"><span>Discount</span><span>-${money(bill.discountAmount)}</span></div>` : ''}
           ${bill.serviceCharge > 0 ? `<div class="tot"><span>Service charge (optional)</span><span>${money(bill.serviceCharge)}</span></div>` : ''}
-          ${bill.tax > 0 ? `<div class="tot mute"><span>${esc(S.snap.branch.taxLabel || 'Tax')} (included)</span><span>${money(bill.tax)}</span></div>` : ''}
+          ${bill.tax > 0 ? `<div class="tot mute"><span>${esc(S.snap.branch.taxLabel || 'Tax')}${S.snap.branch.taxMode === 'EXCLUSIVE' ? '' : ' (included)'}</span><span>${money(bill.tax)}</span></div>` : ''}
           <div class="tot big"><span>Total</span><span>${money(bill.total)}</span></div>
         </div>
         <div class="grid mt">
@@ -1651,9 +1693,8 @@ async function openPay() {
         complete(currentPayment(), { payLater: true });
       };
   };
-  const phoneOk = (v) => String(v || '').replace(/\D/g, '').length >= 10;
   let knownCustomers = [];
-  sales.all().then((all) => {
+  sales.newest(1000).then((all) => {
     const m = new Map();
     for (const x of all) if (x.customer && x.customer.phone && !m.has(x.customer.phone)) m.set(x.customer.phone, { name: x.customer.name || '', phone: x.customer.phone });
     knownCustomers = [...m.values()].slice(0, 200);
@@ -2009,8 +2050,11 @@ async function viewTables() {
 }
 
 // ------------------------------------------------------------------- sales ---
+const SALES_PAGE = 50;
 async function viewSales() {
-  const all = await sales.all();
+  // Only what today's figures and the warnings need: the last two days plus the flagged sales.
+  const [recent, marked, page] = await Promise.all([sales.since(new Date(Date.now() - 48 * 3600_000).toISOString()), sales.flagged(), sales.newest(SALES_PAGE)]);
+  const all = [...new Map([...recent, ...marked].map((x) => [x.id, x])).values()];
   const label = Object.fromEntries(['pending', 'synced', 'refused', 'dismissed'].map(status => [status, matchText(status)]));
   const attentionSales = all.filter((x) => x.status === 'refused');
   const nAttention = attentionSales.length;
@@ -2027,6 +2071,9 @@ async function viewSales() {
       ${rep.voids ? `<dt>Cancelled orders</dt><dd>${rep.voids} (${money(rep.voidValue)})</dd>` : ''}</dl>
     ${rep.top.length ? `<p class="mute" style="margin:.5rem 0 0">Top: ${rep.top.map((t) => `${esc(t.name)} &times;${t.qty}`).join(', ')}</p>` : ''}
     <p class="mute" style="margin:.5rem 0 0">Sales taken on this phone today in ${esc(restaurantZone())}.${rep.notSynced ? ` ${rep.notSynced} not on the server yet.` : ''}</p></div>`;
+  const saleRow = (s) => `<button class="row" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-sale="${esc(s.id)}">
+            <div class="grow"><b>${esc(s.localNumber)}</b>${s.serverOrderNumber ? ` <small>#${esc(s.serverOrderNumber)}</small>` : ''}${refundedTotal(s, rfs) ? ' <small style="color:var(--bad)">Refunded</small>' : ''}${dueOf(s) > 0 ? ` <small style="color:var(--warn)">Owes ${billMoney(s, dueOf(s))}</small>` : ''}<br><small>${esc(transactionTime(s.soldAt))} &middot; ${s.items.reduce((n, i) => n + i.quantity, 0)} items${s.customer ? ` &middot; ${esc(s.customer.name || s.customer.phone)}` : ''}${s.staffName ? ` &middot; ${esc(s.staffName)}` : ''}</small></div>
+            <div style="text-align:right"><b>${billMoney(s, s.bill.total)}</b><br><span class="status ${s.status}">${label[s.status]}</span></div></button>`;
   const owed = dueSales(all);
   const owedTotal = owed.reduce((n, x) => n + dueOf(x), 0);
   $('view').innerHTML = `
@@ -2036,20 +2083,23 @@ async function viewSales() {
     ${S.pending ? `<div class="note warn" role="status">${S.pending} sale${S.pending > 1 ? 's' : ''} saved on this phone, not on the server yet.</div>` : ''}
     ${nAttention ? `<div class="note bad" role="status" lang="${matchLanguage()}">${esc(matchText(nAttention === 1 ? 'refusedOne' : 'refusedOther', { count: nAttention }))}${attentionDishes.length ? ` ${esc(matchText('attention', { names: attentionDishes.slice(0, 6).join(', ') + (attentionDishes.length > 6 ? '…' : '') }))}` : ''}</div>` : ''}
     ${nReview ? `<div class="note warn" role="status">${nReview} sale${nReview > 1 ? 's were' : ' was'} recorded at a price that differs from the server's menu. Open to see which.</div>` : ''}
-    <div class="mt">${
-      all
-        .map(
-          (s) => `<button class="row" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-sale="${esc(s.id)}">
-            <div class="grow"><b>${esc(s.localNumber)}</b>${s.serverOrderNumber ? ` <small>#${esc(s.serverOrderNumber)}</small>` : ''}${refundedTotal(s, rfs) ? ' <small style="color:var(--bad)">Refunded</small>' : ''}${dueOf(s) > 0 ? ` <small style="color:var(--warn)">Owes ${billMoney(s, dueOf(s))}</small>` : ''}<br><small>${esc(transactionTime(s.soldAt))} &middot; ${s.items.reduce((n, i) => n + i.quantity, 0)} items${s.customer ? ` &middot; ${esc(s.customer.name || s.customer.phone)}` : ''}${s.staffName ? ` &middot; ${esc(s.staffName)}` : ''}</small></div>
-            <div style="text-align:right"><b>${billMoney(s, s.bill.total)}</b><br><span class="status ${s.status}">${label[s.status]}</span></div></button>`,
-        )
-        .join('') || '<p class="mute center mt">No sales on this phone yet.</p>'
-    }</div>`;
+    <button class="btn line block mt" id="tickets">Kitchen tickets today</button>
+    <div class="mt" id="salelist">${page.map(saleRow).join('') || '<p class="mute center mt">No sales on this phone yet.</p>'}</div>
+    ${page.length === SALES_PAGE ? '<button class="btn ghost block mt" id="older">Show older sales</button>' : ''}`;
   $('books').onclick = booksMenu;
   if ($('owed')) $('owed').onclick = duesSheet;
-  document.querySelectorAll('[data-sale]').forEach(
-    (b) =>
-      (b.onclick = async () => {
+  $('tickets').onclick = () => ticketsSheet();
+  let last = page[page.length - 1];
+  if ($('older')) $('older').onclick = async () => {
+    const more = await sales.newest(SALES_PAGE, last.soldAt);
+    last = more[more.length - 1] || last;
+    $('salelist').insertAdjacentHTML('beforeend', more.map(saleRow).join(''));
+    if (more.length < SALES_PAGE) $('older').remove();
+  };
+  // One handler for the list, however many pages are showing.
+  $('salelist').onclick = async (event) => {
+        const b = event.target.closest('[data-sale]');
+        if (!b) return;
         const s = await sales.get(b.dataset.sale);
         openSheet(
           `<header><h2>${esc(s.localNumber)}</h2><button class="x" data-close aria-label="Close">&times;</button></header>
@@ -2104,7 +2154,36 @@ async function viewSales() {
               };
           },
         );
-      }),
+  };
+}
+
+/** Today's kitchen tickets, with how each one printed, so a lost ticket can be found after the bill is settled. */
+async function ticketsSheet() {
+  const day = new Date().toDateString();
+  const list = (await kots.all()).filter((k) => new Date(k.at).toDateString() === day).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const state = { printed: 'Printed', pdf: 'Opened as PDF', failed: 'Did not print', none: 'Not printed' };
+  openSheet(
+    `${head('Kitchen tickets today')}
+     <div class="body">${
+       list
+         .map((k) => `<div class="row"><div class="grow"><b>KOT ${esc(k.number)}</b> &middot; ${esc(k.type === 'DINE_IN' ? k.tableLabel || 'Dine in' : 'Takeaway')}${k.status === 'CANCELLED' ? ' &middot; cancelled' : ''}<br><small>${esc(transactionTime(k.at))} &middot; ${esc([...k.add.map((l) => `${l.qty} × ${l.name}`), ...k.cancel.map((l) => `cancel ${l.qty} × ${l.name}`)].join(', '))}</small><br><small class="${k.print === 'failed' ? 'bad' : 'mute'}">${state[k.print] || state.none}</small></div>
+           <div><button class="btn ghost" data-kbt="${esc(k.id)}">Print</button><button class="btn line mt" data-kpdf="${esc(k.id)}">PDF</button></div></div>`)
+         .join('') || '<p class="mute">No kitchen tickets yet today.</p>'
+     }</div>`,
+    (p) => {
+      const again = async (id, mode) => {
+        const k = await kots.get(id);
+        if (!k) return;
+        if (mode === 'bt' && !savedPrinter()) await choosePrinter();
+        const reprint = k.print === 'printed' || k.print === 'pdf';
+        k.print = mode === 'pdf' ? await printKotPdf(k, { reprint }) : await printKot(k, { reprint });
+        await kots.put(k);
+        toast(k.print === 'failed' || k.print === 'none' ? 'It did not print. Check the printer.' : `KOT ${k.number} sent to print`);
+        ticketsSheet();
+      };
+      p.querySelectorAll('[data-kbt]').forEach((b) => (b.onclick = () => again(b.dataset.kbt, 'bt')));
+      p.querySelectorAll('[data-kpdf]').forEach((b) => (b.onclick = () => again(b.dataset.kpdf, 'pdf')));
+    },
   );
 }
 
@@ -2124,7 +2203,7 @@ function orderAgain(sale) {
 
 // -------------------------------------------------------------- money owed ---
 async function duesSheet() {
-  const allSales = await sales.all();
+  const allSales = await sales.flagged();
   const owed = dueSales(allSales);
   const aging = agingBuckets(allSales, undefined, restaurantZone());
   // One customer, one line: the same phone number may owe on several bills.
@@ -2277,9 +2356,54 @@ async function shareCsv() {
   await shareFile(`${slug()}-sales-${stamp()}.csv`, 'text/csv', salesCsv(b.sales, b.refunds, restaurantZone()));
 }
 
+/** The backup file's content: locked with the owner's password when this phone has its key. */
+async function backupText(data) {
+  const key = await kv.get('backupKey');
+  return key ? lockBackup(backupJson(data), key) : backupJson(data);
+}
+
+/** Read a chosen file, unlocking it first when needed. */
+async function readBackupFile(file, password) {
+  const text = await file.text();
+  return parseBackup(isLocked(text) ? await unlockBackup(text, password) : text);
+}
+
+/** On a fresh phone: bring everything back without typing the shop's name again. */
+function renderRestoreSetup(message) {
+  $('app').innerHTML = `
+  <form class="login" id="rsf" novalidate>
+    <img src="../assets/logo.png" alt="">
+    <h1 class="center">Restore from a backup</h1>
+    <p class="mute center">Choose the backup file from your old phone (it was saved in Download/OrderRestro).</p>
+    ${message ? `<div class="note bad" role="alert">${esc(message)}</div>` : ''}
+    <label for="rsfile">Backup file</label><input id="rsfile" type="file" accept=".json,application/json">
+    <label for="rspw">Password</label><input id="rspw" type="password" autocomplete="current-password">
+    <small class="mute">The password of the phone that made the backup. It opens this phone from now on.</small>
+    <button class="btn block mt" type="submit">Restore</button>
+    <p class="center mt"><a href="#" id="rsback" class="mute">Back</a></p>
+  </form>`;
+  $('rsback').onclick = (e) => (e.preventDefault(), renderSetup());
+  $('rsf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const file = $('rsfile').files[0];
+    const password = $('rspw').value;
+    if (!file) return renderRestoreSetup('Choose the backup file first.');
+    try {
+      S.snap = await restoreLocalAccount(await readBackupFile(file, password), password);
+      S.unlocked = true;
+      S.view = 'sell';
+      S.restored = false;
+      render();
+      toast('Backup restored');
+    } catch (e) {
+      renderRestoreSetup(e.message || 'Could not restore that file.');
+    }
+  };
+}
+
 async function shareBackup() {
   const data = await readEverything();
-  await shareFile(`${slug()}-backup-${stamp()}.json`, 'application/json', backupJson(data));
+  await shareFile(`${slug()}-backup-${stamp()}.json`, 'application/json', await backupText(data));
   await kv.set('lastBackupAt', Date.now());
 }
 
@@ -2290,6 +2414,7 @@ function restoreSheet(message) {
        ${message ? `<div class="note bad" role="alert">${esc(message)}</div>` : ''}
        <div class="note warn">Restoring <b>replaces</b> the menu, sales, open orders, expenses and refunds on this phone with the ones in the file. Your password stays as it is.</div>
        <label for="rf">Backup file</label><input id="rf" type="file" accept=".json,application/json">
+       <label for="rfpw">Backup password <span class="mute">(for a locked backup)</span></label><input id="rfpw" type="password" autocomplete="current-password">
      </div>
      <footer><button class="btn block" id="go">Restore</button></footer>`,
     (p) => {
@@ -2297,16 +2422,14 @@ function restoreSheet(message) {
         const f = $('rf').files[0];
         if (!f) return restoreSheet('Choose the backup file first.');
         try {
-          const b = parseBackup(await f.text());
+          const b = await readBackupFile(f, $('rfpw').value);
           if (!confirm(`Replace everything on this phone with the backup from ${new Date(b.savedAt).toLocaleString()}? It has ${b.sales.length} sale${b.sales.length === 1 ? '' : 's'}.`)) return;
           if (!(await managerOK('Restore a backup (replaces everything on this phone).'))) return;
-          // Refuse to restore a backup from a different restaurant/branch onto this phone.
-          if (b.snapshot && S.snap &&
-              (b.snapshot.branch?.name || b.snapshot.branch?.id) &&
-              (S.snap.branch?.name || S.snap.branch?.id) &&
-              (b.snapshot.branch.name !== S.snap.branch.name || b.snapshot.branch.id !== S.snap.branch.id)) {
-            return restoreSheet(`This backup is from a different restaurant/branch ("${esc(b.snapshot.branch.name || '')}") than this phone ("${esc(S.snap.branch.name || '')}"). Restoring it would scramble your menu and sales.`);
-          }
+          // Another shop's file replaces this one: say so plainly, and only refuse when nothing was agreed.
+          const theirs = b.snapshot.branch?.name || '';
+          const mine = S.snap?.branch?.name || '';
+          if (theirs && mine && theirs !== mine && (await sales.count()) &&
+              !confirm(`This backup is from "${theirs}", but this phone has sales for "${mine}". Replace them?`)) return;
           b.snapshot.local = true; // a backup restores a phone account, never a server menu
           await replaceEverything(b);
           booksDirty = true;
@@ -2655,12 +2778,23 @@ async function settingsCard() {
         ${regionFields({ ...S.snap.restaurant, country: S.snap.branch.country })}
         <button class="btn ghost block mt" type="submit">${setupText('Save regional settings')}</button>
       </form>` : ''}
+      ${S.snap.local ? `<form id="st-profile" class="mt" aria-label="Bill details">
+        <h3 style="margin:1rem 0 .2rem;font-size:.95rem">On your bills</h3>
+        <label for="bp-address">Address</label><input id="bp-address" maxlength="200" value="${esc(S.snap.branch.address || '')}">
+        <label for="bp-phone">Phone</label><input id="bp-phone" type="tel" maxlength="30" value="${esc(S.snap.branch.phone || '')}">
+        <label for="bp-gst">Tax number (GSTIN, VAT...)</label><input id="bp-gst" maxlength="30" autocapitalize="characters" value="${esc(S.snap.branch.gstNumber || '')}">
+        <label for="bp-label">Tax name</label><input id="bp-label" maxlength="12" value="${esc(S.snap.branch.taxLabel || 'Tax')}">
+        <label for="bp-mode">Menu prices</label><select id="bp-mode"><option value="INCLUSIVE" ${S.snap.branch.taxMode === 'EXCLUSIVE' ? '' : 'selected'}>Include tax</option><option value="EXCLUSIVE" ${S.snap.branch.taxMode === 'EXCLUSIVE' ? 'selected' : ''}>Tax is added on top</option></select>
+        <label for="bp-paper">Printer paper</label><select id="bp-paper"><option value="58" ${S.snap.branch.printerPaperWidthMm >= 80 ? '' : 'selected'}>58 mm</option><option value="80" ${S.snap.branch.printerPaperWidthMm >= 80 ? 'selected' : ''}>80 mm</option></select>
+        <button class="btn ghost block mt" type="submit">Save bill details</button>
+      </form>` : ''}
       <button class="btn line block" id="st-staff">Staff &amp; PINs${S.staff.length ? ` (${S.staff.filter((p) => p.active !== false).length})` : ''}</button>
       <label for="st-sc" class="mt">Service charge offered (%)</label>
       <input id="st-sc" type="number" inputmode="decimal" min="0" max="25" step="0.5" value="${S.scPct || ''}" placeholder="0 = off">
       <small class="mute">Never added by itself: the cashier ticks it only when the guest agrees (it cannot be compulsory). It reaches the server as a tip.</small>
       <h3 style="margin:1rem 0 .2rem;font-size:.95rem">Automatic backup</h3>
       <p class="mute" style="margin:0">${auto ? (info ? `Last saved ${esc(new Date(info.at).toLocaleString())} to <b>${esc(info.location)}</b>${info.survivesUninstall ? '' : ' (removed if the app is uninstalled: copy it off the phone)'}.` : 'Saves everything once a day to Download/OrderRestro on this phone (the last 7 days are kept).') : 'Works in the OrderRestro app.'}</p>
+      <p class="mute" style="margin:0">${(await kv.get('backupKey')) ? 'Backups are locked with your password. Without it they cannot be opened, so keep it safe.' : 'Backups are not locked yet: lock the app and open it with your password once, or sign in again.'}</p>
       ${auto ? '<button class="btn ghost block mt" id="st-bk">Back up now</button>' : ''}
     </div>`;
 }
@@ -2678,6 +2812,14 @@ function bindSettings(redraw) {
       } catch (e) { toast(setupText(e.message), 4500, setupLanguage); }
     };
   }
+  if ($('st-profile')) $('st-profile').onsubmit = async (event) => {
+    event.preventDefault();
+    const values = { address: $('bp-address').value, phone: $('bp-phone').value, gstNumber: $('bp-gst').value, taxLabel: $('bp-label').value, taxMode: $('bp-mode').value, paperWidthMm: $('bp-paper').value };
+    if (!(await managerOK('Change what is printed on bills and how tax is worked out.'))) return;
+    S.snap = await saveLocalProfile(S.snap, values);
+    toast('Bill details saved');
+    redraw();
+  };
   if ($('st-staff')) $('st-staff').onclick = () => staffSheet();
   const sc = $('st-sc');
   if (sc)
@@ -2714,7 +2856,7 @@ async function autoBackup(force = false) {
   try {
     const data = await readEverything();
     if (!force && !data.sales.length && !data.orders.length) return false; // nothing worth saving yet
-    const r = await np.saveBackup({ name: `orderrestro-auto-${slug()}-${day}.json`, prefix: 'orderrestro-auto-', text: backupJson(data), keep: 7 });
+    const r = await np.saveBackup({ name: `orderrestro-auto-${slug()}-${day}.json`, prefix: 'orderrestro-auto-', text: await backupText(data), keep: 7 });
     await kv.set('autoBackupDay', day);
     await kv.set('autoBackupInfo', { at: Date.now(), location: r.location, survivesUninstall: !!r.survivesUninstall });
     await kv.set('lastBackupAt', Date.now());
@@ -2757,7 +2899,7 @@ async function viewSyncLocal() {
       <dl class="kv">
         <dt>Account</dt><dd>${esc(S.snap.user.name)} &middot; ${esc(S.snap.restaurant.name)}</dd>
         <dt>Where it is kept</dt><dd>On this phone only</dd>
-        <dt>Sales taken</dt><dd>${(await sales.all()).length}</dd>
+        <dt>Sales taken</dt><dd>${await sales.count()}</dd>
         <dt>Dishes</dt><dd>${S.snap.items.length}</dd>
       </dl>
       <button class="btn block mt" id="conn">Connect to a server</button>

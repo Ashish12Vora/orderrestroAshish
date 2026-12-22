@@ -424,8 +424,8 @@ export function syncNow({ refreshMenu = true } = {}) {
 export async function heartbeat(base, synced = false, lastError) {
   try {
     const c = await counts();
-    const sa = (await sales.all()).filter((s) => s.status === 'pending').length;
-    const refused = (await sales.all()).filter((s) => s.status === 'refused').length;
+    const sa = await sales.countStatus('pending');
+    const refused = await sales.countStatus('refused');
     const r = await request(base, 'POST', '/api/v1/pos-devices/heartbeat', {
       deviceId: await kv.get('deviceId'),
       name: (await kv.get('deviceName')) || 'Phone',

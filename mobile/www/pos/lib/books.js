@@ -286,3 +286,9 @@ export function parseBackup(text) {
   if (!b.snapshot || !Array.isArray(b.snapshot.items)) throw new Error('The backup has no menu in it.');
   return { snapshot: b.snapshot, sales: arr(b.sales), orders: arr(b.orders), kots: arr(b.kots), refunds: arr(b.refunds), expenses: arr(b.expenses), shifts: arr(b.shifts), reservations: arr(b.reservations), events: Array.isArray(b.events) ? b.events : undefined, counters: b.counters && typeof b.counters === 'object' ? b.counters : undefined, savedAt: b.savedAt };
 }
+
+/** Enough digits to reach someone: national numbers run from 6 to 15 (E.164) across countries. */
+export const phoneOk = (v) => {
+  const digits = String(v || '').replace(/\D/g, '').length;
+  return digits >= 6 && digits <= 15;
+};
