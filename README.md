@@ -121,11 +121,16 @@ Then tell your agent: *"Read https://raw.githubusercontent.com/Raktim94/orderres
 
 Point your agent at [`prompts/AI_INTEGRATION_PROMPT.md`](prompts/AI_INTEGRATION_PROMPT.md) for the verified endpoints, scopes, server-side Next.js pattern, MCP setup and test checklist. See also [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt).
 
-## Watch the walkthrough
+## Watch the videos
 
-[![Watch the 17-minute OrderRestro walkthrough](https://img.youtube.com/vi/L7nXdduvExc/hqdefault.jpg)](https://youtu.be/L7nXdduvExc)
+| | |
+|---|---|
+| [![Full walkthrough, 17 minutes](docs/assets/videos/L7nXdduvExc.webp)](https://youtu.be/L7nXdduvExc) | [![Mobile app tutorial](docs/assets/videos/BheQuzUg6ns.webp)](https://youtu.be/BheQuzUg6ns) |
+| **[Full walkthrough](https://youtu.be/L7nXdduvExc)** (17 min): setup, menu pricing, orders, kitchen service and reports. | **[Mobile app tutorial](https://youtu.be/BheQuzUg6ns)**: the latest tour of the phone app. |
+| [![Android phone app, 10 minutes](docs/assets/videos/hktlss8u16w.webp)](https://youtu.be/hktlss8u16w) | [![Stock Journal, 6 minutes](docs/assets/videos/mlcK4KAXVgU.webp)](https://youtu.be/mlcK4KAXVgU) |
+| **[Run your restaurant from your phone](https://youtu.be/hktlss8u16w)** (10 min): the Android app. | **[Stock Journal](https://youtu.be/mlcK4KAXVgU)** (6 min): record stock, production and waste. |
 
-A 17-minute tour from setup and menu pricing to orders, kitchen service and reports.
+The videos use sample data and a synthetic voice. They are also on the [website](https://orderrestro.nodedr.com/how-to-use).
 
 ## Features
 
@@ -186,25 +191,37 @@ Every release is documented in [`docs/`](docs/) as `CHANGELOG-<version>.md`.
 
 ## Screenshots
 
-Taken from a fresh 1.55.2 install with a small sample restaurant.
+The same images as the [website](https://orderrestro.nodedr.com/), taken from a current install with a small sample restaurant.
+
+**On a computer**
 
 | | |
 |---|---|
-| ![Dashboard](docs/screenshots/dashboard-light.png) | ![Dashboard (dark)](docs/screenshots/dashboard-dark.png) |
-| Dashboard, light | Dashboard, dark |
-| ![Point of Sale](docs/screenshots/pos-light.png) | ![Kitchen Display](docs/screenshots/kds-light.png) |
-| Point of sale | Kitchen display with live timers |
-| ![Tables](docs/screenshots/tables-light.png) | ![Reservations](docs/screenshots/reservations-light.png) |
-| Floor view and waitlist | Reservations |
-| ![Customers](docs/screenshots/customers-light.png) | ![Menu](docs/screenshots/menu-light.png) |
-| Customers and loyalty | Menu management with the combo builder |
-| ![Inventory](docs/screenshots/inventory-light.png) | ![Purchase Orders](docs/screenshots/purchase-orders-light.png) |
-| Inventory and weighted-average cost | Purchase orders |
+| ![Dashboard](docs/site-screens/pc-dashboard.webp) | ![Point of sale](docs/site-screens/pc-pos.webp) |
+| Dashboard | Point of sale |
+| ![Kitchen display](docs/site-screens/pc-kds.webp) | ![Tables](docs/site-screens/pc-tables.webp) |
+| Kitchen display with live timers | Floor view and tables |
+| ![Orders](docs/site-screens/pc-orders.webp) | ![Reservations](docs/site-screens/pc-reservations.webp) |
+| Orders | Reservations |
+| ![Menu](docs/site-screens/pc-menu.webp) | ![Inventory](docs/site-screens/pc-inventory.webp) |
+| Menu management | Inventory |
+| ![Customers](docs/site-screens/pc-customers.webp) | ![Reports](docs/site-screens/pc-reports.webp) |
+| Customers and loyalty | Reports |
+
+**On a phone**
+
+| | | | |
+|---|---|---|---|
+| ![Sell](docs/site-screens/phone-sell.webp) | ![Tables](docs/site-screens/phone-tables.webp) | ![Pay by UPI](docs/site-screens/phone-pay-upi.webp) | ![Sales offline](docs/site-screens/phone-sales-offline.webp) |
+| Sell | Tables | Pay by UPI | Sales kept offline |
 
 <details>
-<summary>Mobile (390 px)</summary>
+<summary>More app screens</summary>
 
-![Dashboard on mobile](docs/screenshots/dashboard-mobile.png)
+| | | |
+|---|---|---|
+| ![POS](docs/site-screens/app-pos.webp) | ![Kitchen](docs/site-screens/app-kds.webp) | ![Orders](docs/site-screens/app-orders.webp) |
+| ![Dashboard](docs/site-screens/app-dashboard.webp) | ![Inventory](docs/site-screens/app-inventory.webp) | ![Reports](docs/site-screens/app-reports.webp) |
 
 </details>
 
