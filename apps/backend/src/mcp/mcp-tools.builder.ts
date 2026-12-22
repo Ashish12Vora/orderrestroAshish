@@ -16,6 +16,11 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { McpInventoryTools } from './mcp-inventory-tools';
 import { McpOrderTools } from './mcp-order-tools';
+import {
+  COMPACT_INSTRUCTIONS,
+  compactToolDefs,
+  runCompactTool,
+} from './mcp-compact';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertMayManageRole } from '../common/privilege-ceiling';
 import { BranchAccessService } from '../common/services/branch-access.service';
@@ -151,6 +156,34 @@ export class McpToolsBuilder {
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly inventoryTools?: McpInventoryTools,
   ) {}
+
+  /** The compact endpoint: three tools in front of the same catalog (see mcp-compact.ts). */
+  buildCompact(actor: SessionUser): McpServer {
+    const server = new McpServer(
+      { name: 'orderrestro', version: '1.0.0' },
+      {
+        capabilities: { tools: {} },
+        instructions: `${MCP_INSTRUCTIONS} ${COMPACT_INSTRUCTIONS}`,
+      },
+    );
+    const all = this.toolDefs(actor);
+    const allowed = all.filter((t) => toolAllowed(actor, t.requiredPermission));
+
+    server.server.setRequestHandler(ListToolsRequestSchema, () => ({
+      tools: compactToolDefs(allowed),
+    }));
+    server.server.setRequestHandler(CallToolRequestSchema, (request) =>
+      runCompactTool(
+        allowed,
+        // `all`, not `allowed`: a forbidden tool answers "Missing permission".
+        (name, args) => this.executeAuthorized(all, actor, name, args),
+        request.params.name,
+        request.params.arguments ?? {},
+      ),
+    );
+
+    return server;
+  }
 
   build(actor: SessionUser): McpServer {
     const server = new McpServer(

@@ -1475,6 +1475,7 @@
   "Loyalty points entry": "Movimiento de puntos de fidelidad",
   "Loyalty program": "Programa de fidelización",
   "MCP server URL": "URL del servidor MCP",
+  "Fewer tokens: if your client loads every tool up front, use this compact URL instead. Same key and permissions.": "Menos tokens: si su cliente carga todas las herramientas al inicio, use esta URL compacta. Misma clave y mismos permisos.",
   "Made": "Producido",
   "Made (actual quantity)": "Producido (cantidad real)",
   "Made at": "Lugar de producción",

@@ -53,16 +53,18 @@ export class McpInventoryTools {
         name: 'list_low_stock',
         title: 'List low-stock items',
         description:
-          'Stock items at or below their reorder level at one location, the ones to buy next.',
+          'Stock items at or below their reorder level at one location, the ones to buy next. trackedItems is how many stock items exist: 0 means stock is not being tracked, not that nothing is low.',
         inputSchema: props,
         readOnly: true,
         requiredPermission: 'inventory.manage',
-        handler: async (args) =>
-          json(
-            capped(
-              await this.inventory.lowStockIngredients(await branch(args)),
-            ),
-          ),
+        handler: async (args) => {
+          const branchId = await branch(args);
+          return json({
+            trackedItems: (await this.inventory.listIngredients(branchId))
+              .length,
+            ...capped(await this.inventory.lowStockIngredients(branchId)),
+          });
+        },
       },
       {
         name: 'list_suppliers',

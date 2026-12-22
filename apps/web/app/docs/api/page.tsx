@@ -44,10 +44,15 @@ export default function ApiDocsPage() {
       <DocSection heading="MCP server">
         <p>
           Point your MCP client at <code className="rounded bg-card px-1.5 py-0.5 text-foreground">https://your-domain/api/v1/mcp</code>{" "}
-          with header <code className="rounded bg-card px-1.5 py-0.5 text-foreground">Authorization: Bearer &lt;key&gt;</code>. It&rsquo;s
-          a deliberately curated set of tools — nothing destructive (no deletes, no user/role management, no backup
-          restore) is reachable through MCP, and every tool re-checks the same permission the equivalent page in the
-          app would require.
+          with header <code className="rounded bg-card px-1.5 py-0.5 text-foreground">Authorization: Bearer &lt;key&gt;</code>. Every tool re-checks
+          the same permission the equivalent page in the app requires. Some tools change or delete data or record
+          money; they are marked destructive so your client can ask before running them.
+        </p>
+        <p>
+          To save model tokens, clients that load every tool up front can use{" "}
+          <code className="rounded bg-card px-1.5 py-0.5 text-foreground">https://your-domain/api/v1/mcp/compact</code>{" "}
+          instead: same key and permissions, three tools instead of the whole list. Clients that already search tools on
+          demand (such as Claude Code) gain little.
         </p>
         <DocList
           items={[

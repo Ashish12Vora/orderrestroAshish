@@ -81,6 +81,10 @@ function StaffApiKeysCard() {
         <code className="mt-1 block overflow-x-auto rounded bg-background/60 p-2 font-mono text-xs">
           {typeof window !== "undefined" ? window.location.origin : ""}/api/v1/mcp
         </code>
+        <p className="mt-2">{t("Fewer tokens: if your client loads every tool up front, use this compact URL instead. Same key and permissions.")}</p>
+        <code className="mt-1 block overflow-x-auto rounded bg-background/60 p-2 font-mono text-xs">
+          {typeof window !== "undefined" ? window.location.origin : ""}/api/v1/mcp/compact
+        </code>
         <p className="mt-2">
           {t("Point your MCP client at that URL with header")} <code className="font-mono">Authorization: Bearer &lt;key&gt;</code>{t(". See")} <a href="/docs/api" className="underline">{t("API docs")}</a> {t("for the full tool list.")}
         </p>

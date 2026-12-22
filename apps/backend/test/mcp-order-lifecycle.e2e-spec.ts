@@ -338,4 +338,44 @@ run('MCP order lifecycle + Integration API (e2e)', () => {
         .expect(403);
     });
   });
+
+  it('compact endpoint: same key and permissions, three tools', async () => {
+    const compact = async (
+      method: string,
+      params?: unknown,
+      key = staffKey,
+    ) => {
+      const res = await http()
+        .post('/api/v1/mcp/compact')
+        .set('Authorization', `Bearer ${key}`)
+        .set('Accept', 'application/json, text/event-stream')
+        .send({ jsonrpc: '2.0', id: ++rpcId, method, params });
+      const data = res.text?.split('\n').find((l) => l.startsWith('data:'));
+      return {
+        status: res.status,
+        result: data ? JSON.parse(data.slice(5)).result : undefined,
+      };
+    };
+    expect((await compact('tools/list', undefined, 'nope')).status).toBe(401);
+
+    const { result } = await compact('tools/list');
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'find_tools',
+      'read',
+      'write',
+    ]);
+
+    const read = await compact('tools/call', {
+      name: 'read',
+      arguments: {
+        calls: [
+          { name: 'list_locations', fields: ['id'] },
+          { name: 'list_menu', arguments: { branchId: 'not-mine' } },
+        ],
+      },
+    });
+    const rows = JSON.parse(read.result.content[0].text);
+    expect(rows[0].data).toContainEqual({ id: BRANCH });
+    expect(rows[1].error).toBeDefined();
+  });
 });

@@ -32,6 +32,84 @@ with header `Authorization: Bearer <personal api key>`. Create a key from
 The server is stateless HTTP (Streamable HTTP transport, no server-held
 session) — every request is authenticated independently by the key.
 
+### Compact endpoint (fewer tokens)
+
+```
+https://<your-orderrestro-domain>/api/v1/mcp/compact
+```
+
+Same key, same permissions, same audit trail. Instead of the whole catalog it
+lists three tools:
+
+| Tool | What it does |
+|---|---|
+| `find_tools` | Argument schema of tools, by name or search words |
+| `read` | Up to 5 read-only tools in one call, with `fields` (keys kept per row) and `limit` |
+| `write` | One tool that changes data (marked destructive, so clients ask first) |
+
+**When to use it.** Use it with clients that send every tool definition to the
+model. Clients with their own tool search (Claude Code, by default) already
+avoid most of that cost and gain little.
+
+**Trade-offs.** The client can no longer approve or block tools one by one:
+all changes arrive as `write`, so always-allowing `write` allows every change
+your role can make. Keep it on "ask", or use a key with a read-only role.
+Server-side permissions and `checkout_order`'s `confirm=true` still apply.
+Replies over 60,000 characters are cut off with a notice. A batch counts as
+one request against the rate limit.
+
+**Turning it off.** Point the client back at `/api/v1/mcp`, or revoke the key.
+
+**Offline and LAN.** Both endpoints are served by your own backend. No
+Cloudflare account or internet connection is needed by the server (your AI
+client's model may still need one).
+
+#### Measured token use
+
+Test data: the demo seed (2 orders, no stock items), owner key, 67 tools.
+Model: Claude Sonnet 5.6 through `claude -p`, **one run per task**, so treat
+the numbers as indicative. Input includes cached tokens, which are billed at a
+lower rate, so the money saved is smaller than the token figures.
+
+Client loads all tools (`ENABLE_TOOL_SEARCH=false`):
+
+| Task | Input: standard | Input: compact | Output: standard / compact |
+|---|---|---|---|
+| Today's summary | 39,311 | 9,481 | 278 / 540 |
+| Five popular items | 39,187 | 7,979 | 344 / 387 |
+| Low stock | 39,064 | 7,897 | 194 / 231 |
+| Combined question | 53,684 | 8,447 | 693 / 635 |
+
+Claude Code with its default tool search:
+
+| Task | Input: standard | Input: compact |
+|---|---|---|
+| Today's summary | 14,480 | 13,499 |
+| Five popular items | 14,733 | 12,353 |
+| Low stock | 12,654 | 11,936 |
+| Combined question | 20,217 | 16,652 |
+
+Tool definitions alone, estimated with the `o200k_base` tokenizer: 7,745
+(standard) against 613 (compact). Individual results are slightly larger in
+compact mode because of the wrapper. Response times were similar (about 4 to
+9 seconds per task, mostly model time).
+
+To repeat the estimate (read-only, safe on a real install):
+
+```
+ORDERRESTRO_URL=https://<domain> ORDERRESTRO_MCP_KEY=<key> node scripts/mcp-token-compare.mjs
+```
+
+It has been exercised with Claude Code and the raw HTTP protocol. Other MCP
+clients have not been tested.
+
+#### Why not Cloudflare Code Mode?
+
+Code Mode has a model write code that runs in a sandbox. Its supported sandbox
+is Cloudflare Workers; OrderRestro is self-hosted, often on a restaurant LAN,
+and we do not want to build a code sandbox of our own. Three plain tools get
+most of the saving with no code execution.
+
 ### Available tools
 
 An AI agent can run the whole order lifecycle: look up the menu and tables,
