@@ -324,9 +324,8 @@ export class AiService {
       // In KitchenOS and modern Gemini endpoints, 'gemini-flash-latest' or 'gemini-3.8-flash' is active
       // Only allow known Gemini model ids into the provider URL; an unknown
       // id (e.g. an OpenAI/Claude id from an older UI) falls back to the default.
-      const allowedGeminiModels = GEMINI_MODELS;
       const modelToUse =
-        selectedModel && allowedGeminiModels.has(selectedModel)
+        selectedModel && GEMINI_MODELS.has(selectedModel)
           ? selectedModel
           : 'gemini-flash-latest';
 
