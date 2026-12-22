@@ -60,6 +60,43 @@ describe('AiService.executeAction tenancy', () => {
   });
 });
 
+describe('AiService executeAction partial pipeline', () => {
+  it('reports the steps that ran before one failed', async () => {
+    const ok = jest.fn().mockResolvedValue({
+      content: [
+        { type: 'text', text: JSON.stringify({ message: 'first done' }) },
+      ],
+    });
+    const bad = jest.fn().mockResolvedValue({
+      content: [{ type: 'text', text: 'boom' }],
+      isError: true,
+    });
+    const svc = new AiService(
+      { get: jest.fn() } as never,
+      {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b1' }) },
+      } as never,
+      {
+        toolDefs: jest.fn().mockReturnValue([
+          { name: 'tool_ok', requiredPermission: undefined, handler: ok },
+          { name: 'tool_bad', requiredPermission: undefined, handler: bad },
+        ]),
+      } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+    const res = await svc.executeAction({
+      user,
+      branchId: 'b1',
+      actionPayload: {
+        actions: [{ toolName: 'tool_ok' }, { toolName: 'tool_bad' }],
+      } as never,
+    });
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('first done');
+    expect(res.message).toContain('boom');
+  });
+});
+
 describe('AiService.executeAction tool matching', () => {
   it('renders the dashboard currency in revenue summaries', async () => {
     const handler = jest.fn().mockResolvedValue({

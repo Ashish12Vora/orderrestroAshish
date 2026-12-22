@@ -507,6 +507,12 @@ export class AiService {
     }
 
     const executionResults: string[] = [];
+    // A pipeline that stops halfway must say what already ran, or the
+    // operator cannot tell what changed in their data.
+    const ranBefore = () =>
+      executionResults.length
+        ? `Steps that ran before this: ${executionResults.join(' ')}`
+        : '';
     const allTools = this.mcpToolsBuilder.toolDefs(user);
 
     for (const step of actionList) {
@@ -642,7 +648,12 @@ export class AiService {
           return {
             success: false,
             branchId: targetBranchId,
-            message: `Tool "${matchedTool.name}" failed: ${errText}`,
+            message: [
+              ranBefore(),
+              `Tool "${matchedTool.name}" failed: ${errText}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
           };
         }
 
@@ -686,7 +697,12 @@ export class AiService {
         return {
           success: false,
           branchId: targetBranchId,
-          message: `Execution failed on tool "${matchedTool.name}": ${toolErr?.message || toolErr}`,
+          message: [
+            ranBefore(),
+            `Execution failed on tool "${matchedTool.name}": ${toolErr?.message || toolErr}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
         };
       }
     }
