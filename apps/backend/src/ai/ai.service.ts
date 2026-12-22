@@ -72,7 +72,7 @@ export class AiService {
       return {
         role: 'assistant',
         code: 'NO_AI_KEY',
-        text: '⚠️ **No AI Key Detected**: Please ensure `GEMINI_API_KEY` is present in your root `.env` and restart the backend container (`docker compose up -d backend`).',
+        text: '⚠️ **No AI Key Detected**: Add `GEMINI_API_KEY` or `OPENAI_API_KEY` to the server environment and restart the backend (`docker compose up -d backend`).',
       };
     }
 
@@ -82,6 +82,7 @@ export class AiService {
         lastMessage.image,
         lastMessage.content,
         geminiKey || undefined,
+        openaiKey || undefined,
       );
     }
 
@@ -123,6 +124,7 @@ export class AiService {
     image: { mimeType: string; data: string },
     userPrompt: string,
     resolvedApiKey?: string,
+    openaiKey?: string,
   ) {
     const geminiKey =
       resolvedApiKey ||
@@ -182,13 +184,75 @@ export class AiService {
       }
     }
 
-    // No Gemini key (vision runs only on Gemini) or the call failed: say so,
-    // and never offer an import for an image nobody read.
+    if (openaiKey) {
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              { role: 'system', content: SYSTEM_GUIDE_PROMPT },
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text:
+                      userPrompt ||
+                      'Analyze this recipe or invoice image. Extract all ingredients, quantities, suggested dishes, and packaging. Provide a clear reasoning thought process, followed by an ACTION_PROPOSAL block to record them.',
+                  },
+                  {
+                    type: 'image_url',
+                    image_url: {
+                      url: `data:${image.mimeType};base64,${image.data}`,
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+        const data = await res.json();
+        if (data?.error) {
+          this.logger.error(
+            `OpenAI vision API error: ${JSON.stringify(data.error)}`,
+          );
+          return {
+            role: 'assistant',
+            code: 'PROVIDER_ERROR',
+            text: `⚠️ **AI Service Error (${data.error.code || 'API Error'})**: ${data.error.message || 'Unknown error from OpenAI API.'}`,
+            isVision: true,
+          };
+        }
+        const text: string | undefined = data?.choices?.[0]?.message?.content;
+        if (text) {
+          const parsed = this.parseAssistantReply(text);
+          return {
+            role: 'assistant',
+            text: parsed.text,
+            isVision: true,
+            questionCard: parsed.questionCard,
+            actionProposal: parsed.actionProposal,
+          };
+        }
+      } catch (err) {
+        this.logger.error('OpenAI vision API error', err);
+      }
+    }
+
+    // No vision-capable key, or the call failed: say so, and never offer an
+    // import for an image nobody read.
     return {
       role: 'assistant',
-      text: geminiKey
-        ? 'The image could not be analyzed. Try again with a clearer photo, or type what it contains.'
-        : 'Reading images needs a Gemini key (GEMINI_API_KEY). Add one in the server .env and restart the backend.',
+      text:
+        geminiKey || openaiKey
+          ? 'The image could not be analyzed. Try again with a clearer photo, or type what it contains.'
+          : 'Reading images needs a Gemini or OpenAI key. Add one in the server .env and restart the backend.',
       isVision: true,
     };
   }
@@ -260,9 +324,8 @@ export class AiService {
       // In KitchenOS and modern Gemini endpoints, 'gemini-flash-latest' or 'gemini-3.8-flash' is active
       // Only allow known Gemini model ids into the provider URL; an unknown
       // id (e.g. an OpenAI/Claude id from an older UI) falls back to the default.
-      const allowedGeminiModels = GEMINI_MODELS;
       const modelToUse =
-        selectedModel && allowedGeminiModels.has(selectedModel)
+        selectedModel && GEMINI_MODELS.has(selectedModel)
           ? selectedModel
           : 'gemini-flash-latest';
 
@@ -393,9 +456,17 @@ export class AiService {
         actionProposal: parsed.actionProposal,
       };
     } catch (error) {
+      this.logger.error('OpenAI call failed', error);
+      // Same mapping as Gemini: AbortSignal.timeout() rejects with TimeoutError.
+      if ((error as Error)?.name === 'TimeoutError') {
+        return {
+          role: 'assistant',
+          code: 'TIMEOUT',
+          text: `⚠️ **Connection Error**: ${(error as Error).message || 'The AI provider took too long to answer.'}`,
+        };
+      }
       // A transport failure (offline, DNS, reset): the offline answer is still
       // useful, so keep it rather than a raw exception.
-      this.logger.error('OpenAI call failed', error);
       return this.generateSmartFallback(
         messages[messages.length - 1]?.content || '',
       );
@@ -508,6 +579,12 @@ export class AiService {
 
     const executionResults: string[] = [];
     let namedSteps = 0;
+    // A pipeline that stops halfway must say what already ran, or the
+    // operator cannot tell what changed in their data.
+    const ranBefore = () =>
+      executionResults.length
+        ? `Steps that ran before this: ${executionResults.join(' ')}`
+        : '';
     const allTools = this.mcpToolsBuilder.toolDefs(user);
 
     for (const step of actionList) {
@@ -627,11 +704,13 @@ export class AiService {
       }
 
       const toolArgs = {
-        branchId: targetBranchId,
         ...stepParams,
         ...(actionPayload.deleteItems?.length
           ? { itemNames: actionPayload.deleteItems }
           : {}),
+        // Access was checked for this branch; model-supplied parameters must
+        // never replace it.
+        branchId: targetBranchId,
       };
 
       try {
@@ -644,7 +723,12 @@ export class AiService {
           return {
             success: false,
             branchId: targetBranchId,
-            message: `Tool "${matchedTool.name}" failed: ${errText}`,
+            message: [
+              ranBefore(),
+              `Tool "${matchedTool.name}" failed: ${errText}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
           };
         }
 
@@ -688,7 +772,12 @@ export class AiService {
         return {
           success: false,
           branchId: targetBranchId,
-          message: `Execution failed on tool "${matchedTool.name}": ${toolErr?.message || toolErr}`,
+          message: [
+            ranBefore(),
+            `Execution failed on tool "${matchedTool.name}": ${toolErr?.message || toolErr}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
         };
       }
     }

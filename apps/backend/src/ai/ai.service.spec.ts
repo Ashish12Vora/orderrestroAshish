@@ -60,6 +60,77 @@ describe('AiService.executeAction tenancy', () => {
   });
 });
 
+describe('AiService executeAction partial pipeline', () => {
+  it('reports the steps that ran before one failed', async () => {
+    const ok = jest.fn().mockResolvedValue({
+      content: [
+        { type: 'text', text: JSON.stringify({ message: 'first done' }) },
+      ],
+    });
+    const bad = jest.fn().mockResolvedValue({
+      content: [{ type: 'text', text: 'boom' }],
+      isError: true,
+    });
+    const svc = new AiService(
+      { get: jest.fn() } as never,
+      {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b1' }) },
+      } as never,
+      {
+        toolDefs: jest.fn().mockReturnValue([
+          { name: 'tool_ok', requiredPermission: undefined, handler: ok },
+          { name: 'tool_bad', requiredPermission: undefined, handler: bad },
+        ]),
+      } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+    const res = await svc.executeAction({
+      user,
+      branchId: 'b1',
+      actionPayload: {
+        actions: [{ toolName: 'tool_ok' }, { toolName: 'tool_bad' }],
+      } as never,
+    });
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('first done');
+    expect(res.message).toContain('boom');
+  });
+});
+
+describe('AiService executeAction branch scoping', () => {
+  it('ignores a branchId in the parameters; the checked branch wins', async () => {
+    const run = jest
+      .fn()
+      .mockResolvedValue({ content: [{ type: 'text', text: '{}' }] });
+    const tool = {
+      name: 'run_report',
+      requiredPermission: undefined,
+      handler: run,
+    };
+    const svc = new AiService(
+      { get: jest.fn() } as never,
+      {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b-own' }) },
+      } as never,
+      { toolDefs: jest.fn().mockReturnValue([tool]) } as never,
+      { assertAccess: jest.fn() } as never,
+    );
+    await svc.executeAction({
+      user,
+      branchId: 'b-own',
+      actionPayload: {
+        command: 'run_report',
+        parameters: { branchId: 'b-other' },
+      },
+    });
+    expect(run).toHaveBeenCalled();
+    const firstCall = run.mock.calls[0] as [
+      { all: () => Record<string, unknown> },
+    ];
+    expect(firstCall[0].all().branchId).toBe('b-own');
+  });
+});
+
 describe('AiService executeAction without a named step', () => {
   it('is a failure, not an empty success', async () => {
     const svc = new AiService(
@@ -216,13 +287,23 @@ describe('AiService vision fallback', () => {
     },
   ];
 
-  it('does not claim an analysis when only OpenAI is configured', async () => {
+  it('analyzes the image through OpenAI when only OpenAI is configured', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      json: () => ({
+        choices: [{ message: { content: 'Invoice: 3 items' } }],
+      }),
+    } as never);
     const res = await service('OPENAI_API_KEY').processChat({
       user,
       messages: imageMessage,
     } as never);
-    expect(res.text).toMatch(/Gemini key/);
-    expect(res).not.toHaveProperty('suggestedAction');
+    expect(res.text).toContain('Invoice: 3 items');
+    const call = spy.mock.calls[0] as [string, RequestInit];
+    expect(call[0]).toContain('api.openai.com');
+    const body = call[1].body as string;
+    expect(body).toContain('image_url');
+    expect(body).toContain('data:image/png;base64,AAAA');
+    spy.mockRestore();
   });
 
   it('does not claim an analysis when the vision call fails', async () => {
@@ -387,6 +468,17 @@ describe('AiService OpenAI errors', () => {
     expect(res.text).toContain('received your request');
     spy.mockRestore();
   });
+
+  it('maps an OpenAI timeout to TIMEOUT instead of the offline answer', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockRejectedValue(
+      Object.assign(new Error('The operation timed out'), {
+        name: 'TimeoutError',
+      }),
+    );
+    const res = (await ask(svc())) as { code?: string };
+    expect(res.code).toBe('TIMEOUT');
+    spy.mockRestore();
+  });
 });
 
 describe('AiService error codes', () => {
@@ -407,6 +499,12 @@ describe('AiService error codes', () => {
 
   it('flags a missing key with NO_AI_KEY', async () => {
     expect((await ask(svc('NONE'))).code).toBe('NO_AI_KEY');
+  });
+
+  it('names both providers in the missing-key hint', async () => {
+    const res = await ask(svc('NONE'));
+    expect(res.text).toContain('GEMINI_API_KEY');
+    expect(res.text).toContain('OPENAI_API_KEY');
   });
 
   it('flags a provider error with PROVIDER_ERROR', async () => {
