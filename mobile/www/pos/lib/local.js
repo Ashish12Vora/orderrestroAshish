@@ -186,7 +186,7 @@ export function addOnsText(item, locale = globalThis.navigator?.language) {
   return (item?.options?.[0]?.choices || []).map((c) => c.price ? `${c.name} = ${format.format(c.price)}` : c.name).join('\n');
 }
 
-export async function upsertDish(snap, { id, name, price, taxRate, isVeg, categoryName, stock, soldOut, halfPrice, barcode, addOns }) {
+export async function upsertDish(snap, { id, name, price, taxRate, isVeg, categoryName, stock, soldOut, halfPrice, barcode, addOns, image }) {
   name = String(name || '').trim();
   price = Number(price);
   taxRate = Number(taxRate || 0);
@@ -226,7 +226,9 @@ export async function upsertDish(snap, { id, name, price, taxRate, isVeg, catego
     const choices = parseAddOns(addOns, (options[0] && options[0].choices) || []);
     options = choices.length ? [{ id: (options[0] && options[0].id) || `loc-${newId()}`, name: 'Add-ons', min: 0, max: choices.length, choices }] : [];
   }
-  const row = { id: id || `loc-${newId()}`, categoryId, name, price: Math.round(price * 100) / 100, halfPrice: half, barcode: code, options, taxRate, isVeg: !!isVeg, sellOffline: true, stock: count, soldOut: (count != null && count <= 0) || (soldOut !== undefined ? !!soldOut : !!(old && old.soldOut)) };
+  // A photo is a small data: picture kept on the phone; undefined keeps the old one, '' removes it.
+  const picture = image === undefined ? (old && old.image) || null : /^data:image\//.test(image) ? image : null;
+  const row = { ...(picture ? { image: picture } : {}), id: id || `loc-${newId()}`, categoryId, name, price: Math.round(price * 100) / 100, halfPrice: half, barcode: code, options, taxRate, isVeg: !!isVeg, sellOffline: true, stock: count, soldOut: (count != null && count <= 0) || (soldOut !== undefined ? !!soldOut : !!(old && old.soldOut)) };
   const at = snap.items.findIndex((i) => i.id === row.id);
   if (at >= 0) snap.items[at] = row;
   else snap.items.push(row);

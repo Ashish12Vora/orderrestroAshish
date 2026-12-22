@@ -4142,5 +4142,6 @@
   "The AI provider returned an empty answer. Try again.": "El proveedor de IA devolvió una respuesta vacía. Inténtalo de nuevo.",
   "The AI provider refused the request: {detail}": "El proveedor de IA rechazó la solicitud: {detail}",
   "Phones must be on the same WiFi. If Windows asks about the firewall, allow access on private networks.": "Los teléfonos deben estar en la misma red WiFi. Si Windows pregunta por el firewall, permite el acceso en redes privadas.",
-  "Alerts while the app is closed are off: they need a self-built app with your own Firebase project. Alerts still arrive while the app is open.": "Las alertas con la app cerrada están desactivadas: requieren una app compilada por ti con tu propio proyecto de Firebase. Las alertas siguen llegando con la app abierta."
+  "Alerts while the app is closed are off: they need a self-built app with your own Firebase project. Alerts still arrive while the app is open.": "Las alertas con la app cerrada están desactivadas: requieren una app compilada por ti con tu propio proyecto de Firebase. Las alertas siguen llegando con la app abierta.",
+  "Add the WiFi address to the code (needs app 1.55 or newer)": "Añadir la dirección WiFi al código (requiere la app 1.55 o posterior)"
 }

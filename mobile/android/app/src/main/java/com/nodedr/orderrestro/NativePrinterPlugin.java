@@ -152,6 +152,39 @@ public class NativePrinterPlugin extends Plugin {
         }).start();
     }
 
+    /**
+     * Sends base64 ESC/POS data to a network printer (raw port 9100). Only
+     * addresses on the restaurant network are accepted.
+     */
+    @PluginMethod
+    public void netPrint(final PluginCall call) {
+        final String host = call.getString("host", "");
+        final String data = call.getString("data", "");
+        final int port = call.getInt("port", 9100);
+        if (host.isEmpty() || data.isEmpty() || port < 1 || port > 65535) {
+            call.reject("Choose a printer first.");
+            return;
+        }
+        new Thread(() -> {
+            try (java.net.Socket socket = new java.net.Socket()) {
+                java.net.InetAddress address = java.net.InetAddress.getByName(host);
+                if (!(address.isSiteLocalAddress() || address.isLinkLocalAddress())) {
+                    call.reject("A network printer must be on the restaurant network (an address such as 192.168.1.50).");
+                    return;
+                }
+                socket.connect(new java.net.InetSocketAddress(address, port), 4000);
+                socket.setSoTimeout(4000);
+                OutputStream out = socket.getOutputStream();
+                out.write(Base64.decode(data, Base64.DEFAULT));
+                out.flush();
+                socket.shutdownOutput();
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Could not reach the network printer. Check that it is on, on the same WiFi, and the address is right. (" + e.getMessage() + ")");
+            }
+        }).start();
+    }
+
     /** Opens Android's print dialog (Save as PDF, any installed printer) for an HTML document. */
     /**
      * Hand a text file (a CSV of sales, a JSON backup) to Android's share sheet,

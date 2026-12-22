@@ -137,11 +137,39 @@
         if (perm.camera !== 'granted' && perm.camera !== 'limited') { say('bad', 'Camera permission is needed to scan. You can type the address instead.'); return; }
         var r = await P.BarcodeScanner.scan({ formats: ['QR_CODE'] });
         var code = r.barcodes && r.barcodes[0] && r.barcodes[0].rawValue;
-        if (code) { var u = normalize(code, isLocal(code) ? 'local' : 'online'); if (isLocal(u)) inLocal.value = u; else inOnline.value = u; form.requestSubmit(); }
+        if (code) {
+          // One code can carry both addresses: https://online.example/#local=http://192.168.1.20:1995
+          var extra = /#local=([^&]+)/.exec(code);
+          if (extra) { code = code.split('#')[0]; inLocal.value = normalize(decodeURIComponent(extra[1]), 'local'); }
+          var u = normalize(code, isLocal(code) ? 'local' : 'online'); if (isLocal(u)) inLocal.value = u; else inOnline.value = u; form.requestSubmit();
+        }
       } catch (e) { say('bad', 'Could not scan. You can type the address instead.'); }
     });
   }
 
+  var find = document.getElementById('find');
+  if (native && P.ServerLink) {
+    find.hidden = false;
+    find.addEventListener('click', async function () {
+      find.disabled = true; var label = find.textContent; find.textContent = 'Looking…';
+      try {
+        var r = await P.ServerLink.discover();
+        var found = (r && r.servers) || [];
+        var box = document.getElementById('found');
+        box.innerHTML = '';
+        box.hidden = !found.length;
+        found.forEach(function (url) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.textContent = url;
+          b.addEventListener('click', function () { inLocal.value = url; form.requestSubmit(); });
+          box.appendChild(b);
+        });
+        if (!found.length) say('bad', 'No server found on this WiFi. Check the phone is on the restaurant WiFi, or type the address.');
+        else say('', '');
+      } catch (e) { say('bad', 'Could not search the network. You can type the address instead.'); }
+      finally { find.disabled = false; find.textContent = label; }
+    });
+  }
   drawRecent();
   if (native && P.ServerLink) {
     P.ServerLink.current().then(function (r) {

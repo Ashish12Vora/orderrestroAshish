@@ -33,6 +33,10 @@ export function MobileAppCard() {
   // "localhost" means nothing to a phone: offer this computer's network address instead.
   const url = onThisComputer ? chosen || server.lan[0] || here : here;
   const local = /localhost|127\.0\.0\.1/.test(url);
+  // Opened over https: the same code can also hand the phone the faster WiFi address.
+  const [both, setBoth] = useState(false);
+  const canCombine = url.startsWith("https://") && server.lan.length > 0;
+  const code = both && canCombine ? `${url}/#local=${encodeURIComponent(server.lan[0])}` : url;
   return (
     <Card className="flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex items-center gap-2">
@@ -50,11 +54,17 @@ export function MobileAppCard() {
       {url && (
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <div className="rounded-xl border bg-white p-3">
-            <QRCodeSVG value={url} size={148} level="M" marginSize={0} />
+            <QRCodeSVG value={code} size={148} level="M" marginSize={0} />
           </div>
           <div className="text-sm">
             <p className="text-muted-foreground">{t("Server address")}</p>
             <p className="break-all font-mono text-foreground">{url}</p>
+            {canCombine && (
+              <label className="mt-2 flex min-h-11 items-center gap-2 text-foreground">
+                <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
+                {t("Add the WiFi address to the code (needs app 1.55 or newer)")}
+              </label>
+            )}
             {onThisComputer && server.lan.length > 1 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {server.lan.map((address) => (

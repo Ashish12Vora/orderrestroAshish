@@ -100,6 +100,7 @@ export class StandaloneService {
           pausedUntil: true,
           taxRatePercent: true,
           isVeg: true,
+          imageUrl: true,
           isCombo: true,
           comboMinSelect: true,
           comboMaxSelect: true,
@@ -286,6 +287,7 @@ export class StandaloneService {
         halfPrice: i.halfPrice == null ? null : Number(i.halfPrice),
         taxRate: Number(i.taxRatePercent),
         isVeg: i.isVeg,
+        imageUrl: i.imageUrl ?? null,
         comboMinSelect: i.comboMinSelect,
         comboMaxSelect: i.comboMaxSelect,
         comboComponents: i.comboComponents.map((c) => ({

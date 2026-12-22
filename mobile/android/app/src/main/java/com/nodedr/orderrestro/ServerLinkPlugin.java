@@ -2,6 +2,7 @@ package com.nodedr.orderrestro;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -187,6 +188,56 @@ public class ServerLinkPlugin extends Plugin {
         if (impostor[0]) return "";
         if (!pick[0].isEmpty()) prefs(ctx).edit().putString(KEY_ACTIVE, pick[0]).apply();
         return pick[0];
+    }
+
+    /**
+     * Looks for OrderRestro servers on the WiFi the phone is on: asks every
+     * address of the same /24 network on the usual port. Takes a few seconds and
+     * needs nothing from the server, so it finds older versions too.
+     */
+    @PluginMethod
+    public void discover(final PluginCall call) {
+        final int port = call.getInt("port", 1995);
+        new Thread(() -> {
+            JSArray found = new JSArray();
+            try {
+                java.util.Set<String> prefixes = new java.util.LinkedHashSet<>();
+                for (java.net.NetworkInterface nic : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                    if (!nic.isUp() || nic.isLoopback() || !(nic.getName().startsWith("wlan") || nic.getName().startsWith("eth") || nic.getName().startsWith("ap"))) continue;
+                    for (java.net.InetAddress a : java.util.Collections.list(nic.getInetAddresses())) {
+                        if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                            String ip = a.getHostAddress();
+                            prefixes.add(ip.substring(0, ip.lastIndexOf('.') + 1));
+                        }
+                    }
+                }
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+                java.util.List<java.util.concurrent.Future<String>> checks = new java.util.ArrayList<>();
+                for (String prefix : prefixes) {
+                    for (int host = 1; host < 255; host++) {
+                        final String base = "http://" + prefix + host + ":" + port;
+                        final String ip = prefix + host;
+                        checks.add(pool.submit(() -> {
+                            try (java.net.Socket s = new java.net.Socket()) {
+                                s.connect(new java.net.InetSocketAddress(ip, port), 500);
+                            } catch (Exception e) {
+                                return null;
+                            }
+                            return reachable(base) ? base : null;
+                        }));
+                    }
+                }
+                pool.shutdown();
+                pool.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+                for (java.util.concurrent.Future<String> f : checks) {
+                    if (f.isDone() && f.get() != null) found.put(f.get());
+                }
+                pool.shutdownNow();
+            } catch (Exception ignored) {}
+            JSObject r = new JSObject();
+            r.put("servers", found);
+            call.resolve(r);
+        }).start();
     }
 
     @PluginMethod
