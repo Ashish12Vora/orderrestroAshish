@@ -1,7 +1,8 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 
 // Adapters a phone on the restaurant WiFi cannot reach.
-const VIRTUAL = /vethernet|virtualbox|vmware|vmnet|wsl|docker|veth|^br-|virbr|hyper-v|loopback|tailscale|zerotier|^tun|^tap/i;
+const VIRTUAL =
+  /vethernet|virtualbox|vmware|vmnet|wsl|docker|veth|^br-|virbr|hyper-v|loopback|tailscale|zerotier|^tun|^tap/i;
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
 /**
@@ -22,11 +23,19 @@ export function lanAddresses(
   if (set.length) return set;
   if (env.LAN_PAIRING !== '1') return [];
   const port = env.WEB_PORT || '1995';
-  return Object.entries(interfaces)
-    .filter(([name]) => !VIRTUAL.test(name))
-    .flatMap(([, list]) => list ?? [])
-    .filter((i) => !i.internal && i.family === 'IPv4' && PRIVATE.test(i.address))
-    // Home and shop routers hand out 192.168 addresses: most likely first.
-    .sort((a, b) => Number(b.address.startsWith('192.168.')) - Number(a.address.startsWith('192.168.')))
-    .map((i) => `http://${i.address}:${port}`);
+  return (
+    Object.entries(interfaces)
+      .filter(([name]) => !VIRTUAL.test(name))
+      .flatMap(([, list]) => list ?? [])
+      .filter(
+        (i) => !i.internal && i.family === 'IPv4' && PRIVATE.test(i.address),
+      )
+      // Home and shop routers hand out 192.168 addresses: most likely first.
+      .sort(
+        (a, b) =>
+          Number(b.address.startsWith('192.168.')) -
+          Number(a.address.startsWith('192.168.')),
+      )
+      .map((i) => `http://${i.address}:${port}`)
+  );
 }

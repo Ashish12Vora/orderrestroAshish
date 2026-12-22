@@ -2533,13 +2533,13 @@ async function readBackupFile(file, password) {
 }
 
 /** On a fresh phone: bring everything back without typing the shop's name again. */
-function renderRestoreSetup(message) {
+function renderRestoreSetup() {
   $('app').innerHTML = `
   <form class="login" id="rsf" novalidate>
     <img src="../assets/logo.png" alt="">
     <h1 class="center">Restore from a backup</h1>
     <p class="mute center">Choose the backup file from your old phone (it was saved in Download/OrderRestro).</p>
-    ${message ? `<div class="note bad" role="alert">${esc(message)}</div>` : ''}
+    <div class="note bad" id="rsmsg" role="alert" hidden></div>
     <label for="rsfile">Backup file</label><input id="rsfile" type="file" accept=".json,application/json">
     <label for="rspw">Password</label><input id="rspw" type="password" autocomplete="current-password">
     <small class="mute">The password of the phone that made the backup. It opens this phone from now on.</small>
@@ -2551,7 +2551,12 @@ function renderRestoreSetup(message) {
     ev.preventDefault();
     const file = $('rsfile').files[0];
     const password = $('rspw').value;
-    if (!file) return renderRestoreSetup('Choose the backup file first.');
+    // Said in place: redrawing would drop the file they already chose.
+    const say = (text) => {
+      $('rsmsg').textContent = text;
+      $('rsmsg').hidden = false;
+    };
+    if (!file) return say('Choose the backup file first.');
     try {
       S.snap = await restoreLocalAccount(await readBackupFile(file, password), password);
       S.unlocked = true;
@@ -2560,7 +2565,7 @@ function renderRestoreSetup(message) {
       render();
       toast('Backup restored');
     } catch (e) {
-      renderRestoreSetup(e.message || 'Could not restore that file.');
+      say(e.message || 'Could not restore that file.');
     }
   };
 }

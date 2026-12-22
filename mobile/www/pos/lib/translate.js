@@ -8,7 +8,10 @@ const ATTRIBUTES = ['placeholder', 'aria-label'];
 
 export function translateText(words, value) {
   const trimmed = value.trim();
-  return trimmed && Object.hasOwn(words, trimmed) ? value.replace(trimmed, () => words[trimmed]) : value;
+  if (!trimmed) return value;
+  // A button such as "Charge 120.00 INR": translate the word, keep the amount.
+  const [, word = trimmed, amount = ''] = trimmed.match(/^(\D+?)(\s+\p{Sc}?\d.*)$/u) || [];
+  return Object.hasOwn(words, word) ? value.replace(trimmed, () => words[word] + amount) : value;
 }
 
 export function startTranslating(languages = navigator.languages) {

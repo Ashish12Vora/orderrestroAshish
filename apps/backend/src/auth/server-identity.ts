@@ -8,7 +8,9 @@ import { createECDH, createHmac, createPrivateKey, sign } from 'node:crypto';
  * changes the identity, and phones then ask to be paired again.
  */
 export function serverIdentity(secret: string, nonce: string) {
-  const d = createHmac('sha256', secret).update('orderrestro:server-identity:v1').digest();
+  const d = createHmac('sha256', secret)
+    .update('orderrestro:server-identity:v1')
+    .digest();
   const ecdh = createECDH('prime256v1');
   ecdh.setPrivateKey(d);
   const point = ecdh.getPublicKey(); // 0x04 || x || y
@@ -25,8 +27,17 @@ export function serverIdentity(secret: string, nonce: string) {
   const data = Buffer.from(`orderrestro-identity:${nonce}`);
   return {
     // SubjectPublicKeyInfo, base64: what both Android and WebCrypto import.
-    publicKey: Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex'), point]).toString('base64'),
+    publicKey: Buffer.concat([
+      Buffer.from(
+        '3059301306072a8648ce3d020106082a8648ce3d030107034200',
+        'hex',
+      ),
+      point,
+    ]).toString('base64'),
     signature: sign('sha256', data, key).toString('base64'), // DER (Android)
-    signatureRaw: sign('sha256', data, { key, dsaEncoding: 'ieee-p1363' }).toString('base64'), // WebCrypto
+    signatureRaw: sign('sha256', data, {
+      key,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('base64'), // WebCrypto
   };
 }

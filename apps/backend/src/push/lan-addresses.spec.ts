@@ -21,8 +21,8 @@ describe('lanAddresses', () => {
     expect(lanAddresses({}, cards)).toEqual([]);
   });
   it('lets the owner name the address', () => {
-    expect(lanAddresses({ MOBILE_LAN_URL: 'http://pos.lan:8080/' }, cards)).toEqual([
-      'http://pos.lan:8080',
-    ]);
+    expect(
+      lanAddresses({ MOBILE_LAN_URL: 'http://pos.lan:8080/' }, cards),
+    ).toEqual(['http://pos.lan:8080']);
   });
 });

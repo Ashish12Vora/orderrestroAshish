@@ -153,7 +153,15 @@ public class MainActivity extends BridgeActivity {
     /** The app's own "can't reach the server" page. */
     private boolean errorPage() {
         String url = pageUrl;
-        return url.startsWith(getBridge().getLocalUrl()) && url.contains("offline.html");
+        return !url.isEmpty() && origin(url).equals(origin(bundledOrigin())) && url.contains("offline.html");
+    }
+
+    /**
+     * Where the app's own bundled pages are served from. The bridge's "local URL"
+     * is the restaurant server while connected, so it can't be used for this.
+     */
+    private String bundledOrigin() {
+        return getBridge().getScheme() + "://" + getBridge().getHost();
     }
 
     /** A page of the app itself or of a saved restaurant server. */
@@ -161,7 +169,7 @@ public class MainActivity extends BridgeActivity {
         String url = pageUrl;
         if (url.isEmpty()) return false;
         String o = origin(url);
-        for (String saved : new String[] { getBridge().getLocalUrl(), ServerLinkPlugin.local(this), ServerLinkPlugin.external(this) }) {
+        for (String saved : new String[] { bundledOrigin(), getBridge().getLocalUrl(), ServerLinkPlugin.local(this), ServerLinkPlugin.external(this) }) {
             if (saved != null && !saved.isEmpty() && o.equals(origin(saved))) return true;
         }
         return false;
@@ -255,6 +263,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private int pageRetries = 0;
+    private boolean pageFailed = false;
 
     /**
      * Capacitor swaps the whole app for the "Can't reach the server" page on any
@@ -282,6 +291,7 @@ public class MainActivity extends BridgeActivity {
                     android.webkit.WebResourceRequest request,
                     android.webkit.WebResourceError error
                 ) {
+                    if (request.isForMainFrame()) pageFailed = true;
                     if (request.isForMainFrame() && pageRetries < 3) {
                         pageRetries++;
                         final String url = request.getUrl().toString();
@@ -294,12 +304,16 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageStarted(android.webkit.WebView view, String url, android.graphics.Bitmap favicon) {
                     pageUrl = url == null ? "" : url;
+                    pageFailed = false;
                     super.onPageStarted(view, url, favicon);
                 }
 
                 @Override
                 public void onPageFinished(android.webkit.WebView view, String url) {
                     super.onPageFinished(view, url);
+                    // Android also reports a failed load as "finished": counting that
+                    // as success retried for ever and never showed offline.html.
+                    if (pageFailed) return;
                     pageRetries = 0;
                     keepOfflineMenu();
                 }

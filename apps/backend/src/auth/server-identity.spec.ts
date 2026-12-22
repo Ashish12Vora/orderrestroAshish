@@ -4,11 +4,20 @@ import { serverIdentity } from './server-identity';
 describe('serverIdentity', () => {
   const secret = 'x'.repeat(48);
   const check = (id: ReturnType<typeof serverIdentity>, nonce: string) => {
-    const key = createPublicKey({ key: Buffer.from(id.publicKey, 'base64'), format: 'der', type: 'spki' });
+    const key = createPublicKey({
+      key: Buffer.from(id.publicKey, 'base64'),
+      format: 'der',
+      type: 'spki',
+    });
     const data = Buffer.from(`orderrestro-identity:${nonce}`);
     return (
       verify('sha256', data, key, Buffer.from(id.signature, 'base64')) &&
-      verify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(id.signatureRaw, 'base64'))
+      verify(
+        'sha256',
+        data,
+        { key, dsaEncoding: 'ieee-p1363' },
+        Buffer.from(id.signatureRaw, 'base64'),
+      )
     );
   };
 
@@ -21,6 +30,8 @@ describe('serverIdentity', () => {
   });
 
   it('differs between installations', () => {
-    expect(serverIdentity(secret, 'n'.repeat(16)).publicKey).not.toBe(serverIdentity('y'.repeat(48), 'n'.repeat(16)).publicKey);
+    expect(serverIdentity(secret, 'n'.repeat(16)).publicKey).not.toBe(
+      serverIdentity('y'.repeat(48), 'n'.repeat(16)).publicKey,
+    );
   });
 });
