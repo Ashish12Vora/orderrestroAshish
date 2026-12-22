@@ -221,7 +221,7 @@ jobs:
           pnpm --filter ./apps/web build
       - name: Start backend and web
         run: |
-          node apps/backend/dist/main.js > "$RUNNER_TEMP/backend.log" 2>&1 &
+          PORT=4001 node apps/backend/dist/src/main.js > "$RUNNER_TEMP/backend.log" 2>&1 &
           cp -R apps/web/public apps/web/.next/standalone/apps/web/public
           cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
           PORT=1995 HOSTNAME=127.0.0.1 node apps/web/.next/standalone/apps/web/server.js > "$RUNNER_TEMP/web.log" 2>&1 &
