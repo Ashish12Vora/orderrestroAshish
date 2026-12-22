@@ -5,19 +5,21 @@
 # (Docker Desktop via Homebrew on macOS, installing Homebrew first if needed, Docker Engine via the official
 # get.docker.com script on Linux). Does the same for git (Homebrew on macOS,
 # the system package manager on Linux) if it's missing too. Then clones (or
-# updates) nodedr-restaurant-pos into ./nodedr-restaurant-pos and runs its
-# installer (which generates a .env with random secrets on first run).
+# updates) orderrestro into ./orderrestro and runs its installer (which
+# generates a .env with random secrets on first run).
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/Raktim94/nodedr-restaurant-pos/master/scripts/quickstart.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Raktim94/orderrestro/master/scripts/quickstart.sh | bash
 #
 # Safe to re-run: every step only acts if the previous one didn't already
-# succeed, and an existing ./nodedr-restaurant-pos checkout is updated in
-# place rather than clobbered.
+# succeed, and an existing checkout is updated in place rather than clobbered
+# (including ./nodedr-restaurant-pos from installs made before the rename).
 set -euo pipefail
 
-REPO_URL="https://github.com/Raktim94/nodedr-restaurant-pos.git"
-REPO_DIR="nodedr-restaurant-pos"
+REPO_URL="https://github.com/Raktim94/orderrestro.git"
+REPO_DIR="orderrestro"
+# Installs made before the repository rename keep updating their old checkout.
+if [ -d "nodedr-restaurant-pos/.git" ]; then REPO_DIR="nodedr-restaurant-pos"; fi
 SUDO=""
 os=$(uname -s)
 
@@ -158,7 +160,7 @@ case "$os" in
     ;;
 esac
 
-echo "==> Getting nodedr-restaurant-pos..."
+echo "==> Getting orderrestro..."
 if [ -d "$REPO_DIR/.git" ]; then
   echo "Existing checkout found in ./$REPO_DIR — updating it instead of re-cloning."
   git -C "$REPO_DIR" pull --ff-only

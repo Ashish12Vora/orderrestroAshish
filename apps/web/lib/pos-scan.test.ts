@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findItemByCode, itemCodeMatches, pushKey, SCAN_MAX_GAP_MS, type ScanBuffer } from "./pos-scan.ts";
+import { findItemByCode, itemCodeMatches, pushKey, type ScanBuffer } from "./pos-scan.ts";
 
 const items = [
   { id: "a", isActive: true, barcode: "8901234567890", sku: null, stockIngredient: null },

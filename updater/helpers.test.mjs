@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 
 const { splitImage, createBody } = createRequire(import.meta.url)('./server.js');
 
+// The image names below are the real published ghcr artifacts (they predate
+// the orderrestro rename); they intentionally do not match the repository name.
 test('splitImage separates repo and tag, and defaults to latest', () => {
   assert.deepEqual(splitImage('ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.4.0'), {
     repo: 'ghcr.io/raktim94/nodedr-restaurant-pos-backend',

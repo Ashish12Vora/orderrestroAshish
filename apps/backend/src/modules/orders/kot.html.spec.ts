@@ -40,4 +40,17 @@ describe('buildKotHtml', () => {
     const quiet = buildKotHtml({ branchName: 'Main', order });
     expect(quiet).not.toContain('ORDER NOTE');
   });
+
+  it('lays the ticket out for 58 mm paper when the branch uses it', () => {
+    const html = buildKotHtml({ branchName: 'Main', order, paperWidthMm: 58 });
+    expect(html).toContain('size: 58mm auto');
+    expect(html).toContain('width: 58mm');
+    expect(html).not.toContain('80mm');
+  });
+
+  it('keeps 80 mm as the default', () => {
+    expect(buildKotHtml({ branchName: 'Main', order })).toContain(
+      'size: 80mm auto',
+    );
+  });
 });
