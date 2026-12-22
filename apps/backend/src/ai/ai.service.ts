@@ -82,6 +82,7 @@ export class AiService {
         lastMessage.image,
         lastMessage.content,
         geminiKey || undefined,
+        openaiKey || undefined,
       );
     }
 
@@ -123,6 +124,7 @@ export class AiService {
     image: { mimeType: string; data: string },
     userPrompt: string,
     resolvedApiKey?: string,
+    openaiKey?: string,
   ) {
     const geminiKey =
       resolvedApiKey ||
@@ -182,13 +184,75 @@ export class AiService {
       }
     }
 
-    // No Gemini key (vision runs only on Gemini) or the call failed: say so,
-    // and never offer an import for an image nobody read.
+    if (openaiKey) {
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              { role: 'system', content: SYSTEM_GUIDE_PROMPT },
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text:
+                      userPrompt ||
+                      'Analyze this recipe or invoice image. Extract all ingredients, quantities, suggested dishes, and packaging. Provide a clear reasoning thought process, followed by an ACTION_PROPOSAL block to record them.',
+                  },
+                  {
+                    type: 'image_url',
+                    image_url: {
+                      url: `data:${image.mimeType};base64,${image.data}`,
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+        const data = await res.json();
+        if (data?.error) {
+          this.logger.error(
+            `OpenAI vision API error: ${JSON.stringify(data.error)}`,
+          );
+          return {
+            role: 'assistant',
+            code: 'PROVIDER_ERROR',
+            text: `⚠️ **AI Service Error (${data.error.code || 'API Error'})**: ${data.error.message || 'Unknown error from OpenAI API.'}`,
+            isVision: true,
+          };
+        }
+        const text: string | undefined = data?.choices?.[0]?.message?.content;
+        if (text) {
+          const parsed = this.parseAssistantReply(text);
+          return {
+            role: 'assistant',
+            text: parsed.text,
+            isVision: true,
+            questionCard: parsed.questionCard,
+            actionProposal: parsed.actionProposal,
+          };
+        }
+      } catch (err) {
+        this.logger.error('OpenAI vision API error', err);
+      }
+    }
+
+    // No vision-capable key, or the call failed: say so, and never offer an
+    // import for an image nobody read.
     return {
       role: 'assistant',
-      text: geminiKey
-        ? 'The image could not be analyzed. Try again with a clearer photo, or type what it contains.'
-        : 'Reading images needs a Gemini key (GEMINI_API_KEY). Add one in the server .env and restart the backend.',
+      text:
+        geminiKey || openaiKey
+          ? 'The image could not be analyzed. Try again with a clearer photo, or type what it contains.'
+          : 'Reading images needs a Gemini or OpenAI key. Add one in the server .env and restart the backend.',
       isVision: true,
     };
   }
