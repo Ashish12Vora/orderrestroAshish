@@ -153,7 +153,7 @@ export default function AskAssistantPage() {
   const aiErrorText = (code?: string, detail?: string): string | null => {
     switch (code) {
       case "NO_AI_KEY":
-        return translate("The AI assistant is not set up on this server. Ask the owner to add an AI key in Settings.");
+        return translate("The AI assistant is not set up on this server. Ask whoever manages it to add GEMINI_API_KEY or OPENAI_API_KEY to the server's .env file.");
       case "CONNECTION":
         return translate("The AI provider could not be reached. Check the server's internet connection and try again.");
       case "TIMEOUT":

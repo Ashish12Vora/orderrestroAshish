@@ -4135,7 +4135,7 @@
   "Enter your myDATA user id.": "Saisissez votre identifiant utilisateur myDATA.",
   "Enter your myDATA subscription key.": "Saisissez votre clé d'abonnement myDATA.",
   "AADE mark: {mark}": "Marque AADE : {mark}",
-  "The AI assistant is not set up on this server. Ask the owner to add an AI key in Settings.": "L'assistant IA n'est pas configuré sur ce serveur. Demandez au propriétaire d'ajouter une clé IA dans les Paramètres.",
+  "The AI assistant is not set up on this server. Ask whoever manages it to add GEMINI_API_KEY or OPENAI_API_KEY to the server's .env file.": "L'assistant IA n'est pas configuré sur ce serveur. Demandez à son administrateur d'ajouter GEMINI_API_KEY ou OPENAI_API_KEY au fichier .env du serveur.",
   "The AI provider could not be reached. Check the server's internet connection and try again.": "Le fournisseur IA est injoignable. Vérifiez la connexion internet du serveur et réessayez.",
   "The AI provider took too long to answer. Try again.": "Le fournisseur IA a mis trop de temps à répondre. Réessayez.",
   "The AI provider returned an empty answer. Try again.": "Le fournisseur IA a renvoyé une réponse vide. Réessayez.",
